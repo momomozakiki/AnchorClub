@@ -3,7 +3,7 @@
 // It mirrors the database rules in supabase/schema.sql using the same domain functions.
 import { isEligible, type Tier } from '../domain/tiers'
 import { config } from '../config'
-import type { Backend, Profile, Promo, Redemption, SiteSettings } from './types'
+import { EMAIL_NOT_CONFIRMED, type Backend, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
   users: (Profile & { passwordHash: string })[]
@@ -23,14 +23,15 @@ async function hash(pw: string) {
 }
 
 async function seed(): Promise<Db> {
-  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string) => ({
-    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), passwordHash: await hash(pw),
+  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, emailConfirmed = true) => ({
+    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), emailConfirmed, passwordHash: await hash(pw),
   })
   return {
     users: [
       await mk('admin@demo.test', 'Demo Admin', '+10000000000', 'gold', true, 'admin1234'),
       await mk('silver@demo.test', 'Sam Silver', '+10000000001', 'silver', false, 'member1234'),
       await mk('gold@demo.test', 'Gia Gold', '+10000000002', 'gold', false, 'member1234'),
+      await mk('new@demo.test', 'Nia New', '+10000000003', 'basic', false, 'member1234', false),
     ],
     promos: [
       { id: id(), code: 'WELCOME10', description: 'Welcome gift for every member', discountType: 'percentage', discountValue: 10, minTier: 'basic', isActive: true },
@@ -94,7 +95,7 @@ export const demoBackend: Backend = {
     const email = i.email.trim().toLowerCase()
     if (!i.consent) throw new Error('Consent to the privacy notice is required')
     if (db.users.some((u) => u.email === email)) throw new Error('This email is already registered.')
-    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), passwordHash: await hash(i.password) }
+    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), emailConfirmed: true, passwordHash: await hash(i.password) }
     db.users.push(u)
     db.sessionUserId = u.id
     save(db)
@@ -104,6 +105,7 @@ export const demoBackend: Backend = {
     const db = await load()
     const u = db.users.find((x) => x.email === email.trim().toLowerCase())
     if (!u || u.passwordHash !== (await hash(password))) throw new Error('Invalid email or password.')
+    if (u.emailConfirmed === false) throw new Error(EMAIL_NOT_CONFIRMED)
     db.sessionUserId = u.id
     save(db)
     return strip(u)
@@ -154,6 +156,14 @@ export const demoBackend: Backend = {
       if (!db.users.some((x) => x.isAdmin && x.id !== u.id)) throw new Error('At least one admin is required')
     }
     u.isAdmin = makeAdmin
+    save(db)
+  },
+  async confirmEmail(userId) {
+    const db = await load()
+    await admin(db)
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found')
+    u.emailConfirmed = true
     save(db)
   },
   async listAllPromos() {

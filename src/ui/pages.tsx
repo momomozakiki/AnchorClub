@@ -64,7 +64,7 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
       const link = whatsappLink(waNumber, registrationMessage(f))
       setWaLink(link)
       if (waWindow) waWindow.location.href = link
-      if (res.needsEmailConfirm) setMsg({ kind: 'success', text: 'Almost done! Tap Send in WhatsApp, then check your inbox and click the confirmation link before logging in.' })
+      if (res.needsEmailConfirm) setMsg({ kind: 'success', text: "Almost done! Tap Send in WhatsApp, then check your inbox and click the confirmation link before logging in. If the email doesn't arrive, we'll confirm your account for you." })
       else if (res.profile) {
         onAuth(res.profile)
         if (waWindow) go('/account')
@@ -124,7 +124,7 @@ export function Login({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void }) 
       </form>
       {isDemoMode && (
         <div className="mt-6"><Alert kind="info">
-          <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Silver: silver@demo.test / member1234<br />Gold: gold@demo.test / member1234<br />Or register a new account (starts at Basic).
+          <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Silver: silver@demo.test / member1234<br />Gold: gold@demo.test / member1234<br />Not yet confirmed: new@demo.test / member1234 (an admin can confirm it)<br />Or register a new account (starts at Basic).
         </Alert></div>
       )}
     </Card>
@@ -234,10 +234,24 @@ export function AdminClients({ me }: { me: Profile }) {
     />
   )
   const you = (c: Profile) => c.id === me.id && <span className="ml-1 text-xs font-normal text-slate-500">(you)</span>
+  // Shown only for members whose email is known to be unconfirmed (they can't log in yet).
+  const confirmEmail = (c: Profile) => c.emailConfirmed === false && (
+    <span className="inline-flex items-center gap-2">
+      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Not confirmed</span>
+      <button
+        type="button"
+        onClick={() => {
+          if (window.confirm(`Confirm the email of ${c.name} (${c.email})? They can log in straight away. Only do this if you know this address is really theirs.`))
+            act(() => backend.confirmEmail(c.id))
+        }}
+        className="rounded border border-brand-600 px-2 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+      >Confirm</button>
+    </span>
+  )
 
   return (
     <div className="space-y-6">
-      <AdminHeading title="Clients" sub="Search members, change tiers and admin access, and export a CSV." />
+      <AdminHeading title="Clients" sub="Search members, confirm emails, change tiers and admin access, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
 
       {/* Counts: one slim strip on phones, three cards from 768px */}
@@ -273,6 +287,7 @@ export function AdminClients({ me }: { me: Profile }) {
               </div>
               <div className="mt-1 space-y-0.5 text-sm text-slate-600">
                 <p className="break-all">{c.email}</p>
+                {c.emailConfirmed === false && <div className="py-1">{confirmEmail(c)}</div>}
                 <p>{c.phone}</p>
               </div>
               <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
@@ -292,7 +307,7 @@ export function AdminClients({ me }: { me: Profile }) {
               {shown.map((c) => (
                 <tr key={c.id} className="border-t border-slate-100">
                   <td className="py-2 font-medium">{c.name}{you(c)}</td>
-                  <td>{c.email}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
+                  <td>{c.email}{c.emailConfirmed === false && <div className="mt-1">{confirmEmail(c)}</div>}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
                   <td>{tierSelect(c)}</td>
                   <td>{adminSwitch(c)}</td>
                 </tr>

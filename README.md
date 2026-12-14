@@ -29,8 +29,10 @@ With no `.env`, the site runs in **demo mode**: data is kept in your browser onl
 **a. Database (Supabase)**
 1. Create a free project at supabase.com.
 2. SQL Editor → paste all of `supabase/schema.sql` → Run.
-3. For a demo, you may turn off Authentication → Sign In / Providers → Email → *Confirm email*, so testers can log in straight away.
-   (Supabase's built-in email sender is heavily rate-limited; add your own SMTP before real launch.)
+3. Keep Authentication → Sign In / Providers → Email → *Confirm email* on, so nobody can log in with someone else's email.
+   Supabase's built-in email sender only delivers to members of your Supabase team, a couple of emails an hour,
+   so most members won't get the link until you add your own SMTP. Meanwhile an admin can confirm a member on the
+   **Clients** page: unconfirmed members show a *Not confirmed* tag and a **Confirm** button.
 4. Project Settings → API: copy the **Project URL** and **anon public key**.
 
 **b. WhatsApp notification (Formspree)**
@@ -60,7 +62,8 @@ The first admin is set once with the SQL command above. After that, open **Admin
 
 ## Database updates
 If you ran `schema.sql` before a new feature was added, run the matching file from `supabase/migrations/` once
-in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_settings.sql` for the editable WhatsApp number).
+in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_settings.sql` for the editable WhatsApp number,
+`004_confirm_email.sql` for the admin Confirm button on the Clients page).
 
 ## Free-tier limits to know (check each provider's current pricing page)
 - **Formspree Free:** 50 submissions/month. After that, alerts stop but registration still works, because the

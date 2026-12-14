@@ -10,6 +10,8 @@ export interface Profile {
   isAdmin: boolean
   consentAt: string
   registeredAt: string
+  /** Admin views only: false = the member hasn't confirmed their email yet. Undefined = not known. */
+  emailConfirmed?: boolean
 }
 
 export interface Promo {
@@ -34,6 +36,8 @@ export interface SiteSettings {
   whatsappNumber: string
 }
 
+export const EMAIL_NOT_CONFIRMED = "Your email isn't confirmed yet. Click the link we emailed you, or message us on WhatsApp and we'll confirm it for you."
+
 /** The boundary between UI and storage. Two implementations: demo (localStorage) and Supabase. */
 export interface Backend {
   mode: 'demo' | 'supabase'
@@ -54,6 +58,8 @@ export interface Backend {
   setTier(userId: string, tier: Tier): Promise<void>
   /** Give or remove admin access. Refuses removing yourself or the last admin. */
   setAdmin(userId: string, makeAdmin: boolean): Promise<void>
+  /** Mark a member's email as confirmed so they can log in. */
+  confirmEmail(userId: string): Promise<void>
   listAllPromos(): Promise<Promo[]>
   savePromo(p: Omit<Promo, 'id'> & { id?: string }): Promise<void>
   allRedemptions(): Promise<Redemption[]>
