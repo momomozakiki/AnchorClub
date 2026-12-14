@@ -29,10 +29,12 @@ With no `.env`, the site runs in **demo mode**: data is kept in your browser onl
 **a. Database (Supabase)**
 1. Create a free project at supabase.com.
 2. SQL Editor → paste all of `supabase/schema.sql` → Run.
-3. Keep Authentication → Sign In / Providers → Email → *Confirm email* on, so nobody can log in with someone else's email.
-   Supabase's built-in email sender only delivers to members of your Supabase team, a couple of emails an hour,
-   so most members won't get the link until you add your own SMTP. Meanwhile an admin can confirm a member on the
-   **Clients** page: unconfirmed members show a *Not confirmed* tag and a **Confirm** button.
+3. New members wait for an admin to approve them before they can log in. They see a message saying so, and if
+   they try to register again they're told they already have an account. Approve or reject them on the
+   **Clients** page (waiting members are listed first). Approving also confirms their email.
+   Turn off Authentication → Sign In / Providers → Email → *Confirm email*: the admin approval is the gate, and
+   Supabase's built-in email sender only delivers to members of your Supabase team, a couple of emails an hour.
+   It still works with it on, but members would be asked for a link most of them never receive.
 4. Project Settings → API: copy the **Project URL** and **anon public key**.
 
 **b. WhatsApp notification (Formspree)**
@@ -44,9 +46,10 @@ With no `.env`, the site runs in **demo mode**: data is kept in your browser onl
 cp .env.example .env    # fill in the three values
 npm run dev
 ```
-Register yourself on the site, then make yourself admin in the Supabase SQL Editor:
+Register yourself on the site, then approve yourself and make yourself admin in the Supabase SQL Editor:
 ```sql
-update public.profiles set is_admin = true where email = 'you@example.com';
+update public.profiles set status = 'approved', is_admin = true where email = 'you@example.com';
+update auth.users set email_confirmed_at = now() where email = 'you@example.com' and email_confirmed_at is null;
 ```
 
 **d. Publish for free (GitHub Pages)**
@@ -58,12 +61,15 @@ update public.profiles set is_admin = true where email = 'you@example.com';
 
 ## Managing admins
 The first admin is set once with the SQL command above. After that, open **Admin** on the site and use the
-**Admin** switch next to any member. The database refuses removing your own admin access or the last admin.
+**Admin** switch next to any approved member. The database refuses removing your own admin access or the last admin.
+The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, tier and admin
+changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
 
 ## Database updates
 If you ran `schema.sql` before a new feature was added, run the matching file from `supabase/migrations/` once
 in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_settings.sql` for the editable WhatsApp number,
-`004_confirm_email.sql` for the admin Confirm button on the Clients page).
+`004_confirm_email.sql` for the admin Confirm button on the Clients page, `005_approval_and_change_log.sql` for admin
+approval and the change log; members who already exist stay approved).
 
 ## Free-tier limits to know (check each provider's current pricing page)
 - **Formspree Free:** 50 submissions/month. After that, alerts stop but registration still works, because the

@@ -3,7 +3,7 @@
 // It mirrors the database rules in supabase/schema.sql using the same domain functions.
 import { isEligible, type Tier } from '../domain/tiers'
 import { config } from '../config'
-import { EMAIL_NOT_CONFIRMED, type Backend, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
   users: (Profile & { passwordHash: string })[]
@@ -11,6 +11,7 @@ interface Db {
   redemptions: Redemption[]
   sessionUserId: string | null
   settings?: SiteSettings // optional: older demo data in a browser may not have it
+  changes?: MemberChange[] // optional for the same reason
 }
 
 const KEY = 'anchorclub-demo-v1'
@@ -23,15 +24,15 @@ async function hash(pw: string) {
 }
 
 async function seed(): Promise<Db> {
-  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, emailConfirmed = true) => ({
-    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), emailConfirmed, passwordHash: await hash(pw),
+  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved') => ({
+    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, passwordHash: await hash(pw),
   })
   return {
     users: [
       await mk('admin@demo.test', 'Demo Admin', '+10000000000', 'gold', true, 'admin1234'),
       await mk('silver@demo.test', 'Sam Silver', '+10000000001', 'silver', false, 'member1234'),
       await mk('gold@demo.test', 'Gia Gold', '+10000000002', 'gold', false, 'member1234'),
-      await mk('new@demo.test', 'Nia New', '+10000000003', 'basic', false, 'member1234', false),
+      await mk('new@demo.test', 'Nia New', '+10000000003', 'basic', false, 'member1234', 'pending'),
     ],
     promos: [
       { id: id(), code: 'WELCOME10', description: 'Welcome gift for every member', discountType: 'percentage', discountValue: 10, minTier: 'basic', isActive: true },
@@ -59,11 +60,13 @@ async function load(): Promise<Db> {
   return db
 }
 const save = (db: Db) => store.set(JSON.stringify(db))
-const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => p
+// Older demo data has no status: those members count as approved, like existing members in the database.
+const statusOf = (u: Db['users'][number]): MemberStatus => u.status ?? 'approved'
+const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, status: statusOf(p as Db['users'][number]) })
 
 async function me(db: Db) {
   const u = db.users.find((x) => x.id === db.sessionUserId)
-  if (!u) throw new Error('Please log in.')
+  if (!u || statusOf(u) !== 'approved') throw new Error('Please log in.')
   return u
 }
 async function admin(db: Db) {
@@ -72,11 +75,18 @@ async function admin(db: Db) {
   return u
 }
 
+// Mirrors the database trigger that fills public.member_changes.
+function log(db: Db, by: Db['users'][number] | null, member: Db['users'][number], field: MemberChange['field'], oldValue: string | null, newValue: string) {
+  const entry: MemberChange = { id: (db.changes?.[0]?.id ?? 0) + 1, changedAt: now(), changedBy: by?.id ?? null, changedByEmail: by?.email ?? null, memberId: member.id, memberEmail: member.email, field, oldValue, newValue }
+  db.changes = [entry, ...(db.changes ?? [])].slice(0, 50)
+}
+
 export const demoBackend: Backend = {
   mode: 'demo',
   async currentProfile() {
     const db = await load()
     const u = db.users.find((x) => x.id === db.sessionUserId)
+    if (u && statusOf(u) !== 'approved') { db.sessionUserId = null; save(db); return null }
     return u ? strip(u) : null
   },
   async getSettings() {
@@ -94,18 +104,18 @@ export const demoBackend: Backend = {
     const db = await load()
     const email = i.email.trim().toLowerCase()
     if (!i.consent) throw new Error('Consent to the privacy notice is required')
-    if (db.users.some((u) => u.email === email)) throw new Error('This email is already registered.')
-    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), emailConfirmed: true, passwordHash: await hash(i.password) }
+    if (db.users.some((u) => u.email === email)) throw new Error(MSG.alreadyRegistered)
+    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, passwordHash: await hash(i.password) }
     db.users.push(u)
-    db.sessionUserId = u.id
+    log(db, null, u, 'joined', null, 'pending')
     save(db)
-    return { profile: strip(u), needsEmailConfirm: false }
+    return { profile: null } // waits for an admin, like the real site
   },
   async login(email, password) {
     const db = await load()
     const u = db.users.find((x) => x.email === email.trim().toLowerCase())
-    if (!u || u.passwordHash !== (await hash(password))) throw new Error('Invalid email or password.')
-    if (u.emailConfirmed === false) throw new Error(EMAIL_NOT_CONFIRMED)
+    if (!u || u.passwordHash !== (await hash(password))) throw new Error(MSG.wrongLogin)
+    if (statusOf(u) !== 'approved') throw new Error(loginRefusal(statusOf(u)))
     db.sessionUserId = u.id
     save(db)
     return strip(u)
@@ -141,9 +151,9 @@ export const demoBackend: Backend = {
   },
   async setTier(userId, tier) {
     const db = await load()
-    await admin(db)
+    const by = await admin(db)
     const u = db.users.find((x) => x.id === userId)
-    if (u) u.tier = tier
+    if (u && u.tier !== tier) { log(db, by, u, 'tier', u.tier, tier); u.tier = tier }
     save(db)
   },
   async setAdmin(userId, makeAdmin) {
@@ -151,20 +161,29 @@ export const demoBackend: Backend = {
     const me = await admin(db)
     const u = db.users.find((x) => x.id === userId)
     if (!u) throw new Error('Member not found')
+    if (makeAdmin && statusOf(u) !== 'approved') throw new Error('Approve this member before making them an admin')
     if (!makeAdmin) {
       if (u.id === me.id) throw new Error('You cannot remove your own admin access')
-      if (!db.users.some((x) => x.isAdmin && x.id !== u.id)) throw new Error('At least one admin is required')
+      if (!db.users.some((x) => x.isAdmin && statusOf(x) === 'approved' && x.id !== u.id)) throw new Error('At least one admin is required')
     }
+    if (u.isAdmin !== makeAdmin) log(db, me, u, 'admin', String(u.isAdmin), String(makeAdmin))
     u.isAdmin = makeAdmin
     save(db)
   },
-  async confirmEmail(userId) {
+  async setStatus(userId, status) {
     const db = await load()
-    await admin(db)
+    const by = await admin(db)
+    if (userId === by.id) throw new Error('You cannot change your own status')
     const u = db.users.find((x) => x.id === userId)
     if (!u) throw new Error('Member not found')
-    u.emailConfirmed = true
+    if (statusOf(u) !== status) log(db, by, u, 'status', statusOf(u), status)
+    u.status = status
     save(db)
+  },
+  async listChanges() {
+    const db = await load()
+    await admin(db)
+    return db.changes ?? []
   },
   async listAllPromos() {
     const db = await load()

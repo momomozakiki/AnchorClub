@@ -10,8 +10,24 @@ export interface Profile {
   isAdmin: boolean
   consentAt: string
   registeredAt: string
-  /** Admin views only: false = the member hasn't confirmed their email yet. Undefined = not known. */
-  emailConfirmed?: boolean
+  /** New members wait for an admin to approve them. */
+  status: MemberStatus
+}
+
+export type MemberStatus = 'pending' | 'approved' | 'rejected'
+
+/** One entry in the admin change log (who changed a member's status, admin access or tier, and when). */
+export interface MemberChange {
+  id: number
+  changedAt: string
+  /** Null: at sign-up, or changed in the Supabase dashboard / SQL Editor. */
+  changedBy: string | null
+  changedByEmail: string | null
+  memberId: string | null
+  memberEmail: string
+  field: 'joined' | 'status' | 'admin' | 'tier'
+  oldValue: string | null
+  newValue: string | null
 }
 
 export interface Promo {
@@ -36,7 +52,17 @@ export interface SiteSettings {
   whatsappNumber: string
 }
 
-export const EMAIL_NOT_CONFIRMED = "Your email isn't confirmed yet. Click the link we emailed you, or message us on WhatsApp and we'll confirm it for you."
+// What members are told in each situation. Kept here so the demo and the real site say the same thing.
+export const MSG = {
+  joinedWaiting: "Thanks for joining! Your membership is waiting for an admin to approve it. You don't need to register again.",
+  stillWaiting: "Your membership is still waiting for admin approval. You don't need to register again. You can log in as soon as it's approved.",
+  rejected: "Your membership wasn't approved. Message us on WhatsApp if you think this is a mistake.",
+  alreadyRegistered: 'This email is already registered. Log in instead. If you joined recently, your membership may still be waiting for approval.',
+  wrongLogin: 'Wrong email or password.',
+}
+
+/** Thrown when a member who isn't approved tries to log in; the message is one of MSG. */
+export const loginRefusal = (status: MemberStatus) => (status === 'rejected' ? MSG.rejected : MSG.stillWaiting)
 
 /** The boundary between UI and storage. Two implementations: demo (localStorage) and Supabase. */
 export interface Backend {
@@ -46,7 +72,8 @@ export interface Backend {
   getSettings(): Promise<SiteSettings>
   /** Admins only. */
   saveSettings(s: SiteSettings): Promise<void>
-  register(input: RegistrationInput): Promise<{ profile: Profile | null; needsEmailConfirm: boolean }>
+  /** profile is null when the new member has to wait for an admin to approve them. */
+  register(input: RegistrationInput): Promise<{ profile: Profile | null }>
   login(email: string, password: string): Promise<Profile>
   logout(): Promise<void>
   /** Returns only promos the current user is allowed to see. */
@@ -58,8 +85,10 @@ export interface Backend {
   setTier(userId: string, tier: Tier): Promise<void>
   /** Give or remove admin access. Refuses removing yourself or the last admin. */
   setAdmin(userId: string, makeAdmin: boolean): Promise<void>
-  /** Mark a member's email as confirmed so they can log in. */
-  confirmEmail(userId: string): Promise<void>
+  /** Approve, reject or set back to waiting. Approving also lets them log in. */
+  setStatus(userId: string, status: MemberStatus): Promise<void>
+  /** Latest entries of the change log, newest first. Null when the database step hasn't been run yet. */
+  listChanges(): Promise<MemberChange[] | null>
   listAllPromos(): Promise<Promo[]>
   savePromo(p: Omit<Promo, 'id'> & { id?: string }): Promise<void>
   allRedemptions(): Promise<Redemption[]>

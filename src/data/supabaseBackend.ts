@@ -1,17 +1,19 @@
 import { createClient } from '@supabase/supabase-js'
 import { config } from '../config'
 import type { Tier } from '../domain/tiers'
-import { EMAIL_NOT_CONFIRMED, type Backend, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
-type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string }
+// status is missing until supabase/migrations/005_approval_and_change_log.sql is run; everyone counts as approved then.
+type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus }
 type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; min_tier: Tier; is_active: boolean }
 type RedemptionRow = { id: string; user_id: string; promo_id: string; redeemed_at: string }
-type EmailStatusRow = { member_id: string; email_confirmed: boolean }
+type ChangeRow = { id: number; changed_at: string; changed_by: string | null; changed_by_email: string | null; member_id: string | null; member_email: string; field: MemberChange['field']; old_value: string | null; new_value: string | null }
 
-const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at })
+const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved' })
 const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), minTier: r.min_tier, isActive: r.is_active })
 const toRedemption = (r: RedemptionRow): Redemption => ({ id: r.id, userId: r.user_id, promoId: r.promo_id, redeemedAt: r.redeemed_at })
+const toChange = (r: ChangeRow): MemberChange => ({ id: r.id, changedAt: r.changed_at, changedBy: r.changed_by, changedByEmail: r.changed_by_email, memberId: r.member_id, memberEmail: r.member_email, field: r.field, oldValue: r.old_value, newValue: r.new_value })
 
 function check<T>(res: { data: T | null; error: { message: string; code?: string } | null }): T {
   if (res.error) {
@@ -37,7 +39,11 @@ export function makeSupabaseBackend(): Backend {
     mode: 'supabase',
     async currentProfile() {
       const { data } = await sb.auth.getUser()
-      return data.user ? profileFor(data.user.id) : null
+      if (!data.user) return null
+      const p = await profileFor(data.user.id)
+      // A member who isn't approved (or was rejected later) is signed out.
+      if (p.status !== 'approved') { await sb.auth.signOut(); return null }
+      return p
     },
     async getSettings(): Promise<SiteSettings> {
       const row = check(await sb.from('site_settings').select('whatsapp_number').single()) as { whatsapp_number: string }
@@ -55,18 +61,29 @@ export function makeSupabaseBackend(): Backend {
         password: i.password,
         options: { data: { name: i.name.trim(), phone: i.phone.trim(), consent: i.consent } },
       })
-      if (error) throw new Error(error.message)
-      // With "Confirm email" enabled in Supabase Auth, there is no session until the link is clicked.
-      if (!data.session || !data.user) return { profile: null, needsEmailConfirm: true }
-      return { profile: await profileFor(data.user.id), needsEmailConfirm: false }
+      if (error) {
+        if (error.code === 'user_already_exists' || /already registered/i.test(error.message)) throw new Error(MSG.alreadyRegistered)
+        throw new Error(error.message)
+      }
+      // With "Confirm email" on, Supabase hides an existing account behind a stand-in user with no identities.
+      if (data.user?.identities?.length === 0) throw new Error(MSG.alreadyRegistered)
+      // With "Confirm email" on there is no session yet; approving the member confirms their email.
+      if (!data.session || !data.user) return { profile: null }
+      const profile = await profileFor(data.user.id)
+      if (profile.status !== 'approved') { await sb.auth.signOut(); return { profile: null } }
+      return { profile }
     },
     async login(email, password) {
       const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
       if (error) {
-        if (error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message)) throw new Error(EMAIL_NOT_CONFIRMED)
+        // With "Confirm email" on, a member who isn't approved yet also has an unconfirmed email.
+        if (error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message)) throw new Error(MSG.stillWaiting)
+        if (error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message)) throw new Error(MSG.wrongLogin)
         throw new Error(error.message)
       }
-      return profileFor(data.user.id)
+      const p = await profileFor(data.user.id)
+      if (p.status !== 'approved') { await sb.auth.signOut(); throw new Error(loginRefusal(p.status)) }
+      return p
     },
     async logout() {
       await sb.auth.signOut()
@@ -84,15 +101,7 @@ export function makeSupabaseBackend(): Backend {
       check(await sb.from('promo_redemptions').insert({ user_id: data.user!.id, promo_id: promoId }))
     },
     async listClients() {
-      const [rows, status] = await Promise.all([
-        sb.from('profiles').select('*').order('registered_at', { ascending: false }),
-        sb.rpc('admin_email_status'),
-      ])
-      const clients = (check(rows) as ProfileRow[]).map(toProfile)
-      // Before 004_confirm_email.sql is run the function is missing: show the list without email status.
-      if (status.error?.code === 'PGRST202') return clients
-      const confirmed = new Map((check(status) as EmailStatusRow[]).map((r) => [r.member_id, r.email_confirmed]))
-      return clients.map((c) => ({ ...c, emailConfirmed: confirmed.get(c.id) }))
+      return (check(await sb.from('profiles').select('*').order('registered_at', { ascending: false })) as ProfileRow[]).map(toProfile)
     },
     async setTier(userId, tier) {
       check(await sb.rpc('set_member_tier', { target: userId, new_tier: tier }))
@@ -100,10 +109,16 @@ export function makeSupabaseBackend(): Backend {
     async setAdmin(userId, makeAdmin) {
       check(await sb.rpc('set_member_admin', { target: userId, make_admin: makeAdmin }))
     },
-    async confirmEmail(userId) {
-      const res = await sb.rpc('admin_confirm_email', { target: userId })
-      if (res.error?.code === 'PGRST202') throw new Error('Database update needed: run supabase/migrations/004_confirm_email.sql in the Supabase SQL Editor.')
+    async setStatus(userId, status) {
+      const res = await sb.rpc('set_member_status', { target: userId, new_status: status })
+      if (res.error?.code === 'PGRST202') throw new Error('Database update needed: run supabase/migrations/005_approval_and_change_log.sql in the Supabase SQL Editor.')
       check(res)
+    },
+    async listChanges() {
+      const res = await sb.from('member_changes').select('*').order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(50)
+      // Table missing: the database step hasn't been run yet.
+      if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
+      return (check(res) as ChangeRow[]).map(toChange)
     },
     async listAllPromos() {
       return (check(await sb.from('promo_codes').select('*').order('created_at')) as PromoRow[]).map(toPromo)
