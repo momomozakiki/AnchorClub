@@ -219,6 +219,43 @@ grant select on public.site_settings to anon, authenticated;
 grant update (whatsapp_number, updated_at) on public.site_settings to authenticated;
 
 -- ---------------------------------------------------------------------
+-- Admins confirm member emails (see migrations/004_confirm_email.sql)
+-- ---------------------------------------------------------------------
+create or replace function public.admin_email_status()
+returns table (member_id uuid, email_confirmed boolean)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can see email status';
+  end if;
+  return query
+    select p.id, (u.email_confirmed_at is not null)
+    from public.profiles p
+    join auth.users u on u.id = p.id;
+end;
+$$;
+
+create or replace function public.admin_confirm_email(target uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can confirm emails';
+  end if;
+  if not exists (select 1 from public.profiles where id = target) then
+    raise exception 'Member not found';
+  end if;
+  -- confirmed_at is worked out by Supabase from email_confirmed_at; only set this one.
+  update auth.users set email_confirmed_at = now()
+  where id = target and email_confirmed_at is null;
+end;
+$$;
+
+revoke execute on function public.admin_email_status() from public, anon;
+grant execute on function public.admin_email_status() to authenticated;
+revoke execute on function public.admin_confirm_email(uuid) from public, anon;
+grant execute on function public.admin_confirm_email(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------
 -- Sample promos (only inserted once)
 -- ---------------------------------------------------------------------
 insert into public.promo_codes (code, description, discount_type, discount_value, min_tier) values
