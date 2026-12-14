@@ -31,7 +31,7 @@ export default function App() {
   else if (path === '/login') page = <Login go={go} onAuth={setMe} />
   else if (path === '/privacy') page = <Privacy />
   else if (path === '/account') page = me ? <Account key={me.id + me.tier} me={me} /> : <Login go={go} onAuth={setMe} />
-  else if (path === '/admin') page = me?.isAdmin ? <Admin /> : me ? <p>Admins only.</p> : <Login go={go} onAuth={setMe} />
+  else if (path === '/admin') page = me?.isAdmin ? <Admin me={me} /> : me ? <p>Admins only.</p> : <Login go={go} onAuth={setMe} />
   else page = <Home go={go} me={me} />
 
   return (

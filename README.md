@@ -54,6 +54,14 @@ update public.profiles set is_admin = true where email = 'you@example.com';
 4. Push to `main`; `.github/workflows/deploy.yml` builds and publishes it to `https://<you>.github.io/<repo>/`.
 5. In Supabase → Authentication → URL Configuration, set the Site URL to that address.
 
+## Managing admins
+The first admin is set once with the SQL command above. After that, open **Admin** on the site and use the
+**Admin** switch next to any member. The database refuses removing your own admin access or the last admin.
+
+## Database updates
+If you ran `schema.sql` before a new feature was added, run the matching file from `supabase/migrations/` once
+in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch).
+
 ## Free-tier limits to know (check each provider's current pricing page)
 - **Formspree Free:** 50 submissions/month. After that, alerts stop but registration still works, because the
   notification is fire-and-forget.
