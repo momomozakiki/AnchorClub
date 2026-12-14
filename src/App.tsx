@@ -5,6 +5,7 @@ import { resetDemoData } from './data/demoBackend'
 import type { Profile } from './data/types'
 import { Button, TierBadge } from './ui/kit'
 import { Account, Admin, Home, Login, Privacy, Register } from './ui/pages'
+import { whatsappLink } from './domain/whatsapp'
 
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
 const currentPath = () => '/' + window.location.hash.replace(/^#\/?/, '')
@@ -63,7 +64,8 @@ export default function App() {
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">{page}</main>
       <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
-        © {new Date().getFullYear()} {config.brandName} · <a href="#privacy" className="underline">Privacy</a>
+        © {new Date().getFullYear()} {config.brandName} · <a href="#privacy" className="underline">Privacy</a> ·{' '}
+        <a href={whatsappLink()} target="_blank" rel="noopener" className="underline">Message us on WhatsApp</a>
       </footer>
     </div>
   )
