@@ -177,18 +177,32 @@ export function Account({ me }: { me: Profile }) {
   )
 }
 
-export function Admin({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber: string; onWaNumberSaved: (n: string) => void }) {
+// Admin is split into three pages (#admin/clients, #admin/promos, #admin/settings), each loading what it shows.
+function useAdminData() {
   const [clients, setClients] = useState<Profile[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
   const [reds, setReds] = useState<Redemption[]>([])
-  const [q, setQ] = useState('')
   const [err, setErr] = useState('')
-  const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, minTier: 'basic' as Tier })
   const load = () => Promise.all([backend.listClients(), backend.listAllPromos(), backend.allRedemptions()])
     .then(([c, p, r]) => { setClients(c); setPromos(p); setReds(r) }).catch((e) => setErr(e.message))
   useEffect(() => { load() }, [])
   const act = (fn: () => Promise<void>) => { setErr(''); fn().then(load).catch((e) => setErr(e.message)) }
+  return { clients, promos, reds, err, act }
+}
 
+function AdminHeading({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">Admin</p>
+      <h1 className="text-2xl font-bold">{title}</h1>
+      <p className="mt-1 text-sm text-slate-600">{sub}</p>
+    </div>
+  )
+}
+
+export function AdminClients({ me }: { me: Profile }) {
+  const { clients, promos, reds, err, act } = useAdminData()
+  const [q, setQ] = useState('')
   const shown = clients.filter((c) => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q.toLowerCase()))
 
   function exportCsv() {
@@ -200,20 +214,20 @@ export function Admin({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber
   }
 
   return (
-    <div className="space-y-8">
-      <h1 className="text-2xl font-bold">Admin</h1>
+    <div className="space-y-6">
+      <AdminHeading title="Clients" sub="Search members, change tiers and admin access, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card><div className="text-sm text-slate-500">Clients</div><div className="text-3xl font-bold">{clients.length}</div></Card>
-        <Card><div className="text-sm text-slate-500">Active promos</div><div className="text-3xl font-bold">{promos.filter((p) => p.isActive).length}</div></Card>
-        <Card><div className="text-sm text-slate-500">Redemptions</div><div className="text-3xl font-bold">{reds.length}</div></Card>
+      <div className="grid grid-cols-3 gap-3 sm:gap-4">
+        <Card className="!p-4 sm:!p-6"><div className="text-xs text-slate-500 sm:text-sm">Clients</div><div className="text-2xl font-bold sm:text-3xl">{clients.length}</div></Card>
+        <Card className="!p-4 sm:!p-6"><div className="text-xs text-slate-500 sm:text-sm">Active promos</div><div className="text-2xl font-bold sm:text-3xl">{promos.filter((p) => p.isActive).length}</div></Card>
+        <Card className="!p-4 sm:!p-6"><div className="text-xs text-slate-500 sm:text-sm">Redemptions</div><div className="text-2xl font-bold sm:text-3xl">{reds.length}</div></Card>
       </div>
 
       <Card>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Clients</h2>
+          <h2 className="text-lg font-semibold">All clients</h2>
           <div className="flex gap-2">
-            <input aria-label="Search clients" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+            <input aria-label="Search clients" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
             <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
           </div>
         </div>
@@ -249,36 +263,58 @@ export function Admin({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber
           </table>
         </div>
       </Card>
+    </div>
+  )
+}
 
-      <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />
+export function AdminPromos() {
+  const { promos, reds, err, act } = useAdminData()
+  const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, minTier: 'basic' as Tier })
 
+  return (
+    <div className="space-y-6">
+      <AdminHeading title="Promo codes" sub="Turn offers on or off and add new ones for each tier." />
+      {err && <Alert kind="error">{err}</Alert>}
       <Card>
-        <h2 className="mb-4 text-lg font-semibold">Promo codes</h2>
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Code</th><th>Offer</th><th>Min tier</th><th>Redeemed</th><th>Active</th></tr></thead>
-          <tbody>
-            {promos.map((p) => (
-              <tr key={p.id} className="border-t border-slate-100">
-                <td className="py-2 font-mono font-semibold">{p.code}</td>
-                <td>{formatDiscount(p.discountType, p.discountValue)} — {p.description}</td>
-                <td><TierBadge tier={p.minTier} /></td>
-                <td>{reds.filter((r) => r.promoId === p.id).length}</td>
-                <td><input type="checkbox" aria-label={`Active ${p.code}`} checked={p.isActive} onChange={() => act(() => backend.savePromo({ ...p, isActive: !p.isActive }))} className="size-4 accent-brand-600" /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <form className="mt-6 grid gap-3 sm:grid-cols-6" onSubmit={(e) => { e.preventDefault(); act(async () => { await backend.savePromo({ ...draft, isActive: true }); setDraft({ ...draft, code: '', description: '' }) }) }}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Code</th><th>Offer</th><th>Min tier</th><th>Redeemed</th><th>Active</th></tr></thead>
+            <tbody>
+              {promos.map((p) => (
+                <tr key={p.id} className="border-t border-slate-100">
+                  <td className="py-2 font-mono font-semibold">{p.code}</td>
+                  <td>{formatDiscount(p.discountType, p.discountValue)} — {p.description}</td>
+                  <td><TierBadge tier={p.minTier} /></td>
+                  <td>{reds.filter((r) => r.promoId === p.id).length}</td>
+                  <td><input type="checkbox" aria-label={`Active ${p.code}`} checked={p.isActive} onChange={() => act(() => backend.savePromo({ ...p, isActive: !p.isActive }))} className="size-4 accent-brand-600" /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <Card>
+        <h2 className="mb-4 text-lg font-semibold">Add a promo code</h2>
+        <form className="grid gap-3 sm:grid-cols-6" onSubmit={(e) => { e.preventDefault(); act(async () => { await backend.savePromo({ ...draft, isActive: true }); setDraft({ ...draft, code: '', description: '' }) }) }}>
           <input aria-label="New code" placeholder="CODE" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono" required />
           <input aria-label="Description" placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2" required />
-          <select aria-label="Discount type" value={draft.discountType} onChange={(e) => setDraft({ ...draft, discountType: e.target.value as Promo['discountType'] })} className="rounded-lg border border-slate-300 px-2 text-sm"><option value="percentage">%</option><option value="fixed">$ fixed</option></select>
+          <select aria-label="Discount type" value={draft.discountType} onChange={(e) => setDraft({ ...draft, discountType: e.target.value as Promo['discountType'] })} className="rounded-lg border border-slate-300 px-2 py-2 text-sm"><option value="percentage">%</option><option value="fixed">$ fixed</option></select>
           <input aria-label="Discount value" type="number" min={0.01} step="0.01" value={draft.discountValue} onChange={(e) => setDraft({ ...draft, discountValue: Number(e.target.value) })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           <div className="flex gap-2">
-            <select aria-label="Minimum tier" value={draft.minTier} onChange={(e) => setDraft({ ...draft, minTier: e.target.value as Tier })} className="flex-1 rounded-lg border border-slate-300 px-2 text-sm">{TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}</select>
+            <select aria-label="Minimum tier" value={draft.minTier} onChange={(e) => setDraft({ ...draft, minTier: e.target.value as Tier })} className="flex-1 rounded-lg border border-slate-300 px-2 py-2 text-sm">{TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}</select>
             <Button type="submit">Add</Button>
           </div>
         </form>
       </Card>
+    </div>
+  )
+}
+
+export function AdminSettings({ waNumber, onWaNumberSaved }: { waNumber: string; onWaNumberSaved: (n: string) => void }) {
+  return (
+    <div className="space-y-6">
+      <AdminHeading title="Settings" sub="Business details used across the site." />
+      <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />
     </div>
   )
 }
