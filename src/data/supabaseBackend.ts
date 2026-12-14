@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { config } from '../config'
 import type { Tier } from '../domain/tiers'
-import type { Backend, Profile, Promo, Redemption } from './types'
+import type { Backend, Profile, Promo, Redemption, SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
 type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string }
@@ -17,6 +17,8 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
     if (res.error.code === '23505') throw new Error('Already exists (duplicate).')
     if (res.error.code === '42501') throw new Error('Not allowed.')
     // Function missing: the site was updated before the database step was run.
+    if (res.error.code === '42P01' || res.error.code === 'PGRST205') throw new Error('Database update needed: run supabase/migrations/003_site_settings.sql in the Supabase SQL Editor.')
+    if (res.error.code === '23514') throw new Error('That value is not valid.')
     if (res.error.code === 'PGRST202') throw new Error('Database update needed: run supabase/migrations/002_admin_switch.sql in the Supabase SQL Editor.')
     throw new Error(res.error.message)
   }
@@ -35,6 +37,16 @@ export function makeSupabaseBackend(): Backend {
     async currentProfile() {
       const { data } = await sb.auth.getUser()
       return data.user ? profileFor(data.user.id) : null
+    },
+    async getSettings(): Promise<SiteSettings> {
+      const row = check(await sb.from('site_settings').select('whatsapp_number').single()) as { whatsapp_number: string }
+      return { whatsappNumber: row.whatsapp_number }
+    },
+    async saveSettings(s) {
+      const rows = check(await sb.from('site_settings')
+        .update({ whatsapp_number: s.whatsappNumber, updated_at: new Date().toISOString() })
+        .eq('id', true).select('id')) as unknown[]
+      if (!rows.length) throw new Error('Not allowed.') // RLS hides the row from non-admins
     },
     async register(i) {
       const { data, error } = await sb.auth.signUp({

@@ -2,13 +2,15 @@
 // between devices — it exists so you can click through the whole site with zero setup.
 // It mirrors the database rules in supabase/schema.sql using the same domain functions.
 import { isEligible, type Tier } from '../domain/tiers'
-import type { Backend, Profile, Promo, Redemption } from './types'
+import { config } from '../config'
+import type { Backend, Profile, Promo, Redemption, SiteSettings } from './types'
 
 interface Db {
   users: (Profile & { passwordHash: string })[]
   promos: Promo[]
   redemptions: Redemption[]
   sessionUserId: string | null
+  settings?: SiteSettings // optional: older demo data in a browser may not have it
 }
 
 const KEY = 'anchorclub-demo-v1'
@@ -75,6 +77,17 @@ export const demoBackend: Backend = {
     const db = await load()
     const u = db.users.find((x) => x.id === db.sessionUserId)
     return u ? strip(u) : null
+  },
+  async getSettings() {
+    const db = await load()
+    return db.settings ?? { whatsappNumber: config.whatsappNumber }
+  },
+  async saveSettings(s) {
+    const db = await load()
+    await admin(db)
+    if (!/^[1-9][0-9]{7,14}$/.test(s.whatsappNumber)) throw new Error('That value is not valid.')
+    db.settings = { ...s }
+    save(db)
   },
   async register(i) {
     const db = await load()

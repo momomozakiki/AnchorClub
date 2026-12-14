@@ -4,8 +4,14 @@
 import { config } from '../config'
 import type { RegistrationInput } from './validation'
 
-export function whatsappLink(text?: string) {
-  const base = `https://wa.me/${config.whatsappNumber}`
+/** "+65 8279-2132" -> "6582792132". Returns null if it isn't a plausible international number. */
+export function normalizeWhatsappNumber(input: string): string | null {
+  const digits = input.replace(/[\s()+-]/g, '')
+  return /^[1-9][0-9]{7,14}$/.test(digits) ? digits : null
+}
+
+export function whatsappLink(number: string, text?: string) {
+  const base = `https://wa.me/${number}`
   return text ? `${base}?text=${encodeURIComponent(text)}` : base
 }
 

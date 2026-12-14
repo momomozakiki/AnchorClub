@@ -14,10 +14,13 @@ export default function App() {
   const [path, setPath] = useState(currentPath())
   const [me, setMe] = useState<Profile | null>(null)
   const [ready, setReady] = useState(false)
+  // Live WhatsApp number from the database; falls back to config until loaded (or if not set up yet).
+  const [waNumber, setWaNumber] = useState(config.whatsappNumber)
 
   useEffect(() => {
     const on = () => setPath(currentPath())
     window.addEventListener('hashchange', on)
+    backend.getSettings().then((st) => setWaNumber(st.whatsappNumber)).catch(() => {})
     backend.currentProfile().then(setMe).catch(() => setMe(null)).finally(() => setReady(true))
     return () => window.removeEventListener('hashchange', on)
   }, [])
@@ -27,11 +30,11 @@ export default function App() {
 
   let page
   if (!ready) page = <p className="text-slate-500">Loading…</p>
-  else if (path === '/register') page = <Register go={go} onAuth={setMe} />
+  else if (path === '/register') page = <Register go={go} onAuth={setMe} waNumber={waNumber} />
   else if (path === '/login') page = <Login go={go} onAuth={setMe} />
   else if (path === '/privacy') page = <Privacy />
   else if (path === '/account') page = me ? <Account key={me.id + me.tier} me={me} /> : <Login go={go} onAuth={setMe} />
-  else if (path === '/admin') page = me?.isAdmin ? <Admin me={me} /> : me ? <p>Admins only.</p> : <Login go={go} onAuth={setMe} />
+  else if (path === '/admin') page = me?.isAdmin ? <Admin me={me} waNumber={waNumber} onWaNumberSaved={setWaNumber} /> : me ? <p>Admins only.</p> : <Login go={go} onAuth={setMe} />
   else page = <Home go={go} me={me} />
 
   return (
@@ -65,7 +68,7 @@ export default function App() {
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">{page}</main>
       <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
         © {new Date().getFullYear()} {config.brandName} · <a href="#privacy" className="underline">Privacy</a> ·{' '}
-        <a href={whatsappLink()} target="_blank" rel="noopener" className="underline">Message us on WhatsApp</a>
+        <a href={whatsappLink(waNumber)} target="_blank" rel="noopener" className="underline">Message us on WhatsApp</a>
       </footer>
     </div>
   )
