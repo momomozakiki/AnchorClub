@@ -1,0 +1,125 @@
+import type { ReactNode } from 'react'
+import { config } from '../config'
+import type { Profile } from '../data/types'
+import { TierBadge } from './kit'
+
+// Navigation for logged-in users: a side bar on screens 768px and wider (Tailwind `md`),
+// and a top bar plus a bottom tab bar on phones. Visitors who aren't logged in keep the top header in App.tsx.
+
+type IconName = 'home' | 'offers' | 'clients' | 'promos' | 'settings' | 'logout'
+type NavItem = { href: string; label: string; short: string; icon: IconName; active: (path: string) => boolean }
+
+function navItems(me: Profile): { main: NavItem[]; admin: NavItem[] } {
+  const main: NavItem[] = [
+    { href: '#', label: 'Home', short: 'Home', icon: 'home', active: (p) => p === '/' },
+    { href: '#account', label: 'My offers', short: 'Offers', icon: 'offers', active: (p) => p === '/account' },
+  ]
+  const admin: NavItem[] = me.isAdmin
+    ? [
+        { href: '#admin/clients', label: 'Clients', short: 'Clients', icon: 'clients', active: (p) => p === '/admin' || p === '/admin/clients' },
+        { href: '#admin/promos', label: 'Promo codes', short: 'Promos', icon: 'promos', active: (p) => p === '/admin/promos' },
+        { href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p) => p === '/admin/settings' },
+      ]
+    : []
+  return { main, admin }
+}
+
+const iconPaths: Record<IconName, ReactNode> = {
+  home: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v12h14V9" /><path d="M10 21v-6h4v6" /></>,
+  offers: <><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4Z" /><path d="M14 7v10" strokeDasharray="2 2" /></>,
+  clients: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.5A5 5 0 0 1 21.5 20" /></>,
+  promos: <><path d="M3 12V3h9l9 9-9 9Z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
+  settings: <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
+  logout: <><path d="M14 4h5v16h-5" /><path d="M9 8l-4 4 4 4" /><path d="M5 12h11" /></>,
+}
+
+export function Icon({ name, className = 'size-5' }: { name: IconName; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      {iconPaths[name]}
+    </svg>
+  )
+}
+
+function SideLink({ item, path }: { item: NavItem; path: string }) {
+  const on = item.active(path)
+  return (
+    <a href={item.href} aria-current={on ? 'page' : undefined}
+      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${on ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+      <Icon name={item.icon} />
+      {item.label}
+    </a>
+  )
+}
+
+/** Left side bar, shown from 768px wide. */
+export function SideNav({ me, path, onLogout }: { me: Profile; path: string; onLogout: () => void }) {
+  const { main, admin } = navItems(me)
+  return (
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
+      <a href="#" className="px-6 py-5 text-lg font-bold text-brand-900">{config.brandName}</a>
+      <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3">
+        {main.map((i) => <SideLink key={i.href} item={i} path={path} />)}
+        {admin.length > 0 && (
+          <>
+            <p className="px-3 pt-5 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Admin</p>
+            {admin.map((i) => <SideLink key={i.href} item={i} path={path} />)}
+          </>
+        )}
+      </nav>
+      <div className="border-t border-slate-200 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">{me.name}</p>
+            <p className="truncate text-xs text-slate-500">{me.email}</p>
+          </div>
+          <TierBadge tier={me.tier} />
+        </div>
+        <button onClick={onLogout}
+          className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
+          <Icon name="logout" />
+          Log out
+        </button>
+      </div>
+    </aside>
+  )
+}
+
+/** Slim top bar for phones (under 768px). */
+export function MobileTopBar({ me, onLogout }: { me: Profile; onLogout: () => void }) {
+  return (
+    <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden">
+      <a href="#" className="font-bold text-brand-900">{config.brandName}</a>
+      <div className="flex items-center gap-2">
+        <TierBadge tier={me.tier} />
+        <button onClick={onLogout} aria-label="Log out" className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100">
+          <Icon name="logout" />
+        </button>
+      </div>
+    </header>
+  )
+}
+
+/** Bottom tab bar for phones (under 768px). Leaves room for the iPhone home bar. */
+export function BottomNav({ me, path }: { me: Profile; path: string }) {
+  const { main, admin } = navItems(me)
+  const items = [...main, ...admin]
+  return (
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <ul className="grid" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+        {items.map((i) => {
+          const on = i.active(path)
+          return (
+            <li key={i.href}>
+              <a href={i.href} aria-current={on ? 'page' : undefined}
+                className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${on ? 'text-brand-600' : 'text-slate-500'}`}>
+                <Icon name={i.icon} className="size-6" />
+                {i.short}
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}

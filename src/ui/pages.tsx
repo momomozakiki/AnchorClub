@@ -177,19 +177,34 @@ export function Account({ me }: { me: Profile }) {
   )
 }
 
-export function Admin({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber: string; onWaNumberSaved: (n: string) => void }) {
+// Admin is split into three pages (#admin/clients, #admin/promos, #admin/settings), each loading what it shows.
+function useAdminData() {
   const [clients, setClients] = useState<Profile[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
   const [reds, setReds] = useState<Redemption[]>([])
-  const [q, setQ] = useState('')
   const [err, setErr] = useState('')
-  const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, minTier: 'basic' as Tier })
   const load = () => Promise.all([backend.listClients(), backend.listAllPromos(), backend.allRedemptions()])
     .then(([c, p, r]) => { setClients(c); setPromos(p); setReds(r) }).catch((e) => setErr(e.message))
   useEffect(() => { load() }, [])
   const act = (fn: () => Promise<void>) => { setErr(''); fn().then(load).catch((e) => setErr(e.message)) }
+  return { clients, promos, reds, err, act }
+}
 
+function AdminHeading({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">Admin</p>
+      <h1 className="text-2xl font-bold">{title}</h1>
+      <p className="mt-1 text-sm text-slate-600">{sub}</p>
+    </div>
+  )
+}
+
+export function AdminClients({ me }: { me: Profile }) {
+  const { clients, promos, reds, err, act } = useAdminData()
+  const [q, setQ] = useState('')
   const shown = clients.filter((c) => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q.toLowerCase()))
+  const activeCount = promos.filter((p) => p.isActive).length
 
   function exportCsv() {
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
@@ -199,50 +214,142 @@ export function Admin({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber
     a.click(); URL.revokeObjectURL(a.href)
   }
 
+  // The same two controls are used in the PC table and the phone cards.
+  const tierSelect = (c: Profile) => (
+    <select aria-label={`Tier for ${c.name}`} value={c.tier} onChange={(e) => act(() => backend.setTier(c.id, e.target.value as Tier))} className="rounded border border-slate-300 bg-white px-2 py-1 text-sm">
+      {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
+    </select>
+  )
+  const adminSwitch = (c: Profile) => (
+    <AdminSwitch
+      on={c.isAdmin}
+      label={`Admin access for ${c.name}`}
+      disabledReason={c.id === me.id ? "You can't remove your own admin access" : undefined}
+      onChange={(next) => {
+        const q = next
+          ? `Make ${c.name} an admin? They will see every member's details and can change tiers, promos and admins.`
+          : `Remove admin access from ${c.name}?`
+        if (window.confirm(q)) act(() => backend.setAdmin(c.id, next))
+      }}
+    />
+  )
+  const you = (c: Profile) => c.id === me.id && <span className="ml-1 text-xs font-normal text-slate-500">(you)</span>
+
   return (
-    <div className="space-y-8">
-      <h1 className="text-2xl font-bold">Admin</h1>
+    <div className="space-y-6">
+      <AdminHeading title="Clients" sub="Search members, change tiers and admin access, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
-      <div className="grid gap-4 sm:grid-cols-3">
+
+      {/* Counts: one slim strip on phones, three cards from 768px */}
+      <Card className="!p-0 md:hidden">
+        <dl className="grid grid-cols-3 divide-x divide-slate-200 text-center">
+          {[['Clients', clients.length], ['Live promos', activeCount], ['Redeemed', reds.length]].map(([label, n]) => (
+            <div key={label} className="px-2 py-3"><dt className="text-xs text-slate-500">{label}</dt><dd className="text-xl font-bold">{n}</dd></div>
+          ))}
+        </dl>
+      </Card>
+      <div className="hidden gap-4 md:grid md:grid-cols-3">
         <Card><div className="text-sm text-slate-500">Clients</div><div className="text-3xl font-bold">{clients.length}</div></Card>
-        <Card><div className="text-sm text-slate-500">Active promos</div><div className="text-3xl font-bold">{promos.filter((p) => p.isActive).length}</div></Card>
+        <Card><div className="text-sm text-slate-500">Active promos</div><div className="text-3xl font-bold">{activeCount}</div></Card>
         <Card><div className="text-sm text-slate-500">Redemptions</div><div className="text-3xl font-bold">{reds.length}</div></Card>
       </div>
 
-      <Card>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Clients</h2>
-          <div className="flex gap-2">
-            <input aria-label="Search clients" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+      <Card className="!p-4 md:!p-6">
+        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <h2 className="text-lg font-semibold">All clients</h2>
+          <div className="flex flex-col gap-2 md:flex-row">
+            <input aria-label="Search clients" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
             <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
           </div>
         </div>
-        <div className="overflow-x-auto">
+
+        {/* Phone: one card per member */}
+        <ul className="space-y-3 md:hidden">
+          {shown.map((c) => (
+            <li key={c.id} className="rounded-xl border border-slate-200 p-3">
+              <div className="flex items-center gap-3">
+                <p className="min-w-0 flex-1 truncate font-medium">{c.name}{you(c)}</p>
+                {tierSelect(c)}
+              </div>
+              <div className="mt-1 space-y-0.5 text-sm text-slate-600">
+                <p className="break-all">{c.email}</p>
+                <p>{c.phone}</p>
+              </div>
+              <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
+                <span className="flex items-center gap-2">Admin {adminSwitch(c)}</span>
+              </div>
+            </li>
+          ))}
+          {!shown.length && <li className="text-sm text-slate-500">No clients match.</li>}
+        </ul>
+
+        {/* PC: table */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
             <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Tier</th><th>Admin</th></tr></thead>
             <tbody>
               {shown.map((c) => (
                 <tr key={c.id} className="border-t border-slate-100">
-                  <td className="py-2 font-medium">{c.name}{c.id === me.id && <span className="ml-1 text-xs text-slate-500">(you)</span>}</td>
+                  <td className="py-2 font-medium">{c.name}{you(c)}</td>
                   <td>{c.email}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
-                  <td>
-                    <select aria-label={`Tier for ${c.name}`} value={c.tier} onChange={(e) => act(() => backend.setTier(c.id, e.target.value as Tier))} className="rounded border border-slate-300 px-2 py-1">
-                      {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
-                    </select>
-                  </td>
-                  <td>
-                    <AdminSwitch
-                      on={c.isAdmin}
-                      label={`Admin access for ${c.name}`}
-                      disabledReason={c.id === me.id ? "You can't remove your own admin access" : undefined}
-                      onChange={(next) => {
-                        const q = next
-                          ? `Make ${c.name} an admin? They will see every member's details and can change tiers, promos and admins.`
-                          : `Remove admin access from ${c.name}?`
-                        if (window.confirm(q)) act(() => backend.setAdmin(c.id, next))
-                      }}
-                    />
-                  </td>
+                  <td>{tierSelect(c)}</td>
+                  <td>{adminSwitch(c)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+export function AdminPromos() {
+  const { promos, reds, err, act } = useAdminData()
+  const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, minTier: 'basic' as Tier })
+  const toggle = (p: Promo) => act(() => backend.savePromo({ ...p, isActive: !p.isActive }))
+  const used = (p: Promo) => reds.filter((r) => r.promoId === p.id).length
+  const input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:text-sm'
+
+  return (
+    <div className="space-y-6">
+      <AdminHeading title="Promo codes" sub="Turn offers on or off and add new ones for each tier." />
+      {err && <Alert kind="error">{err}</Alert>}
+
+      {/* Phone: one card per code */}
+      <ul className="space-y-3 md:hidden">
+        {promos.map((p) => (
+          <li key={p.id}>
+            <Card className="!p-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-mono text-lg font-bold tracking-wider">{p.code}</span>
+                <TierBadge tier={p.minTier} />
+              </div>
+              <p className="mt-1 text-lg font-bold text-brand-700">{formatDiscount(p.discountType, p.discountValue)}</p>
+              <p className="text-sm text-slate-600">{p.description}</p>
+              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-sm">
+                <span className="text-slate-600">Redeemed <b className="text-slate-800">{used(p)}</b></span>
+                <span className="flex items-center gap-2 text-slate-600">{p.isActive ? 'On' : 'Off'} <AdminSwitch on={p.isActive} label={`Active ${p.code}`} onChange={() => toggle(p)} /></span>
+              </div>
+            </Card>
+          </li>
+        ))}
+      </ul>
+
+      {/* PC: table */}
+      <Card className="hidden md:block">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Code</th><th>Offer</th><th>Min tier</th><th>Redeemed</th><th>Active</th></tr></thead>
+            <tbody>
+              {promos.map((p) => (
+                <tr key={p.id} className="border-t border-slate-100">
+                  <td className="py-2 font-mono font-semibold">{p.code}</td>
+                  <td>{formatDiscount(p.discountType, p.discountValue)} — {p.description}</td>
+                  <td><TierBadge tier={p.minTier} /></td>
+                  <td>{used(p)}</td>
+                  <td><input type="checkbox" aria-label={`Active ${p.code}`} checked={p.isActive} onChange={() => toggle(p)} className="size-4 accent-brand-600" /></td>
                 </tr>
               ))}
             </tbody>
@@ -250,35 +357,30 @@ export function Admin({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber
         </div>
       </Card>
 
-      <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />
-
-      <Card>
-        <h2 className="mb-4 text-lg font-semibold">Promo codes</h2>
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Code</th><th>Offer</th><th>Min tier</th><th>Redeemed</th><th>Active</th></tr></thead>
-          <tbody>
-            {promos.map((p) => (
-              <tr key={p.id} className="border-t border-slate-100">
-                <td className="py-2 font-mono font-semibold">{p.code}</td>
-                <td>{formatDiscount(p.discountType, p.discountValue)} — {p.description}</td>
-                <td><TierBadge tier={p.minTier} /></td>
-                <td>{reds.filter((r) => r.promoId === p.id).length}</td>
-                <td><input type="checkbox" aria-label={`Active ${p.code}`} checked={p.isActive} onChange={() => act(() => backend.savePromo({ ...p, isActive: !p.isActive }))} className="size-4 accent-brand-600" /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <form className="mt-6 grid gap-3 sm:grid-cols-6" onSubmit={(e) => { e.preventDefault(); act(async () => { await backend.savePromo({ ...draft, isActive: true }); setDraft({ ...draft, code: '', description: '' }) }) }}>
-          <input aria-label="New code" placeholder="CODE" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono" required />
-          <input aria-label="Description" placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2" required />
-          <select aria-label="Discount type" value={draft.discountType} onChange={(e) => setDraft({ ...draft, discountType: e.target.value as Promo['discountType'] })} className="rounded-lg border border-slate-300 px-2 text-sm"><option value="percentage">%</option><option value="fixed">$ fixed</option></select>
-          <input aria-label="Discount value" type="number" min={0.01} step="0.01" value={draft.discountValue} onChange={(e) => setDraft({ ...draft, discountValue: Number(e.target.value) })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      <Card className="!p-4 md:!p-6">
+        <h2 className="mb-4 text-lg font-semibold">Add a promo code</h2>
+        <form className="grid gap-3 md:grid-cols-6" onSubmit={(e) => { e.preventDefault(); act(async () => { await backend.savePromo({ ...draft, isActive: true }); setDraft({ ...draft, code: '', description: '' }) }) }}>
+          <input aria-label="New code" placeholder="CODE" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className={`${input} font-mono`} required />
+          <input aria-label="Description" placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className={`${input} md:col-span-2`} required />
+          <div className="grid grid-cols-2 gap-3 md:contents">
+            <select aria-label="Discount type" value={draft.discountType} onChange={(e) => setDraft({ ...draft, discountType: e.target.value as Promo['discountType'] })} className={`${input} bg-white px-2`}><option value="percentage">%</option><option value="fixed">$ fixed</option></select>
+            <input aria-label="Discount value" type="number" min={0.01} step="0.01" value={draft.discountValue} onChange={(e) => setDraft({ ...draft, discountValue: Number(e.target.value) })} className={input} />
+          </div>
           <div className="flex gap-2">
-            <select aria-label="Minimum tier" value={draft.minTier} onChange={(e) => setDraft({ ...draft, minTier: e.target.value as Tier })} className="flex-1 rounded-lg border border-slate-300 px-2 text-sm">{TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}</select>
+            <select aria-label="Minimum tier" value={draft.minTier} onChange={(e) => setDraft({ ...draft, minTier: e.target.value as Tier })} className={`${input} flex-1 bg-white px-2`}>{TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}</select>
             <Button type="submit">Add</Button>
           </div>
         </form>
       </Card>
+    </div>
+  )
+}
+
+export function AdminSettings({ waNumber, onWaNumberSaved }: { waNumber: string; onWaNumberSaved: (n: string) => void }) {
+  return (
+    <div className="space-y-6">
+      <AdminHeading title="Settings" sub="Business details used across the site." />
+      <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />
     </div>
   )
 }
