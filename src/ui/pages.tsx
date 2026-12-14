@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { config, isDemoMode } from '../config'
 import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
-import type { Profile, Promo, Redemption } from '../data/types'
+import { MSG, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption } from '../data/types'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { validateRegistration, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, whatsappLink } from '../domain/whatsapp'
@@ -64,8 +64,8 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
       const link = whatsappLink(waNumber, registrationMessage(f))
       setWaLink(link)
       if (waWindow) waWindow.location.href = link
-      if (res.needsEmailConfirm) setMsg({ kind: 'success', text: "Almost done! Tap Send in WhatsApp, then check your inbox and click the confirmation link before logging in. If the email doesn't arrive, we'll confirm your account for you." })
-      else if (res.profile) {
+      if (!res.profile) setMsg({ kind: 'success', text: MSG.joinedWaiting })
+      else {
         onAuth(res.profile)
         if (waWindow) go('/account')
         else window.location.href = link // pop-up blocked: go to WhatsApp in this tab instead
@@ -124,7 +124,7 @@ export function Login({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void }) 
       </form>
       {isDemoMode && (
         <div className="mt-6"><Alert kind="info">
-          <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Silver: silver@demo.test / member1234<br />Gold: gold@demo.test / member1234<br />Not yet confirmed: new@demo.test / member1234 (an admin can confirm it)<br />Or register a new account (starts at Basic).
+          <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Silver: silver@demo.test / member1234<br />Gold: gold@demo.test / member1234<br />Waiting for approval: new@demo.test / member1234 (an admin can approve it)<br />Or register a new account (starts at Basic).
         </Alert></div>
       )}
     </Card>
@@ -182,12 +182,13 @@ function useAdminData() {
   const [clients, setClients] = useState<Profile[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
   const [reds, setReds] = useState<Redemption[]>([])
+  const [changes, setChanges] = useState<MemberChange[] | null>(null)
   const [err, setErr] = useState('')
-  const load = () => Promise.all([backend.listClients(), backend.listAllPromos(), backend.allRedemptions()])
-    .then(([c, p, r]) => { setClients(c); setPromos(p); setReds(r) }).catch((e) => setErr(e.message))
+  const load = () => Promise.all([backend.listClients(), backend.listAllPromos(), backend.allRedemptions(), backend.listChanges()])
+    .then(([c, p, r, ch]) => { setClients(c); setPromos(p); setReds(r); setChanges(ch) }).catch((e) => setErr(e.message))
   useEffect(() => { load() }, [])
   const act = (fn: () => Promise<void>) => { setErr(''); fn().then(load).catch((e) => setErr(e.message)) }
-  return { clients, promos, reds, err, act }
+  return { clients, promos, reds, changes, err, act }
 }
 
 function AdminHeading({ title, sub }: { title: string; sub: string }) {
@@ -201,14 +202,18 @@ function AdminHeading({ title, sub }: { title: string; sub: string }) {
 }
 
 export function AdminClients({ me }: { me: Profile }) {
-  const { clients, promos, reds, err, act } = useAdminData()
+  const { clients, promos, reds, changes, err, act } = useAdminData()
   const [q, setQ] = useState('')
-  const shown = clients.filter((c) => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q.toLowerCase()))
+  // Members waiting for approval come first, then newest first.
+  const shown = clients
+    .filter((c) => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.registeredAt.localeCompare(a.registeredAt))
+  const waiting = clients.filter((c) => c.status === 'pending').length
   const activeCount = promos.filter((p) => p.isActive).length
 
   function exportCsv() {
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
-    const rows = [['name', 'email', 'phone', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [c.name, c.email, c.phone, c.tier, c.registeredAt, c.consentAt])]
+    const rows = [['name', 'email', 'phone', 'status', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [c.name, c.email, c.phone, c.status, c.tier, c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
@@ -224,7 +229,7 @@ export function AdminClients({ me }: { me: Profile }) {
     <AdminSwitch
       on={c.isAdmin}
       label={`Admin access for ${c.name}`}
-      disabledReason={c.id === me.id ? "You can't remove your own admin access" : undefined}
+      disabledReason={c.id === me.id ? "You can't remove your own admin access" : c.status !== 'approved' && !c.isAdmin ? 'Approve this member first' : undefined}
       onChange={(next) => {
         const q = next
           ? `Make ${c.name} an admin? They will see every member's details and can change tiers, promos and admins.`
@@ -234,25 +239,32 @@ export function AdminClients({ me }: { me: Profile }) {
     />
   )
   const you = (c: Profile) => c.id === me.id && <span className="ml-1 text-xs font-normal text-slate-500">(you)</span>
-  // Shown only for members whose email is known to be unconfirmed (they can't log in yet).
-  const confirmEmail = (c: Profile) => c.emailConfirmed === false && (
-    <span className="inline-flex items-center gap-2">
-      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Not confirmed</span>
-      <button
-        type="button"
-        onClick={() => {
-          if (window.confirm(`Confirm the email of ${c.name} (${c.email})? They can log in straight away. Only do this if you know this address is really theirs.`))
-            act(() => backend.confirmEmail(c.id))
-        }}
-        className="rounded border border-brand-600 px-2 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-      >Confirm</button>
+  // Approve / reject: the same control in the PC table and the phone cards.
+  const smallBtn = 'rounded border px-2 py-0.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600'
+  const approve = (c: Profile) => {
+    if (window.confirm(`Approve ${c.name} (${c.email})? They can log in and see offers for their tier.`)) act(() => backend.setStatus(c.id, 'approved'))
+  }
+  const reject = (c: Profile) => {
+    if (window.confirm(`Reject ${c.name}? They won't be able to log in. You can approve them later.`)) act(() => backend.setStatus(c.id, 'rejected'))
+  }
+  const statusCell = (c: Profile) => (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <StatusTag status={c.status} />
+      {c.id !== me.id && c.status !== 'approved' && (
+        <button type="button" onClick={() => approve(c)} className={`${smallBtn} border-brand-600 text-brand-700 hover:bg-brand-50`}>Approve</button>
+      )}
+      {c.id !== me.id && c.status === 'pending' && (
+        <button type="button" onClick={() => reject(c)} className={`${smallBtn} border-slate-300 text-slate-600 hover:bg-slate-50`}>Reject</button>
+      )}
     </span>
   )
+  const nameOf = (id: string | null, email: string | null) => clients.find((c) => c.id === id)?.name ?? email
 
   return (
     <div className="space-y-6">
-      <AdminHeading title="Clients" sub="Search members, confirm emails, change tiers and admin access, and export a CSV." />
+      <AdminHeading title="Clients" sub="Approve new members, search, change tiers and admin access, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
+      {waiting > 0 && <Alert kind="info">{waiting === 1 ? '1 member is' : `${waiting} members are`} waiting for approval. They're at the top of the list.</Alert>}
 
       {/* Counts: one slim strip on phones, three cards from 768px */}
       <Card className="!p-0 md:hidden">
@@ -287,9 +299,9 @@ export function AdminClients({ me }: { me: Profile }) {
               </div>
               <div className="mt-1 space-y-0.5 text-sm text-slate-600">
                 <p className="break-all">{c.email}</p>
-                {c.emailConfirmed === false && <div className="py-1">{confirmEmail(c)}</div>}
                 <p>{c.phone}</p>
               </div>
+              <div className="mt-2">{statusCell(c)}</div>
               <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
                 <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
                 <span className="flex items-center gap-2">Admin {adminSwitch(c)}</span>
@@ -302,12 +314,13 @@ export function AdminClients({ me }: { me: Profile }) {
         {/* PC: table */}
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Tier</th><th>Admin</th></tr></thead>
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Tier</th><th>Admin</th></tr></thead>
             <tbody>
               {shown.map((c) => (
                 <tr key={c.id} className="border-t border-slate-100">
                   <td className="py-2 font-medium">{c.name}{you(c)}</td>
-                  <td>{c.email}{c.emailConfirmed === false && <div className="mt-1">{confirmEmail(c)}</div>}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
+                  <td>{c.email}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
+                  <td>{statusCell(c)}</td>
                   <td>{tierSelect(c)}</td>
                   <td>{adminSwitch(c)}</td>
                 </tr>
@@ -316,8 +329,45 @@ export function AdminClients({ me }: { me: Profile }) {
           </table>
         </div>
       </Card>
+
+      {changes && (
+        <Card className="!p-4 md:!p-6">
+          <h2 className="text-lg font-semibold">Recent changes</h2>
+          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, tier and admin changes.</p>
+          <ul className="mt-4 divide-y divide-slate-100 text-sm">
+            {changes.map((ch) => (
+              <li key={ch.id} className="py-2">
+                <p>{changeText(ch, nameOf(ch.memberId, ch.memberEmail) ?? ch.memberEmail)}</p>
+                <p className="text-xs text-slate-500">
+                  {ch.changedBy || ch.changedByEmail ? `by ${nameOf(ch.changedBy, ch.changedByEmail)}` : ch.field === 'joined' ? 'At sign-up' : 'In Supabase'} · {new Date(ch.changedAt).toLocaleString()}
+                </p>
+              </li>
+            ))}
+            {!changes.length && <li className="py-2 text-slate-500">No changes yet.</li>}
+          </ul>
+        </Card>
+      )}
     </div>
   )
+}
+
+const statusLabel: Record<MemberStatus, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected' }
+
+function StatusTag({ status }: { status: MemberStatus }) {
+  const tone = { pending: 'bg-amber-100 text-amber-800', approved: 'bg-green-100 text-green-800', rejected: 'bg-red-100 text-red-800' }[status]
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}>{statusLabel[status]}</span>
+}
+
+function changeText(ch: MemberChange, who: string) {
+  const label = (v: string | null) => {
+    if (ch.field === 'status') return statusLabel[v as MemberStatus] ?? v
+    if (ch.field === 'tier') return tierLabel[v as Tier] ?? v
+    return v
+  }
+  if (ch.field === 'joined') return `${who} joined (${ch.newValue === 'approved' ? 'approved' : 'waiting for approval'})`
+  if (ch.field === 'admin') return ch.newValue === 'true' ? `${who} was made an admin` : `${who} lost admin access`
+  if (ch.field === 'status') return `${who}: ${label(ch.oldValue)} → ${label(ch.newValue)}`
+  return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`
 }
 
 export function AdminPromos() {
