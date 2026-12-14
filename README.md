@@ -11,6 +11,7 @@ searching clients, changing tiers, managing promos and exporting a CSV.
 | Website | GitHub Pages (or Cloudflare Pages / Netlify) | Serves the static React site |
 | Database + login | Supabase (Postgres + Auth) | Stores clients/promos, hashes passwords, **enforces tier rules** |
 | WhatsApp alert | Formspree + its WhatsApp plugin | Forwards each new registration to your phone |
+| WhatsApp chat | WhatsApp click-to-chat link (`wa.me`) | The Join button also opens WhatsApp with the member's details pre-filled; they tap Send. Number is set in `src/config.ts` |
 
 Stack: React + TypeScript + Tailwind CSS (Vite). Rules live in `supabase/schema.sql` as Postgres Row Level Security.
 

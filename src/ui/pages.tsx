@@ -5,6 +5,7 @@ import { notifyNewRegistration } from '../data/notify'
 import type { Profile, Promo, Redemption } from '../data/types'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { validateRegistration, type RegistrationInput } from '../domain/validation'
+import { registrationMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, Field, TierBadge } from './kit'
 
 type Go = (path: string) => void
@@ -44,18 +45,33 @@ export function Register({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void 
   const set = (k: keyof RegistrationInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
 
+  const [waLink, setWaLink] = useState<string | null>(null)
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     const v = validateRegistration(f)
     setErrors(v)
     if (Object.keys(v).length) return
     setBusy(true); setMsg(null)
+    // Open the WhatsApp tab now, while we still have the click: browsers block
+    // pop-ups opened later, after waiting for the server. We fill it in (or close
+    // it) once we know whether the registration succeeded.
+    const waWindow = window.open('', '_blank')
+    if (waWindow) waWindow.opener = null
     try {
       const res = await backend.register(f)
       void notifyNewRegistration(f, 'basic') // never blocks or fails the signup
-      if (res.needsEmailConfirm) setMsg({ kind: 'success', text: 'Almost done! Check your inbox and click the confirmation link, then log in.' })
-      else if (res.profile) { onAuth(res.profile); go('/account') }
+      const link = whatsappLink(registrationMessage(f))
+      setWaLink(link)
+      if (waWindow) waWindow.location.href = link
+      if (res.needsEmailConfirm) setMsg({ kind: 'success', text: 'Almost done! Tap Send in WhatsApp, then check your inbox and click the confirmation link before logging in.' })
+      else if (res.profile) {
+        onAuth(res.profile)
+        if (waWindow) go('/account')
+        else window.location.href = link // pop-up blocked: go to WhatsApp in this tab instead
+      }
     } catch (err) {
+      waWindow?.close()
       setMsg({ kind: 'error', text: (err as Error).message })
     } finally { setBusy(false) }
   }
@@ -78,7 +94,9 @@ export function Register({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void 
           {errors.consent && <p className="mt-1 text-xs text-red-600">{errors.consent}</p>}
         </div>
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-        <Button type="submit" disabled={busy} className="w-full">{busy ? 'Creating account…' : 'Join now'}</Button>
+        <Button type="submit" disabled={busy} className="w-full !bg-[#1fa855] hover:!bg-[#178a45]">{busy ? 'Creating account…' : 'Join & send via WhatsApp'}</Button>
+        <p className="text-center text-xs text-slate-500">WhatsApp opens with your details filled in. Tap <b>Send</b> to finish.</p>
+        {waLink && <p className="text-center text-sm"><a href={waLink} target="_blank" rel="noopener" className="text-brand-600 underline">WhatsApp didn't open? Tap here</a></p>}
       </form>
       <p className="mt-4 text-center text-sm text-slate-600">Already a member? <a href="#login" className="text-brand-600 underline">Log in</a></p>
     </Card>
@@ -258,7 +276,7 @@ export function Privacy() {
       <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
       <p><b>What we collect.</b> Your name, email address, phone number, membership tier, the promotions you redeem, and the time you gave consent.</p>
       <p><b>Why.</b> To create and manage your membership, show you the offers for your tier, and contact you about your membership. Our lawful basis is your consent, given when you register.</p>
-      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. Your password is never sent to anyone and is stored only as a hash.</p>
+      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email and phone filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash.</p>
       <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
       <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
     </Card>
