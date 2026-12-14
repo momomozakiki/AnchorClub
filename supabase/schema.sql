@@ -1,0 +1,174 @@
+-- =====================================================================
+-- AnchorClub — Supabase schema
+-- Paste this whole file into Supabase -> SQL Editor -> Run. Safe to re-run.
+--
+-- Security model: the browser talks to the database directly with the
+-- public "anon" key, so EVERY rule lives here, enforced by Postgres
+-- Row Level Security (RLS). Hiding a button in the UI is not security;
+-- these policies are.
+-- =====================================================================
+
+-- Tiers. Postgres compares enum values in declaration order, so
+-- 'basic' < 'silver' < 'gold' and "min_tier <= my tier" just works.
+do $$ begin
+  create type public.member_tier as enum ('basic', 'silver', 'gold');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type public.discount_type as enum ('percentage', 'fixed');
+exception when duplicate_object then null; end $$;
+
+-- ---------------------------------------------------------------------
+-- Tables
+-- ---------------------------------------------------------------------
+
+-- One row per registered client. Login/passwords are handled by
+-- Supabase Auth (auth.users, bcrypt-hashed); this table holds the profile.
+create table if not exists public.profiles (
+  id            uuid primary key references auth.users (id) on delete cascade,
+  email         text not null unique,
+  name          text not null check (char_length(name) between 2 and 100),
+  phone         text not null check (phone ~ '^\+?[0-9 ()-]{7,20}$'),
+  tier          public.member_tier not null default 'basic',
+  is_admin      boolean not null default false,
+  consent_at    timestamptz not null,           -- GDPR: evidence of consent
+  registered_at timestamptz not null default now()
+);
+
+create table if not exists public.promo_codes (
+  id             uuid primary key default gen_random_uuid(),
+  code           text not null unique check (code ~ '^[A-Z0-9_-]{3,30}$'),
+  description    text not null,
+  discount_type  public.discount_type not null,
+  discount_value numeric(10,2) not null check (discount_value > 0),
+  min_tier       public.member_tier not null default 'basic',
+  is_active      boolean not null default true,
+  created_at     timestamptz not null default now(),
+  check (discount_type <> 'percentage' or discount_value <= 100)
+);
+
+create table if not exists public.promo_redemptions (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  promo_id    uuid not null references public.promo_codes (id) on delete cascade,
+  redeemed_at timestamptz not null default now(),
+  unique (user_id, promo_id)   -- business rule: one redemption per client per promo
+);
+
+-- ---------------------------------------------------------------------
+-- Helper functions (security definer so policies can read profiles
+-- without recursing into profiles' own RLS)
+-- ---------------------------------------------------------------------
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_admin from public.profiles where id = auth.uid()), false);
+$$;
+
+create or replace function public.my_tier() returns public.member_tier
+language sql stable security definer set search_path = public as $$
+  select tier from public.profiles where id = auth.uid();
+$$;
+
+-- ---------------------------------------------------------------------
+-- Registration: when Supabase Auth creates a user, create the profile
+-- from the signup metadata. Refuses the signup if consent is missing.
+-- ---------------------------------------------------------------------
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce((new.raw_user_meta_data ->> 'consent')::boolean, false) is not true then
+    raise exception 'Consent to the privacy notice is required';
+  end if;
+  insert into public.profiles (id, email, name, phone, consent_at)
+  values (
+    new.id,
+    new.email,
+    trim(new.raw_user_meta_data ->> 'name'),
+    trim(new.raw_user_meta_data ->> 'phone'),
+    now()
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Admin-only: change a client's tier.
+create or replace function public.set_member_tier(target uuid, new_tier public.member_tier)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can change tiers';
+  end if;
+  update public.profiles set tier = new_tier where id = target;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Row Level Security
+-- ---------------------------------------------------------------------
+alter table public.profiles          enable row level security;
+alter table public.promo_codes       enable row level security;
+alter table public.promo_redemptions enable row level security;
+
+-- Clients may only edit their own name/phone — never tier or is_admin.
+revoke update on public.profiles from anon, authenticated;
+grant update (name, phone) on public.profiles to authenticated;
+revoke execute on function public.set_member_tier(uuid, public.member_tier) from public, anon;
+grant execute on function public.set_member_tier(uuid, public.member_tier) to authenticated;
+
+-- profiles
+drop policy if exists "read own profile or admin" on public.profiles;
+create policy "read own profile or admin" on public.profiles
+  for select to authenticated
+  using (id = auth.uid() or public.is_admin());
+
+drop policy if exists "update own profile" on public.profiles;
+create policy "update own profile" on public.profiles
+  for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+-- promo_codes: clients see only active promos at or below their tier
+drop policy if exists "see eligible promos" on public.promo_codes;
+create policy "see eligible promos" on public.promo_codes
+  for select to authenticated
+  using (public.is_admin() or (is_active and min_tier <= public.my_tier()));
+
+drop policy if exists "admins manage promos" on public.promo_codes;
+create policy "admins manage promos" on public.promo_codes
+  for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- promo_redemptions
+drop policy if exists "read own redemptions or admin" on public.promo_redemptions;
+create policy "read own redemptions or admin" on public.promo_redemptions
+  for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+
+drop policy if exists "redeem eligible promo" on public.promo_redemptions;
+create policy "redeem eligible promo" on public.promo_redemptions
+  for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (
+      select 1 from public.promo_codes p
+      where p.id = promo_id and p.is_active and p.min_tier <= public.my_tier()
+    )
+  );
+
+-- ---------------------------------------------------------------------
+-- Sample promos (only inserted once)
+-- ---------------------------------------------------------------------
+insert into public.promo_codes (code, description, discount_type, discount_value, min_tier) values
+  ('WELCOME10', 'Welcome gift for every member', 'percentage', 10, 'basic'),
+  ('SILVER5',   '$5 off any order over $30',      'fixed',       5, 'silver'),
+  ('GOLD25',    'Gold-only: 25% off everything',  'percentage', 25, 'gold')
+on conflict (code) do nothing;
+
+-- ---------------------------------------------------------------------
+-- AFTER you register your own account on the site, make yourself admin:
+--   update public.profiles set is_admin = true where email = 'you@example.com';
+-- ---------------------------------------------------------------------
