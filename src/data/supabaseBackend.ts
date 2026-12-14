@@ -16,6 +16,8 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
   if (res.error) {
     if (res.error.code === '23505') throw new Error('Already exists (duplicate).')
     if (res.error.code === '42501') throw new Error('Not allowed.')
+    // Function missing: the site was updated before the database step was run.
+    if (res.error.code === 'PGRST202') throw new Error('Database update needed: run supabase/migrations/002_admin_switch.sql in the Supabase SQL Editor.')
     throw new Error(res.error.message)
   }
   return res.data as T
@@ -70,6 +72,9 @@ export function makeSupabaseBackend(): Backend {
     },
     async setTier(userId, tier) {
       check(await sb.rpc('set_member_tier', { target: userId, new_tier: tier }))
+    },
+    async setAdmin(userId, makeAdmin) {
+      check(await sb.rpc('set_member_admin', { target: userId, make_admin: makeAdmin }))
     },
     async listAllPromos() {
       return (check(await sb.from('promo_codes').select('*').order('created_at')) as PromoRow[]).map(toPromo)

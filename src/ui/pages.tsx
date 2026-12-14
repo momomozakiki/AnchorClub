@@ -177,7 +177,7 @@ export function Account({ me }: { me: Profile }) {
   )
 }
 
-export function Admin() {
+export function Admin({ me }: { me: Profile }) {
   const [clients, setClients] = useState<Profile[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
   const [reds, setReds] = useState<Redemption[]>([])
@@ -219,16 +219,29 @@ export function Admin() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Tier</th></tr></thead>
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Tier</th><th>Admin</th></tr></thead>
             <tbody>
               {shown.map((c) => (
                 <tr key={c.id} className="border-t border-slate-100">
-                  <td className="py-2 font-medium">{c.name}{c.isAdmin && <span className="ml-1 text-xs text-brand-600">(admin)</span>}</td>
+                  <td className="py-2 font-medium">{c.name}{c.id === me.id && <span className="ml-1 text-xs text-slate-500">(you)</span>}</td>
                   <td>{c.email}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
                   <td>
                     <select aria-label={`Tier for ${c.name}`} value={c.tier} onChange={(e) => act(() => backend.setTier(c.id, e.target.value as Tier))} className="rounded border border-slate-300 px-2 py-1">
                       {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
                     </select>
+                  </td>
+                  <td>
+                    <AdminSwitch
+                      on={c.isAdmin}
+                      label={`Admin access for ${c.name}`}
+                      disabledReason={c.id === me.id ? "You can't remove your own admin access" : undefined}
+                      onChange={(next) => {
+                        const q = next
+                          ? `Make ${c.name} an admin? They will see every member's details and can change tiers, promos and admins.`
+                          : `Remove admin access from ${c.name}?`
+                        if (window.confirm(q)) act(() => backend.setAdmin(c.id, next))
+                      }}
+                    />
                   </td>
                 </tr>
               ))}
@@ -265,6 +278,19 @@ export function Admin() {
         </form>
       </Card>
     </div>
+  )
+}
+
+function AdminSwitch({ on, label, disabledReason, onChange }: { on: boolean; label: string; disabledReason?: string; onChange: (next: boolean) => void }) {
+  return (
+    <button
+      type="button" role="switch" aria-checked={on} aria-label={label}
+      disabled={!!disabledReason} title={disabledReason}
+      onClick={() => onChange(!on)}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60 ${on ? 'bg-brand-600' : 'bg-slate-300'}`}
+    >
+      <span className={`inline-block size-5 rounded-full bg-white shadow transition ${on ? 'translate-x-5' : 'translate-x-0.5'}`} />
+    </button>
   )
 }
 

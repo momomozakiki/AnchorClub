@@ -43,6 +43,8 @@ export interface Backend {
   // admin
   listClients(): Promise<Profile[]>
   setTier(userId: string, tier: Tier): Promise<void>
+  /** Give or remove admin access. Refuses removing yourself or the last admin. */
+  setAdmin(userId: string, makeAdmin: boolean): Promise<void>
   listAllPromos(): Promise<Promo[]>
   savePromo(p: Omit<Promo, 'id'> & { id?: string }): Promise<void>
   allRedemptions(): Promise<Redemption[]>

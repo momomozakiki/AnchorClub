@@ -131,6 +131,18 @@ export const demoBackend: Backend = {
     if (u) u.tier = tier
     save(db)
   },
+  async setAdmin(userId, makeAdmin) {
+    const db = await load()
+    const me = await admin(db)
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found')
+    if (!makeAdmin) {
+      if (u.id === me.id) throw new Error('You cannot remove your own admin access')
+      if (!db.users.some((x) => x.isAdmin && x.id !== u.id)) throw new Error('At least one admin is required')
+    }
+    u.isAdmin = makeAdmin
+    save(db)
+  },
   async listAllPromos() {
     const db = await load()
     await admin(db)
