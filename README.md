@@ -11,7 +11,7 @@ searching clients, changing tiers, managing promos and exporting a CSV.
 | Website | GitHub Pages (or Cloudflare Pages / Netlify) | Serves the static React site |
 | Database + login | Supabase (Postgres + Auth) | Stores clients/promos, hashes passwords, **enforces tier rules** |
 | WhatsApp alert | Formspree + its WhatsApp plugin | Forwards each new registration to your phone |
-| WhatsApp chat | WhatsApp click-to-chat link (`wa.me`) | The Join button also opens WhatsApp with the member's details pre-filled; they tap Send. Number is set in `src/config.ts` |
+| WhatsApp chat | WhatsApp click-to-chat link (`wa.me`) | The Join button also opens WhatsApp with the member's details pre-filled; they tap Send. Admins change the number on the Admin page (stored in `site_settings`) |
 
 Stack: React + TypeScript + Tailwind CSS (Vite). Rules live in `supabase/schema.sql` as Postgres Row Level Security.
 
@@ -60,7 +60,7 @@ The first admin is set once with the SQL command above. After that, open **Admin
 
 ## Database updates
 If you ran `schema.sql` before a new feature was added, run the matching file from `supabase/migrations/` once
-in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch).
+in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_settings.sql` for the editable WhatsApp number).
 
 ## Free-tier limits to know (check each provider's current pricing page)
 - **Formspree Free:** 50 submissions/month. After that, alerts stop but registration still works, because the

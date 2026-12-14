@@ -5,7 +5,7 @@ import { notifyNewRegistration } from '../data/notify'
 import type { Profile, Promo, Redemption } from '../data/types'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { validateRegistration, type RegistrationInput } from '../domain/validation'
-import { registrationMessage, whatsappLink } from '../domain/whatsapp'
+import { normalizeWhatsappNumber, registrationMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, Field, TierBadge } from './kit'
 
 type Go = (path: string) => void
@@ -37,7 +37,7 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
   )
 }
 
-export function Register({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void }) {
+export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile) => void; waNumber: string }) {
   const [f, setF] = useState<RegistrationInput>({ name: '', email: '', phone: '', password: '', consent: false })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
@@ -61,7 +61,7 @@ export function Register({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void 
     try {
       const res = await backend.register(f)
       void notifyNewRegistration(f, 'basic') // never blocks or fails the signup
-      const link = whatsappLink(registrationMessage(f))
+      const link = whatsappLink(waNumber, registrationMessage(f))
       setWaLink(link)
       if (waWindow) waWindow.location.href = link
       if (res.needsEmailConfirm) setMsg({ kind: 'success', text: 'Almost done! Tap Send in WhatsApp, then check your inbox and click the confirmation link before logging in.' })
@@ -177,7 +177,7 @@ export function Account({ me }: { me: Profile }) {
   )
 }
 
-export function Admin({ me }: { me: Profile }) {
+export function Admin({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber: string; onWaNumberSaved: (n: string) => void }) {
   const [clients, setClients] = useState<Profile[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
   const [reds, setReds] = useState<Redemption[]>([])
@@ -250,6 +250,8 @@ export function Admin({ me }: { me: Profile }) {
         </div>
       </Card>
 
+      <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />
+
       <Card>
         <h2 className="mb-4 text-lg font-semibold">Promo codes</h2>
         <table className="w-full text-left text-sm">
@@ -278,6 +280,40 @@ export function Admin({ me }: { me: Profile }) {
         </form>
       </Card>
     </div>
+  )
+}
+
+function WhatsappSetting({ current, onSaved }: { current: string; onSaved: (n: string) => void }) {
+  const [value, setValue] = useState('+' + current)
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { setValue('+' + current) }, [current])
+  const normalized = normalizeWhatsappNumber(value)
+
+  async function save(e: FormEvent) {
+    e.preventDefault(); setMsg(null)
+    if (!normalized) { setMsg({ kind: 'error', text: 'Enter the full number with country code, e.g. +65 8279 2132.' }); return }
+    if (!window.confirm(`Change the business WhatsApp number to +${normalized}? New registrations and the footer link will use it straight away.`)) return
+    setBusy(true)
+    try { await backend.saveSettings({ whatsappNumber: normalized }); onSaved(normalized); setMsg({ kind: 'success', text: `Saved. Registrations now go to +${normalized}.` }) }
+    catch (err) { setMsg({ kind: 'error', text: (err as Error).message }) }
+    finally { setBusy(false) }
+  }
+
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold">Business WhatsApp number</h2>
+      <p className="mt-1 text-sm text-slate-600">New members' registration messages and the footer "Message us on WhatsApp" link go to this number.</p>
+      <form onSubmit={save} className="mt-4 flex flex-wrap items-end gap-3">
+        <div className="min-w-56 flex-1">
+          <Field id="wa-number" label="Number with country code" type="tel" value={value} onChange={(e) => setValue(e.target.value)} placeholder="+65 8279 2132" />
+        </div>
+        <Button type="submit" disabled={busy || normalized === current}>{busy ? 'Saving…' : 'Save'}</Button>
+        <a href={whatsappLink(normalized ?? current, 'Test message from the AnchorClub admin page')} target="_blank" rel="noopener"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Test in WhatsApp</a>
+      </form>
+      {msg && <div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
+    </Card>
   )
 }
 

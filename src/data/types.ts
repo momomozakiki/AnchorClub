@@ -29,10 +29,19 @@ export interface Redemption {
   redeemedAt: string
 }
 
+export interface SiteSettings {
+  /** Digits only, with country code, e.g. 6582792132 */
+  whatsappNumber: string
+}
+
 /** The boundary between UI and storage. Two implementations: demo (localStorage) and Supabase. */
 export interface Backend {
   mode: 'demo' | 'supabase'
   currentProfile(): Promise<Profile | null>
+  /** Public settings, readable without logging in. */
+  getSettings(): Promise<SiteSettings>
+  /** Admins only. */
+  saveSettings(s: SiteSettings): Promise<void>
   register(input: RegistrationInput): Promise<{ profile: Profile | null; needsEmailConfirm: boolean }>
   login(email: string, password: string): Promise<Profile>
   logout(): Promise<void>

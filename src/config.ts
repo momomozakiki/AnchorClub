@@ -1,6 +1,7 @@
 export const config = {
   brandName: 'AnchorClub',
-  // Business WhatsApp number: digits only, with country code, no + or spaces.
+  // Fallback business WhatsApp number (digits only, with country code). The live number is
+  // edited by admins on the Admin page and stored in the database (site_settings).
   whatsappNumber: '6582792132',
   tagline: 'Your marine membership. Join free, and unlock better perks as your tier rises.',
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL as string | undefined,
