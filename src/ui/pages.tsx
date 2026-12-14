@@ -1,0 +1,266 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { config, isDemoMode } from '../config'
+import { backend } from '../data/backend'
+import { notifyNewRegistration } from '../data/notify'
+import type { Profile, Promo, Redemption } from '../data/types'
+import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
+import { validateRegistration, type RegistrationInput } from '../domain/validation'
+import { Alert, Button, Card, Field, TierBadge } from './kit'
+
+type Go = (path: string) => void
+
+export function Home({ go, me }: { go: Go; me: Profile | null }) {
+  return (
+    <div className="space-y-10">
+      <section className="rounded-3xl bg-gradient-to-br from-brand-900 to-brand-600 px-8 py-14 text-white">
+        <h1 className="text-4xl font-bold tracking-tight">{config.brandName}</h1>
+        <p className="mt-3 max-w-xl text-lg text-brand-100">{config.tagline}</p>
+        <div className="mt-8 flex gap-3">
+          {me ? <Button onClick={() => go('/account')} className="!bg-white !text-brand-900">Go to my offers</Button>
+            : <><Button onClick={() => go('/register')} className="!bg-white !text-brand-900">Join free</Button>
+              <Button variant="ghost" onClick={() => go('/login')} className="!border-white/40 !bg-transparent !text-white hover:!bg-white/10">Log in</Button></>}
+        </div>
+      </section>
+      <section className="grid gap-4 sm:grid-cols-3">
+        {TIERS.map((t, i) => (
+          <Card key={t}>
+            <TierBadge tier={t} />
+            <h3 className="mt-3 font-semibold">{tierLabel[t]} member</h3>
+            <p className="mt-1 text-sm text-slate-600">
+              {['Welcome offer as soon as you join.', 'Everything in Basic plus regular member deals.', 'Our best, Gold-only promotions.'][i]}
+            </p>
+          </Card>
+        ))}
+      </section>
+    </div>
+  )
+}
+
+export function Register({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void }) {
+  const [f, setF] = useState<RegistrationInput>({ name: '', email: '', phone: '', password: '', consent: false })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const set = (k: keyof RegistrationInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const v = validateRegistration(f)
+    setErrors(v)
+    if (Object.keys(v).length) return
+    setBusy(true); setMsg(null)
+    try {
+      const res = await backend.register(f)
+      void notifyNewRegistration(f, 'basic') // never blocks or fails the signup
+      if (res.needsEmailConfirm) setMsg({ kind: 'success', text: 'Almost done! Check your inbox and click the confirmation link, then log in.' })
+      else if (res.profile) { onAuth(res.profile); go('/account') }
+    } catch (err) {
+      setMsg({ kind: 'error', text: (err as Error).message })
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <Card className="mx-auto max-w-md">
+      <h1 className="text-2xl font-bold">Create your membership</h1>
+      <p className="mt-1 text-sm text-slate-600">Free to join. You start at Basic tier.</p>
+      <form onSubmit={submit} noValidate className="mt-6 space-y-4">
+        <Field id="name" label="Full name" value={f.name} onChange={set('name')} error={errors.name} autoComplete="name" />
+        <Field id="email" label="Email" type="email" value={f.email} onChange={set('email')} error={errors.email} autoComplete="email" />
+        <Field id="phone" label="Phone (with country code)" type="tel" placeholder="+60 12 345 6789" value={f.phone} onChange={set('phone')} error={errors.phone} autoComplete="tel" />
+        <Field id="password" label="Password" type="password" value={f.password} onChange={set('password')} error={errors.password} autoComplete="new-password" />
+        <div>
+          <label className="flex items-start gap-2 text-sm">
+            <input id="consent" type="checkbox" checked={f.consent} onChange={set('consent')} className="mt-0.5 size-4 accent-brand-600" />
+            <span>I agree that my name, email and phone are stored to manage my membership, as described in the{' '}
+              <a href="#privacy" className="text-brand-600 underline">privacy notice</a>.</span>
+          </label>
+          {errors.consent && <p className="mt-1 text-xs text-red-600">{errors.consent}</p>}
+        </div>
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        <Button type="submit" disabled={busy} className="w-full">{busy ? 'Creating account…' : 'Join now'}</Button>
+      </form>
+      <p className="mt-4 text-center text-sm text-slate-600">Already a member? <a href="#login" className="text-brand-600 underline">Log in</a></p>
+    </Card>
+  )
+}
+
+export function Login({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setErr('')
+    try { const p = await backend.login(email, password); onAuth(p); go(p.isAdmin ? '/admin' : '/account') }
+    catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <Card className="mx-auto max-w-md">
+      <h1 className="text-2xl font-bold">Log in</h1>
+      <form onSubmit={submit} className="mt-6 space-y-4">
+        <Field id="email" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        <Field id="password" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        {err && <Alert kind="error">{err}</Alert>}
+        <Button type="submit" disabled={busy} className="w-full">{busy ? 'Logging in…' : 'Log in'}</Button>
+      </form>
+      {isDemoMode && (
+        <div className="mt-6"><Alert kind="info">
+          <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Silver: silver@demo.test / member1234<br />Gold: gold@demo.test / member1234<br />Or register a new account (starts at Basic).
+        </Alert></div>
+      )}
+    </Card>
+  )
+}
+
+export function Account({ me }: { me: Profile }) {
+  const [promos, setPromos] = useState<Promo[]>([])
+  const [reds, setReds] = useState<Redemption[]>([])
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
+  const load = () => Promise.all([backend.myPromos(), backend.myRedemptions()]).then(([p, r]) => { setPromos(p); setReds(r) })
+  useEffect(() => { load().catch((e) => setMsg({ kind: 'error', text: e.message })) }, [])
+
+  async function redeem(p: Promo) {
+    setMsg(null)
+    try { await backend.redeem(p.id); setMsg({ kind: 'success', text: `Redeemed ${p.code}! Show this code at checkout.` }); await load() }
+    catch (e) { setMsg({ kind: 'error', text: (e as Error).message }) }
+  }
+  const visible = promos.filter((p) => p.isActive && isEligible(me.tier, p.minTier))
+  const nextTier = TIERS[TIERS.indexOf(me.tier) + 1] as Tier | undefined
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h1 className="text-2xl font-bold">Hi, {me.name.split(' ')[0]}</h1><p className="text-sm text-slate-600">{me.email} · {me.phone}</p></div>
+          <div className="text-right"><div className="text-xs text-slate-500">Your tier</div><TierBadge tier={me.tier} /></div>
+        </div>
+      </Card>
+      <div>
+        <h2 className="mb-3 text-lg font-semibold">Your offers</h2>
+        {msg && <div className="mb-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {visible.map((p) => {
+            const used = reds.some((r) => r.promoId === p.id)
+            return (
+              <Card key={p.id} className="flex flex-col">
+                <div className="flex items-center justify-between"><span className="font-mono text-lg font-bold tracking-wider">{p.code}</span><TierBadge tier={p.minTier} /></div>
+                <p className="mt-1 text-2xl font-bold text-brand-700">{formatDiscount(p.discountType, p.discountValue)}</p>
+                <p className="mt-1 flex-1 text-sm text-slate-600">{p.description}</p>
+                <Button className="mt-4" disabled={used} onClick={() => redeem(p)}>{used ? 'Redeemed ✓' : 'Redeem'}</Button>
+              </Card>
+            )
+          })}
+          {!visible.length && <p className="text-sm text-slate-500">No offers available right now.</p>}
+        </div>
+        {nextTier && <p className="mt-4 text-sm text-slate-500">More offers unlock at <TierBadge tier={nextTier} />.</p>}
+      </div>
+    </div>
+  )
+}
+
+export function Admin() {
+  const [clients, setClients] = useState<Profile[]>([])
+  const [promos, setPromos] = useState<Promo[]>([])
+  const [reds, setReds] = useState<Redemption[]>([])
+  const [q, setQ] = useState('')
+  const [err, setErr] = useState('')
+  const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, minTier: 'basic' as Tier })
+  const load = () => Promise.all([backend.listClients(), backend.listAllPromos(), backend.allRedemptions()])
+    .then(([c, p, r]) => { setClients(c); setPromos(p); setReds(r) }).catch((e) => setErr(e.message))
+  useEffect(() => { load() }, [])
+  const act = (fn: () => Promise<void>) => { setErr(''); fn().then(load).catch((e) => setErr(e.message)) }
+
+  const shown = clients.filter((c) => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q.toLowerCase()))
+
+  function exportCsv() {
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
+    const rows = [['name', 'email', 'phone', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [c.name, c.email, c.phone, c.tier, c.registeredAt, c.consentAt])]
+    const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
+    a.click(); URL.revokeObjectURL(a.href)
+  }
+
+  return (
+    <div className="space-y-8">
+      <h1 className="text-2xl font-bold">Admin</h1>
+      {err && <Alert kind="error">{err}</Alert>}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card><div className="text-sm text-slate-500">Clients</div><div className="text-3xl font-bold">{clients.length}</div></Card>
+        <Card><div className="text-sm text-slate-500">Active promos</div><div className="text-3xl font-bold">{promos.filter((p) => p.isActive).length}</div></Card>
+        <Card><div className="text-sm text-slate-500">Redemptions</div><div className="text-3xl font-bold">{reds.length}</div></Card>
+      </div>
+
+      <Card>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Clients</h2>
+          <div className="flex gap-2">
+            <input aria-label="Search clients" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+            <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Tier</th></tr></thead>
+            <tbody>
+              {shown.map((c) => (
+                <tr key={c.id} className="border-t border-slate-100">
+                  <td className="py-2 font-medium">{c.name}{c.isAdmin && <span className="ml-1 text-xs text-brand-600">(admin)</span>}</td>
+                  <td>{c.email}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
+                  <td>
+                    <select aria-label={`Tier for ${c.name}`} value={c.tier} onChange={(e) => act(() => backend.setTier(c.id, e.target.value as Tier))} className="rounded border border-slate-300 px-2 py-1">
+                      {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card>
+        <h2 className="mb-4 text-lg font-semibold">Promo codes</h2>
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Code</th><th>Offer</th><th>Min tier</th><th>Redeemed</th><th>Active</th></tr></thead>
+          <tbody>
+            {promos.map((p) => (
+              <tr key={p.id} className="border-t border-slate-100">
+                <td className="py-2 font-mono font-semibold">{p.code}</td>
+                <td>{formatDiscount(p.discountType, p.discountValue)} — {p.description}</td>
+                <td><TierBadge tier={p.minTier} /></td>
+                <td>{reds.filter((r) => r.promoId === p.id).length}</td>
+                <td><input type="checkbox" aria-label={`Active ${p.code}`} checked={p.isActive} onChange={() => act(() => backend.savePromo({ ...p, isActive: !p.isActive }))} className="size-4 accent-brand-600" /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <form className="mt-6 grid gap-3 sm:grid-cols-6" onSubmit={(e) => { e.preventDefault(); act(async () => { await backend.savePromo({ ...draft, isActive: true }); setDraft({ ...draft, code: '', description: '' }) }) }}>
+          <input aria-label="New code" placeholder="CODE" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono" required />
+          <input aria-label="Description" placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2" required />
+          <select aria-label="Discount type" value={draft.discountType} onChange={(e) => setDraft({ ...draft, discountType: e.target.value as Promo['discountType'] })} className="rounded-lg border border-slate-300 px-2 text-sm"><option value="percentage">%</option><option value="fixed">$ fixed</option></select>
+          <input aria-label="Discount value" type="number" min={0.01} step="0.01" value={draft.discountValue} onChange={(e) => setDraft({ ...draft, discountValue: Number(e.target.value) })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="flex gap-2">
+            <select aria-label="Minimum tier" value={draft.minTier} onChange={(e) => setDraft({ ...draft, minTier: e.target.value as Tier })} className="flex-1 rounded-lg border border-slate-300 px-2 text-sm">{TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}</select>
+            <Button type="submit">Add</Button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  )
+}
+
+export function Privacy() {
+  return (
+    <Card className="prose mx-auto max-w-2xl space-y-3 text-sm leading-relaxed">
+      <h1 className="text-2xl font-bold">Privacy notice</h1>
+      <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
+      <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
+      <p><b>What we collect.</b> Your name, email address, phone number, membership tier, the promotions you redeem, and the time you gave consent.</p>
+      <p><b>Why.</b> To create and manage your membership, show you the offers for your tier, and contact you about your membership. Our lawful basis is your consent, given when you register.</p>
+      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. Your password is never sent to anyone and is stored only as a hash.</p>
+      <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
+      <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
+    </Card>
+  )
+}
