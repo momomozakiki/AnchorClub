@@ -1,5 +1,5 @@
 # Free hosting on GitHub Pages. Repo -> Settings -> Pages -> Source: "GitHub Actions".
-# Add the VITE_* values under Settings -> Secrets and variables -> Actions -> Variables.
+# Site settings live in .env.production (public values only, never secret keys).
 name: Deploy to GitHub Pages
 on:
   push: { branches: [main] }
@@ -14,11 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # Settings come from .env.production (public values only).
       - run: npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-          VITE_FORMSPREE_FORM_ID: ${{ vars.VITE_FORMSPREE_FORM_ID }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
   deploy:

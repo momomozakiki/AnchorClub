@@ -49,7 +49,7 @@ update public.profiles set is_admin = true where email = 'you@example.com';
 **d. Publish for free (GitHub Pages)**
 1. Push this folder to a new **public** GitHub repo (Pages on private repos needs a paid GitHub plan).
 2. Settings → Pages → Source: **GitHub Actions**.
-3. Settings → Secrets and variables → Actions → **Variables**: add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_FORMSPREE_FORM_ID`.
+3. Fill in `.env.production` (Supabase URL, publishable/anon key, Formspree id). These are public values; never put the `secret`/`service_role` key there.
 4. Push to `main`; `.github/workflows/deploy.yml` builds and publishes it to `https://<you>.github.io/<repo>/`.
 5. In Supabase → Authentication → URL Configuration, set the Site URL to that address.
 
