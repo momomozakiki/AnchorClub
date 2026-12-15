@@ -103,14 +103,15 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
   )
 }
 
-export function Login({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void }) {
+// onAuth also gets the password just typed, so a member with a temporary password isn't asked to type it twice.
+export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, password: string) => void; waNumber: string }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('')
-    try { const p = await backend.login(email, password); onAuth(p); go(p.isAdmin ? '/admin' : '/account') }
+    try { const p = await backend.login(email, password); onAuth(p, password); go(p.isAdmin ? '/admin' : '/account') }
     catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
@@ -122,6 +123,9 @@ export function Login({ go, onAuth }: { go: Go; onAuth: (p: Profile) => void }) 
         {err && <Alert kind="error">{err}</Alert>}
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Logging in…' : 'Log in'}</Button>
       </form>
+      <p className="mt-4 text-center text-sm text-slate-600">
+        Forgot your password? <a href={whatsappLink(waNumber, `Hi ${config.brandName}, I forgot my password. Please reset it.`)} target="_blank" rel="noopener" className="text-brand-600 underline">Message us on WhatsApp</a> and we'll send you a temporary one.
+      </p>
       {isDemoMode && (
         <div className="mt-6"><Alert kind="info">
           <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Silver: silver@demo.test / member1234<br />Gold: gold@demo.test / member1234<br />Waiting for approval: new@demo.test / member1234 (an admin can approve it)<br />Or register a new account (starts at Basic).
@@ -173,12 +177,31 @@ export function Account({ me }: { me: Profile }) {
         </div>
         {nextTier && <p className="mt-4 text-sm text-slate-500">More offers unlock at <TierBadge tier={nextTier} />.</p>}
       </div>
+    </div>
+  )
+}
+
+/** #profile: the member's details and Change password. */
+export function ProfilePage({ me }: { me: Profile }) {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Profile</h1>
+        <p className="mt-1 text-sm text-slate-600">Your membership details and password.</p>
+      </div>
+      <Card>
+        <dl className="grid gap-4 text-sm sm:grid-cols-2">
+          {[['Name', me.name], ['Email', me.email], ['Phone', me.phone]].map(([label, value]) => (
+            <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-0.5 break-all font-medium">{value}</dd></div>
+          ))}
+          <div><dt className="text-slate-500">Tier</dt><dd className="mt-1"><TierBadge tier={me.tier} /></dd></div>
+        </dl>
+      </Card>
       <ChangePassword />
     </div>
   )
 }
 
-// Members who got a temporary password from the admin (on WhatsApp) replace it here.
 function ChangePassword() {
   const empty: PasswordChangeInput = { current: '', next: '', confirm: '' }
   const [f, setF] = useState(empty)
@@ -207,13 +230,52 @@ function ChangePassword() {
   return (
     <Card>
       <h2 className="text-lg font-semibold">Change password</h2>
-      <p className="mt-1 text-sm text-slate-600">Got a temporary password from us on WhatsApp? Replace it with your own here.</p>
+      <p className="mt-1 text-sm text-slate-600">Enter your current password, then choose a new one.</p>
       <form onSubmit={submit} className="mt-4 max-w-md space-y-4" noValidate>
         <Field id="current-password" label="Current password" type="password" value={f.current} onChange={set('current')} error={errors.current} autoComplete="current-password" />
         <Field id="new-password" label="New password" type="password" value={f.next} onChange={set('next')} error={errors.next} autoComplete="new-password" />
         <Field id="confirm-password" label="New password again" type="password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</Button>
+      </form>
+    </Card>
+  )
+}
+
+/**
+ * Shown instead of every other page after an admin reset this member's password.
+ * knownPassword is the temporary password they just logged in with; after a page reload it's gone,
+ * so they type it again. Asking for it means an old login left open on another phone can't set a new password.
+ */
+export function SetNewPassword({ me, knownPassword, onDone }: { me: Profile; knownPassword: string | null; onDone: () => void }) {
+  const [f, setF] = useState<PasswordChangeInput>({ current: knownPassword ?? '', next: '', confirm: '' })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const set = (k: keyof PasswordChangeInput) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const v = validatePasswordChange(f)
+    setErrors(v); setErr('')
+    if (Object.keys(v).length) return
+    setBusy(true)
+    try { await backend.changePassword(f.current, f.next); onDone() }
+    catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+
+  return (
+    <Card className="mx-auto max-w-md">
+      <h1 className="text-2xl font-bold">Set a new password</h1>
+      <p className="mt-1 text-sm text-slate-600">Hi {me.name.split(' ')[0]}, you logged in with a temporary password. Choose your own password to continue.</p>
+      <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
+        {knownPassword === null && (
+          <Field id="temp-password" label="Temporary password (from WhatsApp)" type="password" value={f.current} onChange={set('current')} error={errors.current} autoComplete="current-password" />
+        )}
+        <Field id="new-password" label="New password" type="password" value={f.next} onChange={set('next')} error={errors.next} autoComplete="new-password" />
+        <Field id="confirm-password" label="New password again" type="password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
+        {err && <Alert kind="error">{err}</Alert>}
+        <Button type="submit" disabled={busy} className="w-full">{busy ? 'Saving…' : 'Save and continue'}</Button>
       </form>
     </Card>
   )
@@ -246,6 +308,8 @@ function AdminHeading({ title, sub }: { title: string; sub: string }) {
 export function AdminClients({ me }: { me: Profile }) {
   const { clients, promos, reds, changes, err, act } = useAdminData()
   const [q, setQ] = useState('')
+  // The temporary password from the last reset. Kept only on this screen until Done: never stored.
+  const [issued, setIssued] = useState<{ member: Profile; password: string } | null>(null)
   // Members waiting for approval come first, then newest first.
   const shown = clients
     .filter((c) => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q.toLowerCase()))
@@ -304,12 +368,23 @@ export function AdminClients({ me }: { me: Profile }) {
       )}
     </span>
   )
+  // Reset password: only for approved members who aren't admins, and never yourself (the database function checks the same).
+  const canReset = (c: Profile) => c.id !== me.id && !c.isAdmin && c.status === 'approved'
+  const resetPassword = (c: Profile) => {
+    const q = `Reset ${c.name}'s password? Their current password stops working. You'll get a temporary password to send them on WhatsApp, and they must choose a new one when they log in.`
+    if (!window.confirm(q)) return
+    act(async () => { const password = await backend.resetPassword(c.id); setIssued({ member: c, password }) })
+  }
+  const resetBtn = (c: Profile) => canReset(c) && (
+    <button type="button" onClick={() => resetPassword(c)} className={`${smallBtn} border-slate-300 text-slate-600 hover:bg-slate-50`}>Reset password</button>
+  )
   const nameOf = (id: string | null, email: string | null) => clients.find((c) => c.id === id)?.name ?? email
 
   return (
     <div className="space-y-6">
-      <AdminHeading title="Clients" sub="Approve new members, search, change tiers and admin access, and export a CSV." />
+      <AdminHeading title="Clients" sub="Approve new members, search, change tiers and admin access, reset passwords, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
+      {issued && <TempPasswordPanel member={issued.member} password={issued.password} onDone={() => setIssued(null)} />}
       {waiting > 0 && <Alert kind="info">{waiting === 1 ? '1 member is' : `${waiting} members are`} waiting for approval. They're at the top of the list.</Alert>}
 
       {/* Counts: one slim strip on phones, three cards from 768px */}
@@ -347,7 +422,7 @@ export function AdminClients({ me }: { me: Profile }) {
                 <p className="break-all">{c.email}</p>
                 <p>{c.phone}</p>
               </div>
-              <div className="mt-2">{statusCell(c)}</div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(c)}{resetBtn(c)}</div>
               <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
                 <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
                 <span className="flex items-center gap-2">Admin {adminSwitch(c)}</span>
@@ -360,7 +435,7 @@ export function AdminClients({ me }: { me: Profile }) {
         {/* PC: table */}
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Tier</th><th>Admin</th></tr></thead>
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Tier</th><th>Admin</th><th><span className="sr-only">Password</span></th></tr></thead>
             <tbody>
               {shown.map((c) => (
                 <tr key={c.id} className="border-t border-slate-100">
@@ -369,6 +444,7 @@ export function AdminClients({ me }: { me: Profile }) {
                   <td>{statusCell(c)}</td>
                   <td>{tierSelect(c)}</td>
                   <td>{adminSwitch(c)}</td>
+                  <td className="whitespace-nowrap">{resetBtn(c)}</td>
                 </tr>
               ))}
             </tbody>
@@ -379,7 +455,7 @@ export function AdminClients({ me }: { me: Profile }) {
       {changes && (
         <Card className="!p-4 md:!p-6">
           <h2 className="text-lg font-semibold">Recent changes</h2>
-          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, tier and admin changes.</p>
+          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, tier, admin and password changes.</p>
           <ul className="mt-4 divide-y divide-slate-100 text-sm">
             {changes.map((ch) => (
               <li key={ch.id} className="py-2">
@@ -397,6 +473,34 @@ export function AdminClients({ me }: { me: Profile }) {
   )
 }
 
+/** Shows a temporary password once, right after a reset, with Copy and a WhatsApp message ready to send. */
+function TempPasswordPanel({ member, password, onDone }: { member: Profile; password: string; onDone: () => void }) {
+  const [copied, setCopied] = useState(false)
+  const first = member.name.split(' ')[0]
+  const number = normalizeWhatsappNumber(member.phone)
+  const text = [
+    `Hi ${first}, here is your temporary password for ${config.brandName}: ${password}`,
+    `Log in with your email (${member.email}) and this password, then choose your own new password.`,
+  ].join('\n\n')
+  async function copy() {
+    try { await navigator.clipboard.writeText(password); setCopied(true) } catch { setCopied(false) }
+  }
+  return (
+    <Card className="!border-brand-100 !bg-brand-50">
+      <h2 className="text-lg font-semibold">Temporary password for {member.name}</h2>
+      <p className="mt-1 text-sm text-slate-600">It's shown only now and isn't saved anywhere. {first} must choose a new password when they log in.</p>
+      <p className="mt-4 select-all rounded-lg bg-white px-4 py-3 text-center font-mono text-2xl font-bold tracking-wider" aria-label="Temporary password">{password}</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {number
+          ? <a href={whatsappLink(number, text)} target="_blank" rel="noopener" className="inline-flex items-center rounded-lg bg-[#1fa855] px-4 py-2 text-sm font-semibold text-white hover:bg-[#178a45]">Send on WhatsApp</a>
+          : <p className="w-full text-sm text-amber-800">{member.phone} doesn't look like a WhatsApp number, so copy the password and send it yourself.</p>}
+        <Button variant="ghost" onClick={copy}>{copied ? 'Copied ✓' : 'Copy password'}</Button>
+        <Button variant="ghost" onClick={onDone}>Done</Button>
+      </div>
+    </Card>
+  )
+}
+
 const statusLabel: Record<MemberStatus, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected' }
 
 function StatusTag({ status }: { status: MemberStatus }) {
@@ -411,6 +515,7 @@ function changeText(ch: MemberChange, who: string) {
     return v
   }
   if (ch.field === 'joined') return `${who} joined (${ch.newValue === 'approved' ? 'approved' : 'waiting for approval'})`
+  if (ch.field === 'password') return ch.newValue === 'changed' ? `${who} changed their temporary password` : `${who}'s password was reset`
   if (ch.field === 'admin') return ch.newValue === 'true' ? `${who} was made an admin` : `${who} lost admin access`
   if (ch.field === 'status') return `${who}: ${label(ch.oldValue)} → ${label(ch.newValue)}`
   return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`

@@ -415,6 +415,38 @@ insert into public.promo_codes (code, description, discount_type, discount_value
 on conflict (code) do nothing;
 
 -- ---------------------------------------------------------------------
+-- Admin password reset (same as migrations/006_password_reset.sql).
+-- Needs the admin-reset-password Edge Function too: see README.
+-- ---------------------------------------------------------------------
+
+alter table public.profiles
+  add column if not exists must_change_password boolean not null default false;
+
+-- Allow 'password' entries in the change log.
+alter table public.member_changes drop constraint if exists member_changes_field_check;
+alter table public.member_changes add constraint member_changes_field_check
+  check (field in ('joined', 'status', 'admin', 'tier', 'password'));
+
+-- Called by the site right after a member replaces their temporary password.
+create or replace function public.finish_password_change()
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  m public.profiles;
+begin
+  update public.profiles set must_change_password = false
+  where id = auth.uid() and must_change_password
+  returning * into m;
+  if found then
+    insert into public.member_changes (changed_by, changed_by_email, member_id, member_email, field, new_value)
+    values (m.id, m.email, m.id, m.email, 'password', 'changed');
+  end if;
+end;
+$$;
+
+revoke execute on function public.finish_password_change() from public, anon;
+grant execute on function public.finish_password_change() to authenticated;
+
+-- ---------------------------------------------------------------------
 -- AFTER you register your own account on the site, approve yourself and make yourself admin:
 --   update public.profiles set status = 'approved', is_admin = true where email = 'you@example.com';
 --   update auth.users set email_confirmed_at = now() where email = 'you@example.com' and email_confirmed_at is null;

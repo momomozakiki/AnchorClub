@@ -5,7 +5,7 @@ import { resetDemoData } from './data/demoBackend'
 import type { Profile } from './data/types'
 import { Button } from './ui/kit'
 import { BottomNav, MobileTopBar, SideNav } from './ui/nav'
-import { Account, AdminClients, AdminPromos, AdminSettings, Home, Login, Privacy, Register } from './ui/pages'
+import { Account, AdminClients, AdminPromos, AdminSettings, Home, Login, Privacy, ProfilePage, Register, SetNewPassword } from './ui/pages'
 import { whatsappLink } from './domain/whatsapp'
 
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
@@ -17,6 +17,8 @@ export default function App() {
   const [ready, setReady] = useState(false)
   // Live WhatsApp number from the database; falls back to config until loaded (or if not set up yet).
   const [waNumber, setWaNumber] = useState(config.whatsappNumber)
+  // The password typed at login, kept in memory only for the "Set a new password" screen after an admin reset.
+  const [loginPassword, setLoginPassword] = useState<string | null>(null)
 
   useEffect(() => {
     const on = () => { setPath(currentPath()); window.scrollTo(0, 0) }
@@ -27,16 +29,18 @@ export default function App() {
   }, [])
 
   const go = useCallback((p: string) => { window.location.hash = p.replace(/^\//, '') }, [])
-  const logout = async () => { await backend.logout(); setMe(null); go('/') }
+  const logout = async () => { await backend.logout(); setMe(null); setLoginPassword(null); go('/') }
+  const onLogin = (p: Profile, password: string) => { setMe(p); setLoginPassword(p.mustChangePassword ? password : null) }
 
-  const adminOnly = (el: ReactNode) => me?.isAdmin ? el : me ? <p>Admins only.</p> : <Login go={go} onAuth={setMe} />
+  const adminOnly = (el: ReactNode) => me?.isAdmin ? el : me ? <p>Admins only.</p> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
 
   let page
   if (!ready) page = <p className="text-slate-500">Loading…</p>
   else if (path === '/register') page = <Register go={go} onAuth={setMe} waNumber={waNumber} />
-  else if (path === '/login') page = <Login go={go} onAuth={setMe} />
+  else if (path === '/login') page = <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/privacy') page = <Privacy />
-  else if (path === '/account') page = me ? <Account key={me.id + me.tier} me={me} /> : <Login go={go} onAuth={setMe} />
+  else if (path === '/account') page = me ? <Account key={me.id + me.tier} me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/profile') page = me ? <ProfilePage me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = adminOnly(me && <AdminClients me={me} />)
   else if (path === '/admin/promos') page = adminOnly(<AdminPromos />)
   else if (path === '/admin/settings') page = adminOnly(<AdminSettings waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
@@ -55,6 +59,26 @@ export default function App() {
     </footer>
   )
 
+  // After an admin reset their password, a member sees only "Set a new password" until they've chosen one.
+  if (me?.mustChangePassword) {
+    return (
+      <div className="flex min-h-screen flex-col">
+        {demoBanner}
+        <header className="border-b border-slate-200 bg-white">
+          <nav className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+            <span className="font-bold text-brand-900">{config.brandName}</span>
+            <Button variant="ghost" onClick={logout}>Log out</Button>
+          </nav>
+        </header>
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
+          <SetNewPassword me={me} knownPassword={loginPassword}
+            onDone={() => { setMe({ ...me, mustChangePassword: false }); setLoginPassword(null); go(me.isAdmin ? '/admin' : '/account') }} />
+        </main>
+        {footer}
+      </div>
+    )
+  }
+
   // Logged in: side bar on PC (768px and up), top bar + bottom tabs on phones.
   if (me) {
     return (
@@ -62,7 +86,7 @@ export default function App() {
         <SideNav me={me} path={path} onLogout={logout} />
         <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
           {demoBanner}
-          <MobileTopBar me={me} onLogout={logout} />
+          <MobileTopBar me={me} path={path} onLogout={logout} />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-10">{page}</main>
           <div className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">{footer}</div>
         </div>

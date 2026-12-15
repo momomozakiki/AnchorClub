@@ -1,16 +1,17 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { config } from '../config'
 import type { Tier } from '../domain/tiers'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
 // status is missing until supabase/migrations/005_approval_and_change_log.sql is run; everyone counts as approved then.
-type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus }
+// must_change_password is missing until 006_password_reset.sql is run.
+type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean }
 type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; min_tier: Tier; is_active: boolean }
 type RedemptionRow = { id: string; user_id: string; promo_id: string; redeemed_at: string }
 type ChangeRow = { id: number; changed_at: string; changed_by: string | null; changed_by_email: string | null; member_id: string | null; member_email: string; field: MemberChange['field']; old_value: string | null; new_value: string | null }
 
-const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved' })
+const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false })
 const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), minTier: r.min_tier, isActive: r.is_active })
 const toRedemption = (r: RedemptionRow): Redemption => ({ id: r.id, userId: r.user_id, promoId: r.promo_id, redeemedAt: r.redeemed_at })
 const toChange = (r: ChangeRow): MemberChange => ({ id: r.id, changedAt: r.changed_at, changedBy: r.changed_by, changedByEmail: r.changed_by_email, memberId: r.member_id, memberEmail: r.member_email, field: r.field, oldValue: r.old_value, newValue: r.new_value })
@@ -102,6 +103,9 @@ export function makeSupabaseBackend(): Backend {
         if (error.code === 'same_password') throw new Error(MSG.samePassword)
         throw new Error(error.message)
       }
+      // Turns off "must change password" after an admin reset, and logs it. Does nothing otherwise.
+      const done = await sb.rpc('finish_password_change')
+      if (done.error && done.error.code !== 'PGRST202') throw new Error(done.error.message) // PGRST202: 006 not run yet
     },
     async myPromos() {
       // RLS returns only active promos at or below the caller's tier (or all, for admins).
@@ -128,6 +132,22 @@ export function makeSupabaseBackend(): Backend {
       const res = await sb.rpc('set_member_status', { target: userId, new_status: status })
       if (res.error?.code === 'PGRST202') throw new Error('Database update needed: run supabase/migrations/005_approval_and_change_log.sql in the Supabase SQL Editor.')
       check(res)
+    },
+    async resetPassword(userId) {
+      // Runs in the admin-reset-password Edge Function, which holds the secret key (see README).
+      const { data, error } = await sb.functions.invoke('admin-reset-password', { body: { memberId: userId } })
+      if (error) {
+        if (error instanceof FunctionsHttpError) {
+          const body = await error.context.json().catch(() => null) as { error?: string } | null
+          if (body?.error) throw new Error(body.error)
+          if (error.context.status === 401) throw new Error('Please log in again.')
+          if (error.context.status === 404) throw new Error(MSG.resetNotSetUp)
+        }
+        throw new Error(MSG.resetNotSetUp)
+      }
+      const password = (data as { password?: string } | null)?.password
+      if (!password) throw new Error('Could not reset the password. Please try again.')
+      return password
     },
     async listChanges() {
       const res = await sb.from('member_changes').select('*').order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(50)

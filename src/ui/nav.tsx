@@ -6,7 +6,7 @@ import { TierBadge } from './kit'
 // Navigation for logged-in users: a side bar on screens 768px and wider (Tailwind `md`),
 // and a top bar plus a bottom tab bar on phones. Visitors who aren't logged in keep the top header in App.tsx.
 
-type IconName = 'home' | 'offers' | 'clients' | 'promos' | 'settings' | 'logout'
+type IconName = 'home' | 'offers' | 'clients' | 'promos' | 'settings' | 'logout' | 'profile'
 type NavItem = { href: string; label: string; short: string; icon: IconName; active: (path: string) => boolean }
 
 function navItems(me: Profile): { main: NavItem[]; admin: NavItem[] } {
@@ -30,6 +30,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   clients: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.5A5 5 0 0 1 21.5 20" /></>,
   promos: <><path d="M3 12V3h9l9 9-9 9Z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
   settings: <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
+  profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
   logout: <><path d="M14 4h5v16h-5" /><path d="M9 8l-4 4 4 4" /><path d="M5 12h11" /></>,
 }
 
@@ -68,13 +69,15 @@ export function SideNav({ me, path, onLogout }: { me: Profile; path: string; onL
         )}
       </nav>
       <div className="border-t border-slate-200 p-4">
-        <div className="flex items-center justify-between gap-2">
+        {/* Your name opens your Profile page (details and Change password). */}
+        <a href="#profile" aria-current={path === '/profile' ? 'page' : undefined} title="Profile and password"
+          className={`-m-2 flex items-center justify-between gap-2 rounded-lg p-2 transition ${path === '/profile' ? 'bg-brand-50' : 'hover:bg-slate-100'}`}>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{me.name}</p>
             <p className="truncate text-xs text-slate-500">{me.email}</p>
           </div>
           <TierBadge tier={me.tier} />
-        </div>
+        </a>
         <button onClick={onLogout}
           className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
           <Icon name="logout" />
@@ -86,12 +89,16 @@ export function SideNav({ me, path, onLogout }: { me: Profile; path: string; onL
 }
 
 /** Slim top bar for phones (under 768px). */
-export function MobileTopBar({ me, onLogout }: { me: Profile; onLogout: () => void }) {
+export function MobileTopBar({ me, path, onLogout }: { me: Profile; path: string; onLogout: () => void }) {
   return (
     <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden">
       <a href="#" className="font-bold text-brand-900">{config.brandName}</a>
       <div className="flex items-center gap-2">
         <TierBadge tier={me.tier} />
+        <a href="#profile" aria-label="Profile and password" aria-current={path === '/profile' ? 'page' : undefined}
+          className={`rounded-lg p-1.5 hover:bg-slate-100 ${path === '/profile' ? 'text-brand-600' : 'text-slate-600'}`}>
+          <Icon name="profile" />
+        </a>
         <button onClick={onLogout} aria-label="Log out" className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100">
           <Icon name="logout" />
         </button>
