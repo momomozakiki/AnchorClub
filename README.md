@@ -25,6 +25,8 @@ npm run dev        # open the URL it prints
 ```
 With no `.env`, the site runs in **demo mode**: data is kept in your browser only. Demo logins:
 `admin@demo.test / admin1234`, `silver@demo.test / member1234`, `gold@demo.test / member1234`.
+The live site never includes demo mode: when `.env.production` has the Supabase values, `npm run build`
+leaves the demo code and these logins out (a check on every pull request makes sure of it).
 
 ## 2. Make it real (about 20 minutes)
 
@@ -38,6 +40,9 @@ With no `.env`, the site runs in **demo mode**: data is kept in your browser onl
    Supabase's built-in email sender only delivers to members of your Supabase team, a couple of emails an hour.
    It still works with it on, but members would be asked for a link most of them never receive.
 4. Project Settings → API: copy the **Project URL** and **anon public key**.
+5. Forgotten passwords: the site sends no email, so a member messages the admin on WhatsApp. The admin checks the
+   message comes from the phone number on that member's row, sets a temporary password in the Supabase SQL Editor
+   (steps in the go-live plan) and sends it back; the member then sets their own under **My offers → Change password**.
 
 **b. WhatsApp notification (Formspree)**
 1. Create a free form at formspree.io; copy its id (the part after `/f/`).

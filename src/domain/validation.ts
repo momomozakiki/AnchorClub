@@ -6,6 +6,12 @@ export interface RegistrationInput {
   consent: boolean
 }
 
+export interface PasswordChangeInput {
+  current: string
+  next: string
+  confirm: string
+}
+
 // Client-side checks are for UX only. The database re-validates (check constraints + RLS).
 export function validateRegistration(i: RegistrationInput): Record<string, string> {
   const e: Record<string, string> = {}
@@ -14,5 +20,14 @@ export function validateRegistration(i: RegistrationInput): Record<string, strin
   if (!/^\+?[0-9 ()-]{7,20}$/.test(i.phone.trim())) e.phone = 'Use digits, optionally starting with + and country code.'
   if (i.password.length < 8) e.password = 'At least 8 characters.'
   if (!i.consent) e.consent = 'You must agree to the privacy notice to register.'
+  return e
+}
+
+export function validatePasswordChange(i: PasswordChangeInput): Record<string, string> {
+  const e: Record<string, string> = {}
+  if (!i.current) e.current = 'Please enter your current password.'
+  if (i.next.length < 8) e.next = 'At least 8 characters.'
+  else if (i.next === i.current) e.next = 'Choose a new password that is different from your current one.'
+  if (i.confirm !== i.next) e.confirm = 'The two new passwords do not match.'
   return e
 }

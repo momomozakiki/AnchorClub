@@ -4,7 +4,7 @@ import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
 import { MSG, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption } from '../data/types'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
-import { validateRegistration, type RegistrationInput } from '../domain/validation'
+import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, Field, TierBadge } from './kit'
 
@@ -173,7 +173,49 @@ export function Account({ me }: { me: Profile }) {
         </div>
         {nextTier && <p className="mt-4 text-sm text-slate-500">More offers unlock at <TierBadge tier={nextTier} />.</p>}
       </div>
+      <ChangePassword />
     </div>
+  )
+}
+
+// Members who got a temporary password from the admin (on WhatsApp) replace it here.
+function ChangePassword() {
+  const empty: PasswordChangeInput = { current: '', next: '', confirm: '' }
+  const [f, setF] = useState(empty)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const set = (k: keyof PasswordChangeInput) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const v = validatePasswordChange(f)
+    setErrors(v); setMsg(null)
+    if (Object.keys(v).length) return
+    setBusy(true)
+    try {
+      await backend.changePassword(f.current, f.next)
+      setF(empty)
+      setMsg({ kind: 'success', text: 'Password changed. Use your new password next time you log in.' })
+    } catch (err) {
+      setMsg({ kind: 'error', text: (err as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold">Change password</h2>
+      <p className="mt-1 text-sm text-slate-600">Got a temporary password from us on WhatsApp? Replace it with your own here.</p>
+      <form onSubmit={submit} className="mt-4 max-w-md space-y-4" noValidate>
+        <Field id="current-password" label="Current password" type="password" value={f.current} onChange={set('current')} error={errors.current} autoComplete="current-password" />
+        <Field id="new-password" label="New password" type="password" value={f.next} onChange={set('next')} error={errors.next} autoComplete="new-password" />
+        <Field id="confirm-password" label="New password again" type="password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</Button>
+      </form>
+    </Card>
   )
 }
 
@@ -213,7 +255,11 @@ export function AdminClients({ me }: { me: Profile }) {
 
   function exportCsv() {
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
-    const rows = [['name', 'email', 'phone', 'status', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [c.name, c.email, c.phone, c.status, c.tier, c.registeredAt, c.consentAt])]
+    // Members type their own name (and email), so one starting with = + - @ could run as a formula when
+    // the file is opened in Excel or Google Sheets. A leading ' makes it plain text. Phone is left as is:
+    // the database only accepts digits, spaces, ( ) - and a leading +.
+    const asText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
+    const rows = [['name', 'email', 'phone', 'status', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [asText(c.name), asText(c.email), c.phone, c.status, c.tier, c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
