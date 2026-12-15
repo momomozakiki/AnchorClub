@@ -447,6 +447,23 @@ revoke execute on function public.finish_password_change() from public, anon;
 grant execute on function public.finish_password_change() to authenticated;
 
 -- ---------------------------------------------------------------------
+-- Reset password also logs the member out everywhere
+-- (same as migrations/007_reset_logs_out.sql).
+-- ---------------------------------------------------------------------
+create or replace function public.end_member_sessions(target uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  -- Removing a session also removes its refresh tokens (they belong to the session).
+  delete from auth.sessions where user_id = target;
+  -- Older refresh tokens may have no session; remove those too.
+  delete from auth.refresh_tokens where user_id = target::text;
+end;
+$$;
+
+revoke execute on function public.end_member_sessions(uuid) from public, anon, authenticated;
+grant execute on function public.end_member_sessions(uuid) to service_role;
+
+-- ---------------------------------------------------------------------
 -- AFTER you register your own account on the site, approve yourself and make yourself admin:
 --   update public.profiles set status = 'approved', is_admin = true where email = 'you@example.com';
 --   update auth.users set email_confirmed_at = now() where email = 'you@example.com' and email_confirmed_at is null;

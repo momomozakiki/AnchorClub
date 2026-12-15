@@ -205,7 +205,7 @@ export const demoBackend: Backend = {
     u.mustChangePassword = true
     log(db, by, u, 'password', null, 'reset')
     save(db)
-    return password
+    return { password, loggedOut: true } // the demo keeps no other logins
   },
   async listChanges() {
     const db = await load()

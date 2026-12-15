@@ -5,8 +5,9 @@
 //   2. refuses to reset your own password or another admin's,
 //   3. turns on must_change_password, so the member must choose a new password at next login,
 //   4. gives the member a random temporary password,
-//   5. writes "password reset by <admin>" to the change log,
-//   6. sends the temporary password back once, for the admin to send on WhatsApp.
+//   5. logs the member out on every phone and computer,
+//   6. writes "password reset by <admin>" to the change log,
+//   7. sends the temporary password back once, for the admin to send on WhatsApp.
 // The temporary password is never stored or logged anywhere.
 //
 // It runs on Supabase, not in the browser, because only the project's secret key may set
@@ -109,15 +110,21 @@ Deno.serve(async (req) => {
       return reply(500, { error: TRY_AGAIN })
     }
 
-    // 5. Change log. The password itself is never written anywhere.
+    // 5. Log the member out everywhere, so nobody stays logged in with the old password
+    //    (needs supabase/migrations/007_reset_logs_out.sql). If this step fails the reset
+    //    itself still worked, and the admin is told.
+    const ended = await db.rpc('end_member_sessions', { target: member.id })
+    if (ended.error) console.error('end_member_sessions failed', ended.error.code, ended.error.message)
+
+    // 6. Change log. The password itself is never written anywhere.
     const logged = await db.from('member_changes').insert({
       changed_by: caller.id, changed_by_email: caller.email,
       member_id: member.id, member_email: member.email, field: 'password', new_value: 'reset',
     })
     if (logged.error) console.error('change log failed', logged.error.message) // the reset itself still worked
 
-    // 6. Shown once to the admin.
-    return reply(200, { password })
+    // 7. Shown once to the admin.
+    return reply(200, { password, loggedOut: ended.error ? 'no' : 'yes' })
   } catch (e) {
     console.error(e)
     return reply(500, { error: TRY_AGAIN })
