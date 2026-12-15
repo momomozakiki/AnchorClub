@@ -4,9 +4,9 @@ import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
 import { MSG, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption } from '../data/types'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
-import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationInput } from '../domain/validation'
+import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
-import { Alert, Button, Card, Field, TierBadge } from './kit'
+import { Alert, Button, Card, Field, PasswordField, TierBadge } from './kit'
 
 type Go = (path: string) => void
 
@@ -38,11 +38,11 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
 }
 
 export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile) => void; waNumber: string }) {
-  const [f, setF] = useState<RegistrationInput>({ name: '', email: '', phone: '', password: '', consent: false })
+  const [f, setF] = useState<RegistrationForm>({ name: '', email: '', phone: '', password: '', confirm: '', consent: false })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const set = (k: keyof RegistrationInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (k: keyof RegistrationForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
 
   const [waLink, setWaLink] = useState<string | null>(null)
@@ -59,9 +59,11 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
     const waWindow = window.open('', '_blank')
     if (waWindow) waWindow.opener = null
     try {
-      const res = await backend.register(f)
-      void notifyNewRegistration(f, 'basic') // never blocks or fails the signup
-      const link = whatsappLink(waNumber, registrationMessage(f))
+      // The second copy of the password stays in the form; only the saved fields go on.
+      const input: RegistrationInput = { name: f.name, email: f.email, phone: f.phone, password: f.password, consent: f.consent }
+      const res = await backend.register(input)
+      void notifyNewRegistration(input, 'basic') // never blocks or fails the signup
+      const link = whatsappLink(waNumber, registrationMessage(input))
       setWaLink(link)
       if (waWindow) waWindow.location.href = link
       if (!res.profile) setMsg({ kind: 'success', text: MSG.joinedWaiting })
@@ -84,7 +86,8 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
         <Field id="name" label="Full name" value={f.name} onChange={set('name')} error={errors.name} autoComplete="name" />
         <Field id="email" label="Email" type="email" value={f.email} onChange={set('email')} error={errors.email} autoComplete="email" />
         <Field id="phone" label="Phone (with country code)" type="tel" placeholder="+60 12 345 6789" value={f.phone} onChange={set('phone')} error={errors.phone} autoComplete="tel" />
-        <Field id="password" label="Password" type="password" value={f.password} onChange={set('password')} error={errors.password} autoComplete="new-password" />
+        <PasswordField id="password" label="Password" hint="At least 8 characters." value={f.password} onChange={set('password')} error={errors.password} autoComplete="new-password" />
+        <PasswordField id="confirm-password" label="Confirm password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
         <div>
           <label className="flex items-start gap-2 text-sm">
             <input id="consent" type="checkbox" checked={f.consent} onChange={set('consent')} className="mt-0.5 size-4 accent-brand-600" />
@@ -119,7 +122,7 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
       <h1 className="text-2xl font-bold">Log in</h1>
       <form onSubmit={submit} className="mt-6 space-y-4">
         <Field id="email" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-        <Field id="password" label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        <PasswordField id="password" label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         {err && <Alert kind="error">{err}</Alert>}
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Logging in…' : 'Log in'}</Button>
       </form>
@@ -237,9 +240,9 @@ function ChangePassword() {
       <h2 className="text-lg font-semibold">Change password</h2>
       <p className="mt-1 text-sm text-slate-600">Enter your current password, then choose a new one.</p>
       <form onSubmit={submit} className="mt-4 max-w-md space-y-4" noValidate>
-        <Field id="current-password" label="Current password" type="password" value={f.current} onChange={set('current')} error={errors.current} autoComplete="current-password" />
-        <Field id="new-password" label="New password" type="password" value={f.next} onChange={set('next')} error={errors.next} autoComplete="new-password" />
-        <Field id="confirm-password" label="New password again" type="password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
+        <PasswordField id="current-password" label="Current password" value={f.current} onChange={set('current')} error={errors.current} autoComplete="current-password" />
+        <PasswordField id="new-password" label="New password" hint="At least 8 characters." value={f.next} onChange={set('next')} error={errors.next} autoComplete="new-password" />
+        <PasswordField id="confirm-password" label="Confirm new password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
         {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</Button>
       </form>
@@ -275,10 +278,10 @@ export function SetNewPassword({ me, knownPassword, onDone }: { me: Profile; kno
       <p className="mt-1 text-sm text-slate-600">Hi {me.name.split(' ')[0]}, you logged in with a temporary password. Choose your own password to continue.</p>
       <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
         {knownPassword === null && (
-          <Field id="temp-password" label="Temporary password (from WhatsApp)" type="password" value={f.current} onChange={set('current')} error={errors.current} autoComplete="current-password" />
+          <PasswordField id="temp-password" label="Temporary password (from WhatsApp)" value={f.current} onChange={set('current')} error={errors.current} autoComplete="current-password" />
         )}
-        <Field id="new-password" label="New password" type="password" value={f.next} onChange={set('next')} error={errors.next} autoComplete="new-password" />
-        <Field id="confirm-password" label="New password again" type="password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
+        <PasswordField id="new-password" label="New password" hint="At least 8 characters." value={f.next} onChange={set('next')} error={errors.next} autoComplete="new-password" />
+        <PasswordField id="confirm-password" label="Confirm new password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
         {err && <Alert kind="error">{err}</Alert>}
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Saving…' : 'Save and continue'}</Button>
       </form>
