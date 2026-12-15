@@ -5,7 +5,7 @@ import { notifyNewRegistration } from '../data/notify'
 import { MSG, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption } from '../data/types'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationInput } from '../domain/validation'
-import { normalizeWhatsappNumber, registrationMessage, whatsappLink } from '../domain/whatsapp'
+import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, Field, TierBadge } from './kit'
 
 type Go = (path: string) => void
@@ -123,14 +123,19 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
         {err && <Alert kind="error">{err}</Alert>}
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Logging in…' : 'Log in'}</Button>
       </form>
-      <p className="mt-4 text-center text-sm text-slate-600">
-        Forgot your password? <a href={whatsappLink(waNumber, `Hi ${config.brandName}, I forgot my password. Please reset it.`)} target="_blank" rel="noopener" className="text-brand-600 underline">Message us on WhatsApp</a> and we'll send you a temporary one.
-      </p>
       {isDemoMode && (
         <div className="mt-6"><Alert kind="info">
           <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Silver: silver@demo.test / member1234<br />Gold: gold@demo.test / member1234<br />Waiting for approval: new@demo.test / member1234 (an admin can approve it)<br />Or register a new account (starts at Basic).
         </Alert></div>
       )}
+      {/* Kept at the very bottom, below a line, so it isn't pressed by mistake instead of Log in. */}
+      <div className="mt-8 border-t border-slate-200 pt-6">
+        <a href={whatsappLink(waNumber, resetRequestMessage(email))} target="_blank" rel="noopener"
+          className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-center text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+          Reset password
+        </a>
+        <p className="mt-2 text-center text-xs text-slate-500">Opens WhatsApp to ask us for a temporary password. Tap <b>Send</b> to finish.</p>
+      </div>
     </Card>
   )
 }
