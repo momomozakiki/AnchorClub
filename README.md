@@ -1,5 +1,7 @@
 # AnchorClub: free marine membership site
 
+> **Going live?** [Go-live cost and handover plan](https://claude.ai/artifact/FfcTho1N58btnxR3YK3VVR) (private: only the repository owner can open it). Costs, domain options and a handover checklist.
+
 Clients register → their details go into a real Postgres database → you get a WhatsApp message →
 each client sees only the promo codes their tier (Basic / Silver / Gold) allows. There's also an admin page for
 searching clients, changing tiers, managing promos and exporting a CSV.
