@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { config, isDemoMode } from '../config'
 import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
@@ -316,8 +316,8 @@ function AdminHeading({ title, sub }: { title: string; sub: string }) {
 export function AdminClients({ me }: { me: Profile }) {
   const { clients, promos, reds, changes, err, act } = useAdminData()
   const [q, setQ] = useState('')
-  // The temporary password from the last reset. Kept only on this screen until Done: never stored.
-  const [issued, setIssued] = useState<{ member: Profile; password: string } | null>(null)
+  // The reset in progress or its result, shown in a pop-up. The temporary password is kept only until Done: never stored.
+  const [reset, setReset] = useState<ResetState | null>(null)
   // Members waiting for approval come first, then newest first.
   const shown = clients
     .filter((c) => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q.toLowerCase()))
@@ -381,18 +381,28 @@ export function AdminClients({ me }: { me: Profile }) {
   const resetPassword = (c: Profile) => {
     const q = `Reset ${c.name}'s password? Their current password stops working. You'll get a temporary password to send them on WhatsApp, and they must choose a new one when they log in.`
     if (!window.confirm(q)) return
-    act(async () => { const password = await backend.resetPassword(c.id); setIssued({ member: c, password }) })
+    setReset({ member: c, step: 'working' })
+    // Errors go to the pop-up, not the top of the page, so they're seen wherever the admin pressed.
+    act(async () => {
+      try { setReset({ member: c, step: 'done', password: await backend.resetPassword(c.id) }) }
+      catch (e) { setReset({ member: c, step: 'error', message: (e as Error).message }) }
+    })
   }
-  const resetBtn = (c: Profile) => canReset(c) && (
-    <button type="button" onClick={() => resetPassword(c)} className={`${smallBtn} border-slate-300 text-slate-600 hover:bg-slate-50`}>Reset password</button>
-  )
+  const resetBtn = (c: Profile) => {
+    if (!canReset(c)) return false
+    const working = reset?.step === 'working' && reset.member.id === c.id
+    return (
+      <button type="button" onClick={() => resetPassword(c)} disabled={reset?.step === 'working'}
+        className={`${smallBtn} border-slate-300 text-slate-600 hover:bg-slate-50 disabled:text-slate-400`}>{working ? 'Resetting…' : 'Reset password'}</button>
+    )
+  }
   const nameOf = (id: string | null, email: string | null) => clients.find((c) => c.id === id)?.name ?? email
 
   return (
     <div className="space-y-6">
       <AdminHeading title="Clients" sub="Approve new members, search, change tiers and admin access, reset passwords, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
-      {issued && <TempPasswordPanel member={issued.member} password={issued.password} onDone={() => setIssued(null)} />}
+      {reset && <ResetDialog state={reset} onClose={() => setReset(null)} />}
       {waiting > 0 && <Alert kind="info">{waiting === 1 ? '1 member is' : `${waiting} members are`} waiting for approval. They're at the top of the list.</Alert>}
 
       {/* Counts: one slim strip on phones, three cards from 768px */}
@@ -482,7 +492,36 @@ export function AdminClients({ me }: { me: Profile }) {
 }
 
 /** Shows a temporary password once, right after a reset, with Copy and a WhatsApp message ready to send. */
-function TempPasswordPanel({ member, password, onDone }: { member: Profile; password: string; onDone: () => void }) {
+type ResetState = { member: Profile } & ({ step: 'working' } | { step: 'done'; password: string } | { step: 'error'; message: string })
+
+/** The reset result in a pop-up over the page, so it's seen wherever the admin pressed Reset password. */
+function ResetDialog({ state, onClose }: { state: ResetState; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+    return () => d?.close()
+  }, [])
+  const working = state.step === 'working'
+  return (
+    <dialog ref={ref} aria-labelledby="reset-title"
+      onCancel={(e) => { e.preventDefault(); if (!working) onClose() }} // Esc closes, but not while waiting
+      className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-2xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-900/50">
+      {state.step === 'working' && <>
+        <h2 id="reset-title" className="text-lg font-semibold">Resetting {state.member.name}'s password…</h2>
+        <p className="mt-2 text-sm text-slate-600" role="status">This takes a few seconds.</p>
+      </>}
+      {state.step === 'error' && <>
+        <h2 id="reset-title" className="text-lg font-semibold">Couldn't reset {state.member.name}'s password</h2>
+        <div className="mt-3"><Alert kind="error">{state.message}</Alert></div>
+        <div className="mt-4 flex justify-end"><Button variant="ghost" onClick={onClose}>Close</Button></div>
+      </>}
+      {state.step === 'done' && <TempPassword member={state.member} password={state.password} onDone={onClose} />}
+    </dialog>
+  )
+}
+
+function TempPassword({ member, password, onDone }: { member: Profile; password: string; onDone: () => void }) {
   const [copied, setCopied] = useState(false)
   const first = member.name.split(' ')[0]
   const number = normalizeWhatsappNumber(member.phone)
@@ -494,10 +533,10 @@ function TempPasswordPanel({ member, password, onDone }: { member: Profile; pass
     try { await navigator.clipboard.writeText(password); setCopied(true) } catch { setCopied(false) }
   }
   return (
-    <Card className="!border-brand-100 !bg-brand-50">
-      <h2 className="text-lg font-semibold">Temporary password for {member.name}</h2>
+    <>
+      <h2 id="reset-title" className="text-lg font-semibold">Temporary password for {member.name}</h2>
       <p className="mt-1 text-sm text-slate-600">It's shown only now and isn't saved anywhere. {first} must choose a new password when they log in.</p>
-      <p className="mt-4 select-all rounded-lg bg-white px-4 py-3 text-center font-mono text-2xl font-bold tracking-wider" aria-label="Temporary password">{password}</p>
+      <p className="mt-4 select-all rounded-lg bg-brand-50 px-4 py-3 text-center font-mono text-2xl font-bold tracking-wider" aria-label="Temporary password">{password}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         {number
           ? <a href={whatsappLink(number, text)} target="_blank" rel="noopener" className="inline-flex items-center rounded-lg bg-[#1fa855] px-4 py-2 text-sm font-semibold text-white hover:bg-[#178a45]">Send on WhatsApp</a>
@@ -505,7 +544,7 @@ function TempPasswordPanel({ member, password, onDone }: { member: Profile; pass
         <Button variant="ghost" onClick={copy}>{copied ? 'Copied ✓' : 'Copy password'}</Button>
         <Button variant="ghost" onClick={onDone}>Done</Button>
       </div>
-    </Card>
+    </>
   )
 }
 
