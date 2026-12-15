@@ -1,4 +1,4 @@
-import type { ReactNode, InputHTMLAttributes, ButtonHTMLAttributes } from 'react'
+import { useState, type ReactNode, type InputHTMLAttributes, type ButtonHTMLAttributes } from 'react'
 import { tierLabel, type Tier } from '../domain/tiers'
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -19,6 +19,31 @@ export function Field({ label, error, id, ...p }: InputHTMLAttributes<HTMLInputE
       <input id={id} {...p} aria-invalid={!!error} aria-describedby={error ? `${id}-err` : undefined}
         className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand-600/40 ${error ? 'border-red-400' : 'border-slate-300'}`} />
       {error && <p id={`${id}-err`} className="text-xs text-red-600">{error}</p>}
+    </div>
+  )
+}
+
+/** A password box with an eye button to show or hide what was typed. Starts hidden. */
+export function PasswordField({ label, error, hint, id, ...p }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: string; error?: string; hint?: string; id: string }) {
+  const [shown, setShown] = useState(false)
+  const describedBy = error ? `${id}-err` : hint ? `${id}-hint` : undefined
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">{label}</label>
+      <div className="relative">
+        <input id={id} {...p} type={shown ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          aria-invalid={!!error} aria-describedby={describedBy}
+          className={`w-full rounded-lg border py-2 pl-3 pr-10 text-sm outline-none focus:ring-2 focus:ring-brand-600/40 ${error ? 'border-red-400' : 'border-slate-300'}`} />
+        <button type="button" onClick={() => setShown((v) => !v)} aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} aria-controls={id}
+          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-slate-500 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-600">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-5">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
+            {shown && <path d="M3 3l18 18" />}
+          </svg>
+        </button>
+      </div>
+      {error ? <p id={`${id}-err`} className="text-xs text-red-600">{error}</p>
+        : hint && <p id={`${id}-hint`} className="text-xs text-slate-500">{hint}</p>}
     </div>
   )
 }
