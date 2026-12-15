@@ -24,3 +24,11 @@ export function registrationMessage(i: RegistrationInput) {
     `Tier: Basic`,
   ].join('\n')
 }
+
+/** The member's request for a password reset. Adds the email typed on the login page, if any, so the admin knows which account. */
+export function resetRequestMessage(email: string) {
+  const e = email.trim()
+  const lines = [`Hi ${config.brandName}, I forgot my password. Please reset it.`]
+  if (e && e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) lines.push(`Email: ${e}`)
+  return lines.join('\n')
+}
