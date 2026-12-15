@@ -12,11 +12,13 @@ export interface Profile {
   registeredAt: string
   /** New members wait for an admin to approve them. */
   status: MemberStatus
+  /** On after an admin resets their password: they must choose a new one before anything else. */
+  mustChangePassword: boolean
 }
 
 export type MemberStatus = 'pending' | 'approved' | 'rejected'
 
-/** One entry in the admin change log (who changed a member's status, admin access or tier, and when). */
+/** One entry in the admin change log (who changed a member's status, admin access, tier or password, and when). */
 export interface MemberChange {
   id: number
   changedAt: string
@@ -25,7 +27,8 @@ export interface MemberChange {
   changedByEmail: string | null
   memberId: string | null
   memberEmail: string
-  field: 'joined' | 'status' | 'admin' | 'tier'
+  /** For 'password', newValue is 'reset' (by an admin) or 'changed' (the member replaced the temporary one). */
+  field: 'joined' | 'status' | 'admin' | 'tier' | 'password'
   oldValue: string | null
   newValue: string | null
 }
@@ -61,6 +64,7 @@ export const MSG = {
   wrongLogin: 'Wrong email or password.',
   wrongCurrentPassword: 'Your current password is wrong.',
   samePassword: 'Choose a new password that is different from your current one.',
+  resetNotSetUp: "Couldn't reach the password reset service. If it isn't set up yet, see \"Admin password reset\" in the README.",
 }
 
 /** Thrown when a member who isn't approved tries to log in; the message is one of MSG. */
@@ -78,7 +82,7 @@ export interface Backend {
   register(input: RegistrationInput): Promise<{ profile: Profile | null }>
   login(email: string, password: string): Promise<Profile>
   logout(): Promise<void>
-  /** The logged-in member changes their own password (checks the current one first). */
+  /** The logged-in member changes their own password (checks the current one first). Clears mustChangePassword. */
   changePassword(currentPassword: string, newPassword: string): Promise<void>
   /** Returns only promos the current user is allowed to see. */
   myPromos(): Promise<Promo[]>
@@ -91,6 +95,9 @@ export interface Backend {
   setAdmin(userId: string, makeAdmin: boolean): Promise<void>
   /** Approve, reject or set back to waiting. Approving also lets them log in. */
   setStatus(userId: string, status: MemberStatus): Promise<void>
+  /** Gives a member who isn't an admin a temporary password and returns it (shown once, never stored).
+   *  They must choose a new password at their next login. Refuses yourself and other admins. */
+  resetPassword(userId: string): Promise<string>
   /** Latest entries of the change log, newest first. Null when the database step hasn't been run yet. */
   listChanges(): Promise<MemberChange[] | null>
   listAllPromos(): Promise<Promo[]>

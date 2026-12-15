@@ -40,9 +40,9 @@ leaves the demo code and these logins out (a check on every pull request makes s
    Supabase's built-in email sender only delivers to members of your Supabase team, a couple of emails an hour.
    It still works with it on, but members would be asked for a link most of them never receive.
 4. Project Settings → API: copy the **Project URL** and **anon public key**.
-5. Forgotten passwords: the site sends no email, so a member messages the admin on WhatsApp. The admin checks the
-   message comes from the phone number on that member's row, sets a temporary password in the Supabase SQL Editor
-   (steps in the go-live plan) and sends it back; the member then sets their own under **My offers → Change password**.
+5. Forgotten passwords: the site sends no email, so a member messages the admin on WhatsApp (the Log in page links
+   there). The admin checks the message comes from the phone number on that member's row, then uses **Reset password**
+   on the Clients page. Set it up once as described in **Admin password reset** below.
 
 **b. WhatsApp notification (Formspree)**
 1. Create a free form at formspree.io; copy its id (the part after `/f/`).
@@ -66,17 +66,38 @@ update auth.users set email_confirmed_at = now() where email = 'you@example.com'
 4. Push to `main`; `.github/workflows/deploy.yml` builds and publishes it to `https://<you>.github.io/<repo>/`.
 5. In Supabase → Authentication → URL Configuration, set the Site URL to that address.
 
+## Admin password reset
+**Reset password** on the admin Clients page gives a member a random temporary password (shown once to the admin,
+with a WhatsApp message ready to send, and never saved). At their next login the member sees only **Set a new
+password** until they choose their own. Each reset, and the member's change, shows in **Recent changes**.
+Admins can't reset their own password (use **Profile → Change password**) or another admin's (the main admin
+resets one in Supabase → Authentication → Users).
+
+Setting another member's password needs the project's secret key, which must never be in the website. So the reset
+runs in a small Supabase Edge Function, which Supabase gives the key to itself. Free plan: 500,000 calls a month.
+One-time setup:
+1. SQL Editor → paste all of `supabase/migrations/006_password_reset.sql` → Run (already in `schema.sql` for new projects).
+2. Edge Functions → **Deploy a new function** → **Via Editor**. Name it exactly `admin-reset-password`, replace the
+   sample code with all of `supabase/functions/admin-reset-password/index.ts`, and click **Deploy function**.
+   Leave **Verify JWT** (JWT verification) on.
+   (With the Supabase CLI instead: `supabase functions deploy admin-reset-password`.)
+3. On the live site, reset a test member's password, log in as them with the temporary password, and check you're
+   asked to choose a new one.
+
+Until both steps are done, the button says the reset isn't set up yet, and nothing else on the site changes.
+
 ## Managing admins
 The first admin is set once with the SQL command above. After that, open **Admin** on the site and use the
 **Admin** switch next to any approved member. The database refuses removing your own admin access or the last admin.
-The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, tier and admin
-changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
+The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, tier, admin
+and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
 
 ## Database updates
 If you ran `schema.sql` before a new feature was added, run the matching file from `supabase/migrations/` once
 in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_settings.sql` for the editable WhatsApp number,
 `004_confirm_email.sql` for the admin Confirm button on the Clients page, `005_approval_and_change_log.sql` for admin
-approval and the change log; members who already exist stay approved).
+approval and the change log; members who already exist stay approved, `006_password_reset.sql` for the admin
+Reset password button, which also needs the Edge Function described above).
 
 ## Free-tier limits to know (check each provider's current pricing page)
 - **Formspree Free:** 50 submissions/month. After that, alerts stop but registration still works, because the
@@ -89,12 +110,14 @@ approval and the change log; members who already exist stay approved).
 src/ui/        presentation: pages + Tailwind components
 src/domain/    business rules: tiers, eligibility, validation (no framework imports)
 src/data/      data access: Backend interface, Supabase + demo implementations, WhatsApp notifier
-supabase/      the real security boundary: tables, constraints, RLS policies, triggers
+supabase/      the real security boundary: tables, constraints, RLS policies, triggers,
+               and functions/admin-reset-password (the one step that needs the secret key)
 ```
 
 ## Security notes
 - The anon key is public by design; **Row Level Security** is what stops a client from reading others' data,
   upgrading their own tier, seeing or redeeming higher-tier promos, or creating promos. All of this is tested.
-- Passwords are handled by Supabase Auth (hashed); the app never stores or sends them.
+- Passwords are handled by Supabase Auth (hashed); the app never stores or sends them. Temporary passwords from an
+  admin reset are made in the Edge Function, shown once to the admin, and never stored or logged.
 - Registration is refused at the database level unless the consent box is ticked; `consent_at` records it.
 - `src/ui/pages.tsx` → `Privacy` is a **template**. Have it reviewed before collecting real customer data.

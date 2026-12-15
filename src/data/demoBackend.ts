@@ -3,6 +3,7 @@
 // It mirrors the database rules in supabase/schema.sql using the same domain functions.
 import { isEligible, type Tier } from '../domain/tiers'
 import { config } from '../config'
+import { makeTempPassword } from '../domain/tempPassword'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
@@ -25,7 +26,7 @@ async function hash(pw: string) {
 
 async function seed(): Promise<Db> {
   const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved') => ({
-    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, passwordHash: await hash(pw),
+    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, mustChangePassword: false, passwordHash: await hash(pw),
   })
   return {
     users: [
@@ -62,7 +63,7 @@ async function load(): Promise<Db> {
 const save = (db: Db) => store.set(JSON.stringify(db))
 // Older demo data has no status: those members count as approved, like existing members in the database.
 const statusOf = (u: Db['users'][number]): MemberStatus => u.status ?? 'approved'
-const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, status: statusOf(p as Db['users'][number]) })
+const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, status: statusOf(p as Db['users'][number]), mustChangePassword: p.mustChangePassword ?? false })
 
 async function me(db: Db) {
   const u = db.users.find((x) => x.id === db.sessionUserId)
@@ -105,7 +106,7 @@ export const demoBackend: Backend = {
     const email = i.email.trim().toLowerCase()
     if (!i.consent) throw new Error('Consent to the privacy notice is required')
     if (db.users.some((u) => u.email === email)) throw new Error(MSG.alreadyRegistered)
-    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, passwordHash: await hash(i.password) }
+    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, passwordHash: await hash(i.password) }
     db.users.push(u)
     log(db, null, u, 'joined', null, 'pending')
     save(db)
@@ -131,6 +132,8 @@ export const demoBackend: Backend = {
     if (u.passwordHash !== (await hash(currentPassword))) throw new Error(MSG.wrongCurrentPassword)
     if (currentPassword === newPassword) throw new Error(MSG.samePassword)
     u.passwordHash = await hash(newPassword)
+    // Mirrors finish_password_change() in supabase/migrations/006_password_reset.sql.
+    if (u.mustChangePassword) { u.mustChangePassword = false; log(db, u, u, 'password', null, 'changed') }
     save(db)
   },
   async myPromos() {
@@ -187,6 +190,22 @@ export const demoBackend: Backend = {
     if (statusOf(u) !== status) log(db, by, u, 'status', statusOf(u), status)
     u.status = status
     save(db)
+  },
+  async resetPassword(userId) {
+    // Mirrors supabase/functions/admin-reset-password/index.ts.
+    const db = await load()
+    const by = await admin(db)
+    if (userId === by.id) throw new Error('To change your own password, use Change password on your Profile page.')
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found.')
+    if (u.isAdmin) throw new Error("Admins' passwords can't be reset here. The main admin can reset one in Supabase.")
+    if (statusOf(u) !== 'approved') throw new Error('Approve this member before resetting their password.')
+    const password = makeTempPassword()
+    u.passwordHash = await hash(password)
+    u.mustChangePassword = true
+    log(db, by, u, 'password', null, 'reset')
+    save(db)
+    return password
   },
   async listChanges() {
     const db = await load()
