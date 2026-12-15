@@ -145,9 +145,10 @@ export function makeSupabaseBackend(): Backend {
         }
         throw new Error(MSG.resetNotSetUp)
       }
-      const password = (data as { password?: string } | null)?.password
-      if (!password) throw new Error('Could not reset the password. Please try again.')
-      return password
+      const res = data as { password?: string; loggedOut?: string } | null
+      if (!res?.password) throw new Error('Could not reset the password. Please try again.')
+      // An older copy of the function doesn't say, so null: show no warning.
+      return { password: res.password, loggedOut: res.loggedOut === 'yes' ? true : res.loggedOut === 'no' ? false : null }
     },
     async listChanges() {
       const res = await sb.from('member_changes').select('*').order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(50)

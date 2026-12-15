@@ -69,14 +69,17 @@ update auth.users set email_confirmed_at = now() where email = 'you@example.com'
 ## Admin password reset
 **Reset password** on the admin Clients page gives a member a random temporary password (shown once to the admin,
 with a WhatsApp message ready to send, and never saved). At their next login the member sees only **Set a new
-password** until they choose their own. Each reset, and the member's change, shows in **Recent changes**.
+password** until they choose their own, and they're logged out on every phone and computer (a page already open
+stays logged in until its login token runs out, 1 hour by default). Each reset, and the member's change, shows in
+**Recent changes**.
 Admins can't reset their own password (use **Profile → Change password**) or another admin's (the main admin
 resets one in Supabase → Authentication → Users).
 
 Setting another member's password needs the project's secret key, which must never be in the website. So the reset
 runs in a small Supabase Edge Function, which Supabase gives the key to itself. Free plan: 500,000 calls a month.
 One-time setup:
-1. SQL Editor → paste all of `supabase/migrations/006_password_reset.sql` → Run (already in `schema.sql` for new projects).
+1. SQL Editor → paste all of `supabase/migrations/006_password_reset.sql` → Run, then the same with
+   `supabase/migrations/007_reset_logs_out.sql` (both already in `schema.sql` for new projects).
 2. Edge Functions → **Deploy a new function** → **Via Editor**. Name it exactly `admin-reset-password`, replace the
    sample code with all of `supabase/functions/admin-reset-password/index.ts`, and click **Deploy function**.
    Leave **Verify JWT** (JWT verification) on.
@@ -85,6 +88,10 @@ One-time setup:
    asked to choose a new one.
 
 Until both steps are done, the button says the reset isn't set up yet, and nothing else on the site changes.
+If only 007 is missing, the reset still works and the pop-up says the member may still be logged in elsewhere.
+
+**Already set up before 007?** Run step 1 for `007_reset_logs_out.sql` only, then open Edge Functions →
+`admin-reset-password` → **Code**, replace it with the new `index.ts` and click **Deploy**.
 
 ## Managing admins
 The first admin is set once with the SQL command above. After that, open **Admin** on the site and use the
@@ -97,7 +104,8 @@ If you ran `schema.sql` before a new feature was added, run the matching file fr
 in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_settings.sql` for the editable WhatsApp number,
 `004_confirm_email.sql` for the admin Confirm button on the Clients page, `005_approval_and_change_log.sql` for admin
 approval and the change log; members who already exist stay approved, `006_password_reset.sql` for the admin
-Reset password button, which also needs the Edge Function described above).
+Reset password button, which also needs the Edge Function described above, `007_reset_logs_out.sql` so a reset
+also logs the member out everywhere).
 
 ## Free-tier limits to know (check each provider's current pricing page)
 - **Formspree Free:** 50 submissions/month. After that, alerts stop but registration still works, because the

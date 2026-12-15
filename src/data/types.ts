@@ -96,8 +96,9 @@ export interface Backend {
   /** Approve, reject or set back to waiting. Approving also lets them log in. */
   setStatus(userId: string, status: MemberStatus): Promise<void>
   /** Gives a member who isn't an admin a temporary password and returns it (shown once, never stored).
-   *  They must choose a new password at their next login. Refuses yourself and other admins. */
-  resetPassword(userId: string): Promise<string>
+   *  They must choose a new password at their next login, and are logged out everywhere. Refuses yourself and other admins.
+   *  loggedOut is false when the log-out step failed (database step 007 not run), null when the function didn't say. */
+  resetPassword(userId: string): Promise<{ password: string; loggedOut: boolean | null }>
   /** Latest entries of the change log, newest first. Null when the database step hasn't been run yet. */
   listChanges(): Promise<MemberChange[] | null>
   listAllPromos(): Promise<Promo[]>

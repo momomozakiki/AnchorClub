@@ -384,7 +384,7 @@ export function AdminClients({ me }: { me: Profile }) {
     setReset({ member: c, step: 'working' })
     // Errors go to the pop-up, not the top of the page, so they're seen wherever the admin pressed.
     act(async () => {
-      try { setReset({ member: c, step: 'done', password: await backend.resetPassword(c.id) }) }
+      try { setReset({ member: c, step: 'done', ...await backend.resetPassword(c.id) }) }
       catch (e) { setReset({ member: c, step: 'error', message: (e as Error).message }) }
     })
   }
@@ -492,7 +492,7 @@ export function AdminClients({ me }: { me: Profile }) {
 }
 
 /** Shows a temporary password once, right after a reset, with Copy and a WhatsApp message ready to send. */
-type ResetState = { member: Profile } & ({ step: 'working' } | { step: 'done'; password: string } | { step: 'error'; message: string })
+type ResetState = { member: Profile } & ({ step: 'working' } | { step: 'done'; password: string; loggedOut: boolean | null } | { step: 'error'; message: string })
 
 /** The reset result in a pop-up over the page, so it's seen wherever the admin pressed Reset password. */
 function ResetDialog({ state, onClose }: { state: ResetState; onClose: () => void }) {
@@ -516,12 +516,12 @@ function ResetDialog({ state, onClose }: { state: ResetState; onClose: () => voi
         <div className="mt-3"><Alert kind="error">{state.message}</Alert></div>
         <div className="mt-4 flex justify-end"><Button variant="ghost" onClick={onClose}>Close</Button></div>
       </>}
-      {state.step === 'done' && <TempPassword member={state.member} password={state.password} onDone={onClose} />}
+      {state.step === 'done' && <TempPassword member={state.member} password={state.password} loggedOut={state.loggedOut} onDone={onClose} />}
     </dialog>
   )
 }
 
-function TempPassword({ member, password, onDone }: { member: Profile; password: string; onDone: () => void }) {
+function TempPassword({ member, password, loggedOut, onDone }: { member: Profile; password: string; loggedOut: boolean | null; onDone: () => void }) {
   const [copied, setCopied] = useState(false)
   const first = member.name.split(' ')[0]
   const number = normalizeWhatsappNumber(member.phone)
@@ -536,6 +536,11 @@ function TempPassword({ member, password, onDone }: { member: Profile; password:
     <>
       <h2 id="reset-title" className="text-lg font-semibold">Temporary password for {member.name}</h2>
       <p className="mt-1 text-sm text-slate-600">It's shown only now and isn't saved anywhere. {first} must choose a new password when they log in.</p>
+      {loggedOut === false && (
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {first} may still be logged in on other phones or computers. To log them out everywhere on future resets, run database step 007 (see "Admin password reset" in the README).
+        </p>
+      )}
       <p className="mt-4 select-all rounded-lg bg-brand-50 px-4 py-3 text-center font-mono text-2xl font-bold tracking-wider" aria-label="Temporary password">{password}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         {number
