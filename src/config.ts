@@ -9,4 +9,6 @@ export const config = {
   formspreeFormId: import.meta.env.VITE_FORMSPREE_FORM_ID as string | undefined,
 }
 
-export const isDemoMode = !config.supabaseUrl || !config.supabaseAnonKey
+// Read straight from import.meta.env so the build can see the value: when the Supabase values are set
+// (the live site), isDemoMode is false at build time and the demo code and demo logins are left out.
+export const isDemoMode = !import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY

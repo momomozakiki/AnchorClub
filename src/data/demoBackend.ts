@@ -125,6 +125,14 @@ export const demoBackend: Backend = {
     db.sessionUserId = null
     save(db)
   },
+  async changePassword(currentPassword, newPassword) {
+    const db = await load()
+    const u = await me(db)
+    if (u.passwordHash !== (await hash(currentPassword))) throw new Error(MSG.wrongCurrentPassword)
+    if (currentPassword === newPassword) throw new Error(MSG.samePassword)
+    u.passwordHash = await hash(newPassword)
+    save(db)
+  },
   async myPromos() {
     const db = await load()
     const u = await me(db)

@@ -88,6 +88,21 @@ export function makeSupabaseBackend(): Backend {
     async logout() {
       await sb.auth.signOut()
     },
+    async changePassword(currentPassword, newPassword) {
+      const { data } = await sb.auth.getUser()
+      if (!data.user?.email) throw new Error('Please log in.')
+      // Check the current password first, so a phone left logged in can't be used to take the account over.
+      const checked = await sb.auth.signInWithPassword({ email: data.user.email, password: currentPassword })
+      if (checked.error) {
+        if (checked.error.code === 'invalid_credentials' || /invalid login credentials/i.test(checked.error.message)) throw new Error(MSG.wrongCurrentPassword)
+        throw new Error(checked.error.message)
+      }
+      const { error } = await sb.auth.updateUser({ password: newPassword })
+      if (error) {
+        if (error.code === 'same_password') throw new Error(MSG.samePassword)
+        throw new Error(error.message)
+      }
+    },
     async myPromos() {
       // RLS returns only active promos at or below the caller's tier (or all, for admins).
       return (check(await sb.from('promo_codes').select('*').order('min_tier')) as PromoRow[]).map(toPromo)

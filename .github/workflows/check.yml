@@ -1,0 +1,34 @@
+# Runs on every pull request, before anything is merged and goes live.
+# Uses only the public settings in .env.production; no secrets.
+name: Check pull request
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # Same build as the live site (type check + Vite build).
+      - run: npm run build
+      # The live site must never ship the demo logins.
+      - name: No demo code in the live build
+        run: |
+          if grep -rl "admin@demo.test" dist; then
+            echo "Demo code found in the live build"; exit 1
+          fi

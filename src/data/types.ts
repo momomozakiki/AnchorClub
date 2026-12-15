@@ -59,6 +59,8 @@ export const MSG = {
   rejected: "Your membership wasn't approved. Message us on WhatsApp if you think this is a mistake.",
   alreadyRegistered: 'This email is already registered. Log in instead. If you joined recently, your membership may still be waiting for approval.',
   wrongLogin: 'Wrong email or password.',
+  wrongCurrentPassword: 'Your current password is wrong.',
+  samePassword: 'Choose a new password that is different from your current one.',
 }
 
 /** Thrown when a member who isn't approved tries to log in; the message is one of MSG. */
@@ -76,6 +78,8 @@ export interface Backend {
   register(input: RegistrationInput): Promise<{ profile: Profile | null }>
   login(email: string, password: string): Promise<Profile>
   logout(): Promise<void>
+  /** The logged-in member changes their own password (checks the current one first). */
+  changePassword(currentPassword: string, newPassword: string): Promise<void>
   /** Returns only promos the current user is allowed to see. */
   myPromos(): Promise<Promo[]>
   myRedemptions(): Promise<Redemption[]>
