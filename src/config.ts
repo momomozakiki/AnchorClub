@@ -4,6 +4,9 @@ export const config = {
   // edited by admins on the Admin page and stored in the database (site_settings).
   whatsappNumber: '6582792132',
   tagline: 'Your marine membership. Join free, and unlock better perks as your tier rises.',
+  // The club's YouTube channel, shown on the home page. The channel ID (starts with UC) is on the
+  // channel's YouTube page under About > Share channel > Copy channel ID.
+  youtube: { name: 'LPJ365', handle: '@LPJ365', channelId: 'UCqP31Vwgu9bQijlrq-TjuYg' },
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL as string | undefined,
   supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined,
   formspreeFormId: import.meta.env.VITE_FORMSPREE_FORM_ID as string | undefined,
