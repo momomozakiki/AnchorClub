@@ -5,7 +5,8 @@ import { DEFAULT_POINTS, MEMBERSHIP_TYPES, parsePoints, STARTING_TYPE, type Memb
 import { isEligible, type Tier } from '../domain/tiers'
 import { config } from '../config'
 import { makeTempPassword } from '../domain/tempPassword'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { sortNews, validateNews } from '../domain/news'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
   users: (Profile & { passwordHash: string })[]
@@ -17,6 +18,7 @@ interface Db {
   /** The last Earth Card ID No. given out. Only goes up, so a number is never given twice. */
   lastMemberNo?: number
   points?: MembershipPoints
+  news?: NewsPost[] // optional: older demo data in a browser may not have it
 }
 
 const KEY = 'anchorclub-demo-v1'
@@ -49,7 +51,16 @@ async function seed(): Promise<Db> {
     sessionUserId: null,
     lastMemberNo: no,
     points: { ...DEFAULT_POINTS },
+    news: demoNews(),
   }
+}
+
+function demoNews(): NewsPost[] {
+  const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString()
+  return [
+    { id: id(), title: 'Year-end gathering', body: 'All members are welcome. Bring your Earth Card for the lucky draw.\nMore details: https://example.com/gathering', pinned: true, createdAt: day(1), createdByName: 'Demo Admin', updatedAt: null, updatedByName: null },
+    { id: id(), title: 'Office closed on 1 January', body: 'We open again on 2 January. Happy new year!', pinned: false, createdAt: day(3), createdByName: 'Demo Admin', updatedAt: null, updatedByName: null },
+  ]
 }
 
 // Falls back to memory if the browser blocks localStorage (e.g. strict privacy mode).
@@ -254,6 +265,46 @@ export const demoBackend: Backend = {
     const db = await load()
     await admin(db)
     return db.changes ?? []
+  },
+  // Mirrors supabase/migrations/010_news.sql: approved members read, admins post, edit and delete.
+  async listNews() {
+    const db = await load()
+    await me(db)
+    if (!db.news) { db.news = demoNews(); save(db) }
+    return sortNews(db.news)
+  },
+  async latestNewsAt() {
+    const db = await load()
+    const u = db.users.find((x) => x.id === db.sessionUserId)
+    if (!u || statusOf(u) !== 'approved') return null
+    if (!db.news) { db.news = demoNews(); save(db) }
+    return db.news.map((n) => n.createdAt).sort().at(-1) ?? null
+  },
+  async saveNews(p) {
+    const db = await load()
+    const by = await admin(db)
+    const errs = validateNews(p)
+    const first = Object.values(errs)[0]
+    if (first) throw new Error(first)
+    const title = p.title.trim(), body = p.body.trim()
+    const news = db.news ?? demoNews()
+    if (p.id) {
+      const old = news.find((n) => n.id === p.id)
+      if (!old) throw new Error('Not allowed.')
+      const edited = old.title !== title || old.body !== body
+      db.news = news.map((n) => n.id === p.id ? { ...n, title, body, pinned: p.pinned, ...(edited ? { updatedAt: now(), updatedByName: by.name } : {}) } : n)
+    } else {
+      db.news = [...news, { id: id(), title, body, pinned: p.pinned, createdAt: now(), createdByName: by.name, updatedAt: null, updatedByName: null }]
+    }
+    save(db)
+  },
+  async deleteNews(newsId) {
+    const db = await load()
+    await admin(db)
+    const news = db.news ?? demoNews()
+    if (!news.some((n) => n.id === newsId)) throw new Error('Not allowed.')
+    db.news = news.filter((n) => n.id !== newsId)
+    save(db)
   },
   async listAllPromos() {
     const db = await load()

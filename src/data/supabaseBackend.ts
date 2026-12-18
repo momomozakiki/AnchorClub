@@ -2,7 +2,7 @@ import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { config } from '../config'
 import { DEFAULT_POINTS, MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import type { Tier } from '../domain/tiers'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
 // status is missing until supabase/migrations/005_approval_and_change_log.sql is run; everyone counts as approved then.
@@ -11,6 +11,11 @@ type ProfileRow = { id: string; email: string; name: string; phone: string; tier
 type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; min_tier: Tier; is_active: boolean }
 type RedemptionRow = { id: string; user_id: string; promo_id: string; redeemed_at: string }
 type ChangeRow = { id: number; changed_at: string; changed_by: string | null; changed_by_email: string | null; member_id: string | null; member_email: string; field: MemberChange['field']; old_value: string | null; new_value: string | null }
+
+type NewsRow = { id: string; title: string; body: string; pinned: boolean; created_at: string; created_by_name: string | null; updated_at: string | null; updated_by_name: string | null }
+const toNews = (r: NewsRow): NewsPost => ({ id: r.id, title: r.title, body: r.body, pinned: r.pinned, createdAt: r.created_at, createdByName: r.created_by_name, updatedAt: r.updated_at, updatedByName: r.updated_by_name })
+// Table missing: database step 010 hasn't been run yet.
+const newsMissing = (e: { code?: string } | null) => e?.code === 'PGRST205' || e?.code === '42P01'
 
 const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE })
 const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), minTier: r.min_tier, isActive: r.is_active })
@@ -184,6 +189,30 @@ export function makeSupabaseBackend(): Backend {
       // Table missing: the database step hasn't been run yet.
       if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
       return (check(res) as ChangeRow[]).map(toChange)
+    },
+    async listNews() {
+      // RLS returns posts only to approved members.
+      const res = await sb.from('news_posts').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(100)
+      if (newsMissing(res.error)) return null
+      return (check(res) as NewsRow[]).map(toNews)
+    },
+    async latestNewsAt() {
+      const res = await sb.from('news_posts').select('created_at').order('created_at', { ascending: false }).limit(1)
+      if (res.error) return null // not set up yet, or not allowed: no dot
+      return (res.data as { created_at: string }[])[0]?.created_at ?? null
+    },
+    async saveNews(p) {
+      // Only these three columns can be written; the database fills in who and when.
+      const row = { title: p.title.trim(), body: p.body.trim(), pinned: p.pinned }
+      const res = p.id ? await sb.from('news_posts').update(row).eq('id', p.id).select('id') : await sb.from('news_posts').insert(row).select('id')
+      if (newsMissing(res.error)) throw new Error(MSG.newsNotSetUp)
+      const rows = check(res) as unknown[]
+      if (!rows.length) throw new Error('Not allowed.') // RLS: not an admin (or the post was deleted meanwhile)
+    },
+    async deleteNews(id) {
+      const res = await sb.from('news_posts').delete().eq('id', id).select('id')
+      if (newsMissing(res.error)) throw new Error(MSG.newsNotSetUp)
+      if (!(check(res) as unknown[]).length) throw new Error('Not allowed.')
     },
     async listAllPromos() {
       return (check(await sb.from('promo_codes').select('*').order('created_at')) as PromoRow[]).map(toPromo)

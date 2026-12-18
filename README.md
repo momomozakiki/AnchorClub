@@ -107,7 +107,8 @@ approval and the change log; members who already exist stay approved, `006_passw
 Reset password button, which also needs the Edge Function described above, `007_reset_logs_out.sql` so a reset
 also logs the member out everywhere, `008_earth_card_and_membership.sql` for Earth Card ID numbers and
 membership types; members who already exist are numbered in the order they joined and start as Fire),
-`009_points_transfers.sql` for point transfers in the phone app (see `docs/points-transfers.md`).
+`009_points_transfers.sql` for point transfers in the phone app (see `docs/points-transfers.md`),
+`010_news.sql` for the News & Affairs page.
 
 ## Earth Card ID No. and membership types
 - Every member has an **Earth Card ID No.**, shown on their Profile page as `[ Earth Card ID No. 00000001 ]`
@@ -118,6 +119,21 @@ membership types; members who already exist are numbered in the order they joine
   It is separate from the Basic / Silver / Gold tier, which still decides which promos a member sees.
 - Each type comes with **membership points**, set on Admin → Settings. They start at Fire 1,000,000,
   Wind 3,000,000, Wood 7,000,000, Water 10,000,000 and Earth 12,000,000.
+
+## News & Affairs 多管闲事
+The **News** tab shows announcements to every approved member, pinned posts first, then the newest. Admins see
+**New post** there, and **Edit**, **Pin to top** and **Delete** on each post. Posts are plain text (up to 120
+characters for the title and 5,000 for the text); web addresses become links. The database fills in who posted
+and when, and only admins can post, change or delete (`010_news.sql`). The News tab shows a red dot when there is
+a post the member hasn't seen yet on that phone or computer.
+Visitors who aren't logged in and members waiting for approval don't see the news.
+
+Rule tests on a throwaway local database (never the live project): `supabase/tests/run_news_tests.sh`.
+
+## Colours and logos
+All logos and page pictures follow one colour theme, written down in [docs/brand/colours.md](docs/brand/colours.md).
+The News logo is `src/assets/news-logo.svg` (Three Blessings: Love, Peace and Joy around the Earth); the other
+ideas and the script that drew them are in `docs/brand/news-logo-ideas/`.
 
 ## Point transfers (phone app)
 Members can move points to each other by QR code in the Flutter phone app in `mobile/`.

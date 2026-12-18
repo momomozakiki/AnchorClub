@@ -1,0 +1,67 @@
+# AnchorClub colour theme
+
+The one colour theme for every AnchorClub logo, page picture and banner. It comes from the live
+home page: the "All one sky" banner (`src/assets/sky-phone.webp`, `sky-wide.webp`) and the
+Earth Card 地球证 image. When you make a new logo or picture, take its colours from this page.
+
+## Sky (the main colour)
+
+| Name | Value | Where it comes from / used for |
+| --- | --- | --- |
+| Sky top | `#0a3c96` | Top of the home banner sky gradient |
+| Sky bottom | `#50a0eb` | Bottom of the home banner sky gradient |
+| Sky fallback | `#1b5fbf` | Banner background while the picture loads |
+| Cloud | `#ffffff` | Cloud tops, text and outlines on the sky |
+| Cloud shade | `#cde1f5` | Cloud undersides, second shade of white things |
+| Sun glow | `#fffae6` | Soft glow in the sky (top right of the banner) |
+
+The sky always runs **dark at the top to light at the bottom** (`#0a3c96` → `#50a0eb`).
+
+## Site colours (already in `src/index.css`)
+
+| Name | Value | Used for |
+| --- | --- | --- |
+| `brand-50` | `#eef6ff` | Pale backgrounds, active menu item |
+| `brand-100` | `#d9eaff` | Borders on pale backgrounds |
+| `brand-600` | `#1d5fd6` | Buttons, links, the active tab |
+| `brand-700` | `#184db0` | Button hover |
+| `brand-900` | `#10294f` | Navy: the brand name and dark text |
+
+## Page background
+
+| Name | Value | Used for |
+| --- | --- | --- |
+| Page background | `#f8fafc` (Tailwind `slate-50`) | Behind the cards on every page, set on `body` in `src/index.css` |
+
+It is a plain light colour, never a picture, so the sky banner and the logos stand out on it.
+Keep it light: on a deeper blue such as `brand-100` the small grey writing (`slate-500`) drops below
+4.5 to 1 and gets hard to read.
+
+## Love Peace & Joy accents
+
+Small touches only, on top of the sky. Use one or two in a picture, never as a large background.
+
+| Meaning | Name | Value | Shape |
+| --- | --- | --- | --- |
+| Love | Heart red | `#e5484d` (dark edge `#b83238`) | Heart |
+| Peace | Dove white | `#ffffff` with navy `#10294f` outline | Dove, olive leaf |
+| Joy | Sun gold | `#ffc83d` (rays `#f0a81e`) | Sun, smile |
+| Earth | Ocean | `#50a0eb` → `#1d5fd6` | Globe sea |
+| Earth | Land green | `#3fb873` | Globe land only |
+
+## Rules
+
+1. Sky blue leads. A logo or banner sits on the sky gradient, or on white / `brand-50` when it
+   has to stand alone.
+2. Text on the sky is white with a soft navy shadow (`0 2px 10px rgb(10 50 120 / 0.35)`), as on
+   the home banner. Text on white is navy `#10294f`.
+3. Accents are small: a heart, a sun, a dove. Green is only for the Earth's land.
+4. No new colours without adding them here first.
+5. The membership type badges (Fire, Wind, Wood, Water, Earth) and the tier badges keep their own
+   colours in `src/ui/kit.tsx`. They are labels in the app, not part of the pictures.
+
+## Files
+
+- Home banner sky: `src/assets/sky-phone.webp`, `src/assets/sky-wide.webp`
+- News logo (chosen: Three Blessings): `src/assets/news-logo.svg`
+- News logo ideas: `docs/brand/news-logo-ideas/` (made by `make_logos.py`, which uses these values)

@@ -7,6 +7,8 @@ import { Button } from './ui/kit'
 import { BottomNav, MobileTopBar, SideNav } from './ui/nav'
 import { Account, AdminClients, AdminPromos, AdminSettings, Home, Login, Privacy, ProfilePage, Register, SetNewPassword } from './ui/pages'
 import { whatsappLink } from './domain/whatsapp'
+import { hasUnseenNews, lastSeenNews, markNewsSeen } from './domain/news'
+import { NewsPage } from './ui/news'
 
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
 const currentPath = () => '/' + window.location.hash.replace(/^#\/?/, '')
@@ -28,6 +30,17 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on)
   }, [])
 
+  // Red dot on the News tab when there is a post this member hasn't seen on this device.
+  const [newsDot, setNewsDot] = useState(false)
+  useEffect(() => {
+    if (!me || me.mustChangePassword) { setNewsDot(false); return }
+    if (path === '/news') { setNewsDot(false); return }
+    let live = true
+    backend.latestNewsAt().then((latest) => { if (live) setNewsDot(hasUnseenNews(latest, lastSeenNews(me.id))) }).catch(() => {})
+    return () => { live = false }
+  }, [me, path])
+  const onNewsSeen = useCallback((latest: string | null) => { if (me) markNewsSeen(me.id, latest); setNewsDot(false) }, [me])
+
   const go = useCallback((p: string) => { window.location.hash = p.replace(/^\//, '') }, [])
   const logout = async () => { await backend.logout(); setMe(null); setLoginPassword(null); go('/') }
   const onLogin = (p: Profile, password: string) => { setMe(p); setLoginPassword(p.mustChangePassword ? password : null) }
@@ -40,6 +53,7 @@ export default function App() {
   else if (path === '/login') page = <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/privacy') page = <Privacy />
   else if (path === '/account') page = me ? <Account key={me.id + me.tier} me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/news') page = me ? <NewsPage me={me} onSeen={onNewsSeen} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/profile') page = me ? <ProfilePage me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = adminOnly(me && <AdminClients me={me} />)
   else if (path === '/admin/promos') page = adminOnly(<AdminPromos />)
@@ -83,14 +97,14 @@ export default function App() {
   if (me) {
     return (
       <div className="md:flex">
-        <SideNav me={me} path={path} onLogout={logout} />
+        <SideNav me={me} path={path} onLogout={logout} newsDot={newsDot} />
         <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
           {demoBanner}
           <MobileTopBar me={me} path={path} onLogout={logout} />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-10">{page}</main>
           <div className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">{footer}</div>
         </div>
-        <BottomNav me={me} path={path} />
+        <BottomNav me={me} path={path} newsDot={newsDot} />
       </div>
     )
   }
