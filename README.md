@@ -106,7 +106,8 @@ in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_s
 approval and the change log; members who already exist stay approved, `006_password_reset.sql` for the admin
 Reset password button, which also needs the Edge Function described above, `007_reset_logs_out.sql` so a reset
 also logs the member out everywhere, `008_earth_card_and_membership.sql` for Earth Card ID numbers and
-membership types; members who already exist are numbered in the order they joined and start as Fire).
+membership types; members who already exist are numbered in the order they joined and start as Fire),
+`009_points_transfers.sql` for point transfers in the phone app (see `docs/points-transfers.md`).
 
 ## Earth Card ID No. and membership types
 - Every member has an **Earth Card ID No.**, shown on their Profile page as `[ Earth Card ID No. 00000001 ]`
@@ -117,6 +118,10 @@ membership types; members who already exist are numbered in the order they joine
   It is separate from the Basic / Silver / Gold tier, which still decides which promos a member sees.
 - Each type comes with **membership points**, set on Admin → Settings. They start at Fire 1,000,000,
   Wind 3,000,000, Wood 7,000,000, Water 10,000,000 and Earth 12,000,000.
+
+## Point transfers (phone app)
+Members can move points to each other by QR code in the Flutter phone app in `mobile/`.
+It needs `009_points_transfers.sql`. How it works and how it is kept safe: [docs/points-transfers.md](docs/points-transfers.md).
 
 ## Free-tier limits to know (check each provider's current pricing page)
 - **Formspree Free:** 50 submissions/month. After that, alerts stop but registration still works, because the
