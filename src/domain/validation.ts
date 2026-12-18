@@ -15,10 +15,23 @@ export interface PasswordChangeInput {
 /** The register form: what is saved, plus the password typed a second time (never sent anywhere). */
 export type RegistrationForm = RegistrationInput & { confirm: string }
 
+// Invisible or text-direction characters, and "Earth Card" text, are refused in names so a name can't
+// pose as another member's Earth Card ID No. on the points screens (same rule as the database, 011).
+const HIDDEN_CHARS = /[\u0001-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/
+export function nameProblem(name: string): string | null {
+  const n = name.trim()
+  if (n.length < 2) return 'Please enter your name.'
+  if (n.length > 100) return 'Keep your name to 100 characters.'
+  if (HIDDEN_CHARS.test(n)) return 'Please remove the hidden characters from your name.'
+  if (/earth\s*card/i.test(n)) return 'Please enter just your name.'
+  return null
+}
+
 // Client-side checks are for UX only. The database re-validates (check constraints + RLS).
 export function validateRegistration(i: RegistrationForm): Record<string, string> {
   const e: Record<string, string> = {}
-  if (i.name.trim().length < 2) e.name = 'Please enter your name.'
+  const nameError = nameProblem(i.name)
+  if (nameError) e.name = nameError
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.email.trim())) e.email = 'Please enter a valid email.'
   if (!/^\+?[0-9 ()-]{7,20}$/.test(i.phone.trim())) e.phone = 'Use digits, optionally starting with + and country code.'
   if (i.password.length < 8) e.password = 'At least 8 characters.'
