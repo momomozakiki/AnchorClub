@@ -90,8 +90,12 @@ function NewsBanner() {
     <section className="relative isolate overflow-hidden rounded-3xl bg-[#1b5fbf] text-white shadow-sm">
       <picture className="absolute inset-0 -z-10">
         <source media="(min-width: 640px)" srcSet={skyWide} />
-        <img src={skyPhone} alt="" width={800} height={1000} className="h-full w-full object-cover object-bottom" />
+        {/* The banner is short, so show the darker top of the sky. On phones the picture is flipped so its
+            sun glow sits behind the logo, not behind the words. */}
+        <img src={skyPhone} alt="" width={800} height={1000} className="h-full w-full object-cover object-top max-sm:-scale-x-100" />
       </picture>
+      {/* A light navy veil keeps the white words readable on every screen (docs/brand/colours.md). */}
+      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[#0a3c96]/30" />
       <div className="flex items-center gap-4 px-5 py-6 sm:gap-6 sm:px-8 sm:py-8 [text-shadow:0_2px_10px_rgb(10_50_120/0.35)]">
         <img src={newsLogo} alt="" width={96} height={96} className="size-20 shrink-0 drop-shadow-[0_3px_6px_rgb(10_50_120/0.3)] sm:size-24" />
         <div>
