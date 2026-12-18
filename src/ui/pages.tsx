@@ -70,7 +70,7 @@ function YouTubeChannel() {
           </svg>
           <div>
             <h2 id="yt-heading" className="text-lg font-semibold">{name} on YouTube</h2>
-            <p className="text-sm text-slate-600">Our latest videos. Subscribe so you never miss a new one.</p>
+            <p className="text-sm text-slate-600">Love Peace &amp; Joy, every day of the year. Subscribe so you never miss a new video.</p>
           </div>
         </div>
         <a href={`${channelUrl}?sub_confirmation=1`} target="_blank" rel="noopener noreferrer"
