@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { config, isDemoMode } from '../config'
 import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
-import { MSG, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption } from '../data/types'
+import { MSG, type MemberChange, type MembershipPoints, type MemberStatus, type Profile, type Promo, type Redemption } from '../data/types'
+import { DEFAULT_POINTS, earthCardLabel, earthCardNo, formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
-import { Alert, Button, Card, Field, PasswordField, TierBadge } from './kit'
+import { Alert, Button, Card, Field, MembershipBadge, PasswordField, TierBadge } from './kit'
 import earthCard800 from '../assets/earth-card-800.webp'
 import earthCard1600 from '../assets/earth-card-1600.webp'
 
@@ -240,12 +241,25 @@ export function Account({ me }: { me: Profile }) {
 
 /** #profile: the member's details and Change password. */
 export function ProfilePage({ me }: { me: Profile }) {
+  // Points for each membership type, set by admins. Undefined while loading, null if the database step isn't run yet.
+  const [points, setPoints] = useState<MembershipPoints | null | undefined>(undefined)
+  useEffect(() => { backend.getMembershipPoints().then(setPoints).catch(() => setPoints(null)) }, [])
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Profile</h1>
         <p className="mt-1 text-sm text-slate-600">Your membership details and password.</p>
       </div>
+      <Card>
+        {me.memberNo !== null && (
+          <p className="font-mono text-lg font-bold tracking-wider text-brand-900">{earthCardLabel(me.memberNo)}</p>
+        )}
+        <dl className={`grid gap-4 text-sm sm:grid-cols-2 ${me.memberNo !== null ? 'mt-4' : ''}`}>
+          <div><dt className="text-slate-500">Membership</dt><dd className="mt-1"><MembershipBadge type={me.membershipType} /></dd></div>
+          <div><dt className="text-slate-500">Membership points</dt><dd className="mt-0.5 font-medium">{points ? formatPoints(points[me.membershipType]) : points === undefined ? '…' : '—'}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-slate-500">Member UUID</dt><dd className="mt-0.5 break-all font-mono text-xs text-slate-700">{me.id}</dd></div>
+        </dl>
+      </Card>
       <Card>
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           {[['Name', me.name], ['Email', me.email], ['Phone', me.phone]].map(([label, value]) => (
@@ -369,7 +383,7 @@ export function AdminClients({ me }: { me: Profile }) {
   const [reset, setReset] = useState<ResetState | null>(null)
   // Members waiting for approval come first, then newest first.
   const shown = clients
-    .filter((c) => `${c.name} ${c.email} ${c.phone}`.toLowerCase().includes(q.toLowerCase()))
+    .filter((c) => `${c.name} ${c.email} ${c.phone} ${c.memberNo === null ? '' : earthCardNo(c.memberNo)}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.registeredAt.localeCompare(a.registeredAt))
   const waiting = clients.filter((c) => c.status === 'pending').length
   const activeCount = promos.filter((p) => p.isActive).length
@@ -380,7 +394,7 @@ export function AdminClients({ me }: { me: Profile }) {
     // the file is opened in Excel or Google Sheets. A leading ' makes it plain text. Phone is left as is:
     // the database only accepts digits, spaces, ( ) - and a leading +.
     const asText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
-    const rows = [['name', 'email', 'phone', 'status', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [asText(c.name), asText(c.email), c.phone, c.status, c.tier, c.registeredAt, c.consentAt])]
+    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'status', 'membership_type', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.status, c.membershipType, c.tier, c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
@@ -392,6 +406,12 @@ export function AdminClients({ me }: { me: Profile }) {
       {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
     </select>
   )
+  const typeSelect = (c: Profile) => (
+    <select aria-label={`Membership type for ${c.name}`} value={c.membershipType} onChange={(e) => act(() => backend.setMembershipType(c.id, e.target.value as MembershipType))} className="rounded border border-slate-300 bg-white px-2 py-1 text-sm">
+      {MEMBERSHIP_TYPES.map((t) => <option key={t} value={t}>{membershipLabel[t]}</option>)}
+    </select>
+  )
+  const idNo = (c: Profile) => (c.memberNo === null ? '—' : earthCardNo(c.memberNo))
   const adminSwitch = (c: Profile) => (
     <AdminSwitch
       on={c.isAdmin}
@@ -449,7 +469,7 @@ export function AdminClients({ me }: { me: Profile }) {
 
   return (
     <div className="space-y-6">
-      <AdminHeading title="Clients" sub="Approve new members, search, change tiers and admin access, reset passwords, and export a CSV." />
+      <AdminHeading title="Clients" sub="Approve new members, search, change membership types, tiers and admin access, reset passwords, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
       {reset && <ResetDialog state={reset} onClose={() => setReset(null)} />}
       {waiting > 0 && <Alert kind="info">{waiting === 1 ? '1 member is' : `${waiting} members are`} waiting for approval. They're at the top of the list.</Alert>}
@@ -472,7 +492,7 @@ export function AdminClients({ me }: { me: Profile }) {
         <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <h2 className="text-lg font-semibold">All clients</h2>
           <div className="flex flex-col gap-2 md:flex-row">
-            <input aria-label="Search clients" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
+            <input aria-label="Search clients" placeholder="Search name, email, phone or ID…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
             <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
           </div>
         </div>
@@ -486,9 +506,11 @@ export function AdminClients({ me }: { me: Profile }) {
                 {tierSelect(c)}
               </div>
               <div className="mt-1 space-y-0.5 text-sm text-slate-600">
+                <p className="font-mono text-xs text-slate-500">Earth Card ID No. {idNo(c)}</p>
                 <p className="break-all">{c.email}</p>
                 <p>{c.phone}</p>
               </div>
+              <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">Membership {typeSelect(c)}</div>
               <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(c)}{resetBtn(c)}</div>
               <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
                 <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
@@ -502,13 +524,15 @@ export function AdminClients({ me }: { me: Profile }) {
         {/* PC: table */}
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Tier</th><th>Admin</th><th><span className="sr-only">Password</span></th></tr></thead>
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">ID No.</th><th>Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Membership</th><th>Tier</th><th>Admin</th><th><span className="sr-only">Password</span></th></tr></thead>
             <tbody>
               {shown.map((c) => (
                 <tr key={c.id} className="border-t border-slate-100">
-                  <td className="py-2 font-medium">{c.name}{you(c)}</td>
+                  <td className="py-2 pr-3 font-mono text-xs">{idNo(c)}</td>
+                  <td className="font-medium">{c.name}{you(c)}</td>
                   <td>{c.email}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
                   <td>{statusCell(c)}</td>
+                  <td>{typeSelect(c)}</td>
                   <td>{tierSelect(c)}</td>
                   <td>{adminSwitch(c)}</td>
                   <td className="whitespace-nowrap">{resetBtn(c)}</td>
@@ -522,7 +546,7 @@ export function AdminClients({ me }: { me: Profile }) {
       {changes && (
         <Card className="!p-4 md:!p-6">
           <h2 className="text-lg font-semibold">Recent changes</h2>
-          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, tier, admin and password changes.</p>
+          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, membership type, tier, admin and password changes.</p>
           <ul className="mt-4 divide-y divide-slate-100 text-sm">
             {changes.map((ch) => (
               <li key={ch.id} className="py-2">
@@ -613,12 +637,14 @@ function changeText(ch: MemberChange, who: string) {
   const label = (v: string | null) => {
     if (ch.field === 'status') return statusLabel[v as MemberStatus] ?? v
     if (ch.field === 'tier') return tierLabel[v as Tier] ?? v
+    if (ch.field === 'type') return membershipLabel[v as MembershipType] ?? v
     return v
   }
   if (ch.field === 'joined') return `${who} joined (${ch.newValue === 'approved' ? 'approved' : 'waiting for approval'})`
   if (ch.field === 'password') return ch.newValue === 'changed' ? `${who} changed their temporary password` : `${who}'s password was reset`
   if (ch.field === 'admin') return ch.newValue === 'true' ? `${who} was made an admin` : `${who} lost admin access`
   if (ch.field === 'status') return `${who}: ${label(ch.oldValue)} → ${label(ch.newValue)}`
+  if (ch.field === 'type') return `${who}: membership ${label(ch.oldValue)} → ${label(ch.newValue)}`
   return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`
 }
 
@@ -698,6 +724,7 @@ export function AdminSettings({ waNumber, onWaNumberSaved }: { waNumber: string;
     <div className="space-y-6">
       <AdminHeading title="Settings" sub="Business details used across the site." />
       <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />
+      <MembershipPointsSetting />
     </div>
   )
 }
@@ -736,6 +763,62 @@ function WhatsappSetting({ current, onSaved }: { current: string; onSaved: (n: s
   )
 }
 
+// Points for each membership type. Members see their type's points on their Profile page.
+function MembershipPointsSetting() {
+  const [saved, setSaved] = useState<MembershipPoints | null>(null)
+  const [text, setText] = useState<Record<MembershipType, string> | null>(null)
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const show = (p: MembershipPoints) => Object.fromEntries(MEMBERSHIP_TYPES.map((t) => [t, formatPoints(p[t])])) as Record<MembershipType, string>
+  useEffect(() => {
+    backend.getMembershipPoints()
+      .then((p) => {
+        if (!p) { setMsg({ kind: 'info', text: 'Database update needed: run supabase/migrations/008_earth_card_and_membership.sql in the Supabase SQL Editor.' }); return }
+        setSaved(p); setText(show(p))
+      })
+      .catch((e) => setMsg({ kind: 'error', text: (e as Error).message }))
+  }, [])
+  if (!text || !saved) return msg ? <Card><h2 className="text-lg font-semibold">Membership points</h2><div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div></Card> : null
+
+  const parsed = Object.fromEntries(MEMBERSHIP_TYPES.map((t) => [t, parsePoints(text[t])])) as Record<MembershipType, number | null>
+  const changed = MEMBERSHIP_TYPES.filter((t) => parsed[t] !== saved[t])
+  const invalid = MEMBERSHIP_TYPES.filter((t) => parsed[t] === null)
+
+  async function save(e: FormEvent) {
+    e.preventDefault(); setMsg(null)
+    if (invalid.length) { setMsg({ kind: 'error', text: `Enter whole points for ${invalid.map((t) => membershipLabel[t]).join(', ')}, like 1,000,000.` }); return }
+    const next = parsed as MembershipPoints
+    const list = changed.map((t) => `${membershipLabel[t]}: ${formatPoints(saved![t])} → ${formatPoints(next[t])}`).join('\n')
+    if (!window.confirm(`Change membership points?\n\n${list}\n\nMembers see the new points on their Profile page straight away.`)) return
+    setBusy(true)
+    try { await backend.saveMembershipPoints(next); setSaved(next); setText(show(next)); setMsg({ kind: 'success', text: 'Saved.' }) }
+    catch (err) { setMsg({ kind: 'error', text: (err as Error).message }) }
+    finally { setBusy(false) }
+  }
+
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold">Membership points</h2>
+      <p className="mt-1 text-sm text-slate-600">The points each membership type comes with. Members see their type's points on their Profile page.</p>
+      <form onSubmit={save} className="mt-4 space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {MEMBERSHIP_TYPES.map((t) => (
+            <Field key={t} id={`points-${t}`} label={membershipLabel[t]} inputMode="numeric" value={text[t]}
+              onChange={(e) => setText({ ...text, [t]: e.target.value })}
+              error={parsed[t] === null ? 'Whole points, like 1,000,000' : undefined} />
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" disabled={busy || !changed.length}>{busy ? 'Saving…' : 'Save'}</Button>
+          <Button type="button" variant="ghost" disabled={busy || MEMBERSHIP_TYPES.every((t) => parsed[t] === DEFAULT_POINTS[t])}
+            onClick={() => setText(show(DEFAULT_POINTS))}>Fill in the starting points</Button>
+        </div>
+      </form>
+      {msg && <div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
+    </Card>
+  )
+}
+
 function AdminSwitch({ on, label, disabledReason, onChange }: { on: boolean; label: string; disabledReason?: string; onChange: (next: boolean) => void }) {
   return (
     <button
@@ -755,7 +838,7 @@ export function Privacy() {
       <h1 className="text-2xl font-bold">Privacy notice</h1>
       <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
       <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
-      <p><b>What we collect.</b> Your name, email address, phone number, membership tier, the promotions you redeem, and the time you gave consent.</p>
+      <p><b>What we collect.</b> Your name, email address, phone number, Earth Card ID number, membership type and tier, the promotions you redeem, and the time you gave consent.</p>
       <p><b>Why.</b> To create and manage your membership, show you the offers for your tier, and contact you about your membership. Our lawful basis is your consent, given when you register.</p>
       <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email and phone filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
       <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
