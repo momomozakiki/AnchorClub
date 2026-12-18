@@ -7,21 +7,32 @@ import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../doma
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, Field, PasswordField, TierBadge } from './kit'
+import earthCard800 from '../assets/earth-card-800.webp'
+import earthCard1600 from '../assets/earth-card-1600.webp'
 
 type Go = (path: string) => void
 
 export function Home({ go, me }: { go: Go; me: Profile | null }) {
   return (
     <div className="space-y-10">
-      <section className="rounded-3xl bg-gradient-to-br from-brand-900 to-brand-600 px-8 py-14 text-white">
-        <h1 className="text-4xl font-bold tracking-tight">{config.brandName}</h1>
-        <p className="mt-3 max-w-xl text-lg text-brand-100">{config.tagline}</p>
-        <div className="mt-8 flex gap-3">
-          {me ? <Button onClick={() => go('/account')} className="!bg-white !text-brand-900">Go to my offers</Button>
-            : <><Button onClick={() => go('/register')} className="!bg-white !text-brand-900">Join free</Button>
-              <Button variant="ghost" onClick={() => go('/login')} className="!border-white/40 !bg-transparent !text-white hover:!bg-white/10">Log in</Button></>}
+      <section className="overflow-hidden rounded-3xl bg-brand-900 shadow-sm">
+        {/* The image carries its own words (地球证 / Earth Card), so it is shown whole, never cropped. */}
+        <img src={earthCard1600} srcSet={`${earthCard800} 800w, ${earthCard1600} 1600w`} sizes="(min-width: 1024px) 1024px, 100vw"
+          width={1600} height={1000} fetchPriority="high" alt="地球证 Dì Qiú Zhèng, Earth Card, on a blue sky with white clouds"
+          className="block h-auto w-full" />
+        <div className="flex flex-col gap-5 bg-gradient-to-br from-brand-900 to-brand-600 px-6 py-6 text-white sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">{config.brandName}</h1>
+            <p className="mt-1 max-w-xl text-brand-100">{config.tagline}</p>
+          </div>
+          <div className="flex shrink-0 gap-3">
+            {me ? <Button onClick={() => go('/account')} className="!bg-white !text-brand-900">Go to my offers</Button>
+              : <><Button onClick={() => go('/register')} className="!bg-white !text-brand-900">Join free</Button>
+                <Button variant="ghost" onClick={() => go('/login')} className="!border-white/40 !bg-transparent !text-white hover:!bg-white/10">Log in</Button></>}
+          </div>
         </div>
       </section>
+      <YouTubeChannel />
       <section className="grid gap-4 sm:grid-cols-3">
         {TIERS.map((t, i) => (
           <Card key={t}>
@@ -34,6 +45,44 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
         ))}
       </section>
     </div>
+  )
+}
+
+/** The club's YouTube channel: its latest uploads in one player, plus Subscribe. */
+function YouTubeChannel() {
+  const { name, handle, channelId } = config.youtube
+  const channelUrl = `https://www.youtube.com/${handle}`
+  // A channel's uploads playlist is its ID with "UC" swapped for "UU"; the player always shows the newest videos first.
+  // youtube-nocookie.com is YouTube's privacy-enhanced mode.
+  const playerUrl = `https://www.youtube-nocookie.com/embed/videoseries?list=UU${channelId.slice(2)}&rel=0`
+  return (
+    <section aria-labelledby="yt-heading" className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <svg viewBox="0 0 28 20" aria-hidden="true" className="h-6 w-auto shrink-0">
+            <rect width="28" height="20" rx="5" fill="#FF0000" /><path d="M11 5.5v9l8-4.5-8-4.5Z" fill="#fff" />
+          </svg>
+          <div>
+            <h2 id="yt-heading" className="text-lg font-semibold">{name} on YouTube</h2>
+            <p className="text-sm text-slate-600">Our latest videos. Subscribe so you never miss a new one.</p>
+          </div>
+        </div>
+        <a href={`${channelUrl}?sub_confirmation=1`} target="_blank" rel="noopener noreferrer"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#FF0000] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#d90000] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF0000]">
+          Subscribe<span className="sr-only"> to {name} on YouTube (opens in a new tab)</span>
+        </a>
+      </div>
+      <div className="mt-4 aspect-video overflow-hidden rounded-2xl bg-slate-900">
+        <iframe src={playerUrl} title={`Latest ${name} videos`} loading="lazy" className="h-full w-full"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+      </div>
+      <p className="mt-3 text-right text-sm">
+        <a href={channelUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-600 hover:underline">
+          See all videos on YouTube<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      </p>
+    </section>
   )
 }
 
@@ -708,7 +757,7 @@ export function Privacy() {
       <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
       <p><b>What we collect.</b> Your name, email address, phone number, membership tier, the promotions you redeem, and the time you gave consent.</p>
       <p><b>Why.</b> To create and manage your membership, show you the offers for your tier, and contact you about your membership. Our lawful basis is your consent, given when you register.</p>
-      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email and phone filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash.</p>
+      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email and phone filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
       <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
       <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
     </Card>
