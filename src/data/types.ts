@@ -1,4 +1,5 @@
 import type { MembershipType } from '../domain/membership'
+import type { NewsDraft } from '../domain/news'
 import type { Tier } from '../domain/tiers'
 import type { RegistrationInput } from '../domain/validation'
 
@@ -58,6 +59,20 @@ export interface Redemption {
   redeemedAt: string
 }
 
+/** One News & Affairs announcement. Who posted and when are filled in by the database. */
+export interface NewsPost {
+  id: string
+  title: string
+  body: string
+  pinned: boolean
+  createdAt: string
+  /** The admin's name at the time; null if not known. Shown to admins only. */
+  createdByName: string | null
+  /** Set when the title or text was changed after posting. */
+  updatedAt: string | null
+  updatedByName: string | null
+}
+
 export interface SiteSettings {
   /** Digits only, with country code, e.g. 6582792132 */
   whatsappNumber: string
@@ -72,6 +87,7 @@ export const MSG = {
   wrongLogin: 'Wrong email or password.',
   wrongCurrentPassword: 'Your current password is wrong.',
   samePassword: 'Choose a new password that is different from your current one.',
+  newsNotSetUp: 'Database update needed: run supabase/migrations/010_news.sql in the Supabase SQL Editor.',
   resetNotSetUp: "Couldn't reach the password reset service. If it isn't set up yet, see \"Admin password reset\" in the README.",
 }
 
@@ -115,6 +131,14 @@ export interface Backend {
   resetPassword(userId: string): Promise<{ password: string; loggedOut: boolean | null }>
   /** Latest entries of the change log, newest first. Null when the database step hasn't been run yet. */
   listChanges(): Promise<MemberChange[] | null>
+  /** News posts for approved members, pinned first then newest. Null when database step 010 hasn't been run yet. */
+  listNews(): Promise<NewsPost[] | null>
+  /** When the newest post was made (for the dot on the News tab); null if there are none. */
+  latestNewsAt(): Promise<string | null>
+  /** Admins only. Without id: a new post. */
+  saveNews(p: NewsDraft & { id?: string }): Promise<void>
+  /** Admins only. */
+  deleteNews(id: string): Promise<void>
   listAllPromos(): Promise<Promo[]>
   savePromo(p: Omit<Promo, 'id'> & { id?: string }): Promise<void>
   allRedemptions(): Promise<Redemption[]>

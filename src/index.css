@@ -6,6 +6,10 @@
   --color-brand-600: #1d5fd6;
   --color-brand-700: #184db0;
   --color-brand-900: #10294f;
+  /* Love accent from docs/brand/colours.md, for small labels such as Pinned. */
+  --color-love-50: #fdecec;
+  --color-love-500: #e5484d;
+  --color-love-700: #b83238;
 }
 
 body { @apply bg-slate-50 text-slate-800 antialiased; }
