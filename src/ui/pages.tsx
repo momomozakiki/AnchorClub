@@ -22,6 +22,8 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
           <source media="(min-width: 640px)" srcSet={skyWide} />
           <img src={skyPhone} alt="" width={800} height={1000} fetchPriority="high" className="h-full w-full object-cover object-bottom" />
         </picture>
+        {/* Navy veil behind the words, fading out to the right, so the white text stays readable (docs/brand/colours.md). */}
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-[#0a3c96]/55 to-transparent sm:to-60%" />
         <div className="px-6 pt-7 pb-32 sm:max-w-xl sm:px-10 sm:pt-10 sm:pb-24 [text-shadow:0_2px_10px_rgb(10_50_120/0.35)]">
           <h1 className="sr-only">{config.brandName}: 地球证 Earth Card</h1>
           <p className="text-[11px] font-semibold tracking-[0.2em] text-sky-100">CHINESE</p>
