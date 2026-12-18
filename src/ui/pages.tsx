@@ -8,28 +8,33 @@ import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../doma
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, Field, MembershipBadge, PasswordField, TierBadge } from './kit'
-import earthCard800 from '../assets/earth-card-800.webp'
-import earthCard1600 from '../assets/earth-card-1600.webp'
+import skyPhone from '../assets/sky-phone.webp'
+import skyWide from '../assets/sky-wide.webp'
 
 type Go = (path: string) => void
 
 export function Home({ go, me }: { go: Go; me: Profile | null }) {
   return (
     <div className="space-y-10">
-      <section className="overflow-hidden rounded-3xl bg-brand-900 shadow-sm">
-        {/* The image carries its own words (地球证 / Earth Card), so it is shown whole, never cropped. */}
-        <img src={earthCard1600} srcSet={`${earthCard800} 800w, ${earthCard1600} 1600w`} sizes="(min-width: 1024px) 1024px, 100vw"
-          width={1600} height={1000} fetchPriority="high" alt="地球证 Dì Qiú Zhèng, Earth Card, on a blue sky with white clouds"
-          className="block h-auto w-full" />
-        <div className="flex flex-col gap-5 bg-gradient-to-br from-brand-900 to-brand-600 px-6 py-6 text-white sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">{config.brandName}</h1>
-            <p className="mt-1 max-w-xl text-brand-100">{config.tagline}</p>
-          </div>
-          <div className="flex shrink-0 gap-3">
+      <section className="relative isolate overflow-hidden rounded-3xl bg-[#1b5fbf] text-white shadow-sm">
+        {/* One sky behind everything (the Earth Card sky with no words on it); the words are real text on top. */}
+        <picture className="absolute inset-0 -z-10">
+          <source media="(min-width: 640px)" srcSet={skyWide} />
+          <img src={skyPhone} alt="" width={800} height={1000} fetchPriority="high" className="h-full w-full object-cover object-bottom" />
+        </picture>
+        <div className="px-6 pt-7 pb-32 sm:max-w-xl sm:px-10 sm:pt-10 sm:pb-24 [text-shadow:0_2px_10px_rgb(10_50_120/0.35)]">
+          <h1 className="sr-only">{config.brandName}: 地球证 Earth Card</h1>
+          <p className="text-[11px] font-semibold tracking-[0.2em] text-sky-100">CHINESE</p>
+          <p lang="zh" className="mt-1 text-5xl leading-tight font-bold sm:text-6xl">地球证</p>
+          <p className="text-lg text-sky-100">Dì Qiú Zhèng</p>
+          <div className="my-4 h-px w-3/5 bg-white/60" />
+          <p className="text-[11px] font-semibold tracking-[0.2em] text-sky-100">ENGLISH</p>
+          <p className="mt-1 text-3xl font-extrabold sm:text-4xl">Earth Card</p>
+          <p className="mt-4 max-w-sm text-xl font-semibold text-sky-50">{config.tagline}</p>
+          <div className="mt-5 flex gap-3 [text-shadow:none]">
             {me ? <Button onClick={() => go('/account')} className="!bg-white !text-brand-900">Go to my offers</Button>
               : <><Button onClick={() => go('/register')} className="!bg-white !text-brand-900">Join free</Button>
-                <Button variant="ghost" onClick={() => go('/login')} className="!border-white/40 !bg-transparent !text-white hover:!bg-white/10">Log in</Button></>}
+                <Button variant="ghost" onClick={() => go('/login')} className="!border-white/60 !bg-transparent !text-white hover:!bg-white/10">Log in</Button></>}
           </div>
         </div>
       </section>
@@ -65,7 +70,7 @@ function YouTubeChannel() {
           </svg>
           <div>
             <h2 id="yt-heading" className="text-lg font-semibold">{name} on YouTube</h2>
-            <p className="text-sm text-slate-600">Our latest videos. Subscribe so you never miss a new one.</p>
+            <p className="text-sm text-slate-600">Love Peace &amp; Joy, every day of the year. Subscribe so you never miss a new video.</p>
           </div>
         </div>
         <a href={`${channelUrl}?sub_confirmation=1`} target="_blank" rel="noopener noreferrer"
