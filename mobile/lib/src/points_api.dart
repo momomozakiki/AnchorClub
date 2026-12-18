@@ -1,0 +1,198 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// The answer to every points call. The server decides everything; the app
+/// only shows [message] when [ok] is false.
+class PointsResult {
+  PointsResult(this.data);
+
+  factory PointsResult.failure(String error, String message) =>
+      PointsResult({'ok': false, 'error': error, 'message': message});
+
+  final Map<String, dynamic> data;
+
+  bool get ok => data['ok'] == true;
+  String? get error => data['error'] as String?;
+  String get message => (data['message'] as String?) ?? 'Something went wrong. Please try again.';
+  dynamic operator [](String key) => data[key];
+}
+
+class LedgerEntry {
+  LedgerEntry({
+    required this.createdAt,
+    required this.amount,
+    required this.balanceAfter,
+    required this.kind,
+    this.counterparty,
+    this.note,
+  });
+
+  factory LedgerEntry.fromRow(Map<String, dynamic> r) => LedgerEntry(
+        createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
+        amount: (r['amount'] as num).toInt(),
+        balanceAfter: (r['balance_after'] as num).toInt(),
+        kind: r['kind'] as String,
+        counterparty: r['counterparty_label'] as String?,
+        note: r['note'] as String?,
+      );
+
+  final DateTime createdAt;
+  final int amount;
+  final int balanceAfter;
+  final String kind;
+  final String? counterparty;
+  final String? note;
+
+  String get title => switch (kind) {
+        'admin_issue' => 'Added by the club',
+        'admin_remove' => 'Removed by the club',
+        'transfer_out' => 'Paid ${counterparty ?? ''}',
+        'transfer_in' => 'Received from ${counterparty ?? ''}',
+        'gift_hold' => 'Held in a Send code',
+        'gift_claim' => 'Collected from ${counterparty ?? ''}',
+        'gift_refund' => 'Send code returned',
+        _ => kind,
+      };
+}
+
+class AdminAccount {
+  AdminAccount(this.row);
+  final Map<String, dynamic> row;
+  String get memberId => row['member_id'] as String;
+  String get name => row['name'] as String;
+  String get email => row['email'] as String;
+  int get memberNo => (row['member_no'] as num).toInt();
+  String get status => row['status'] as String;
+  int get balance => (row['balance'] as num).toInt();
+  bool get frozen => row['frozen'] as bool;
+  bool get pinSet => row['pin_set'] as bool;
+}
+
+/// Everything the app asks the server. Screens only talk to this, so tests
+/// can swap in a fake.
+abstract class PointsApi {
+  Future<PointsResult> my();
+  Future<PointsResult> setPin(String password, String newPin);
+  Future<PointsResult> createRequest(int amount, String? note, String key);
+  Future<PointsResult> createGift(int amount, String? note, int? forMemberNo, String pin, String key);
+  Future<PointsResult> preview(String qr);
+  Future<PointsResult> pay(String qr, String pin, String key);
+  Future<PointsResult> claim(String qr, String key);
+  Future<PointsResult> cancel(String codeId);
+  Future<String?> codeStatus(String codeId);
+  Future<List<LedgerEntry>> history();
+
+  Future<List<AdminAccount>> adminAccounts();
+  Future<PointsResult> adminAdjust(String memberId, int amount, String reason, String key);
+  Future<PointsResult> adminFreeze(String memberId, bool freeze, String? reason);
+  Future<PointsResult> adminClearPin(String memberId);
+  Future<Map<String, dynamic>> settings();
+  Future<PointsResult> adminSetSettings(Map<String, dynamic> changes);
+  Future<PointsResult> adminAudit();
+  Future<PointsResult> adminSweep();
+}
+
+class SupabasePointsApi implements PointsApi {
+  SupabasePointsApi(this.client);
+  final SupabaseClient client;
+
+  Future<PointsResult> _rpc(String fn, [Map<String, dynamic>? params]) async {
+    try {
+      final r = await client.rpc(fn, params: params);
+      return PointsResult(Map<String, dynamic>.from(r as Map));
+    } on PostgrestException catch (e) {
+      return PointsResult.failure('server', e.message);
+    } catch (_) {
+      return PointsResult.failure('network', 'Couldn\'t reach AnchorClub. Check your connection and try again.');
+    }
+  }
+
+  @override
+  Future<PointsResult> my() => _rpc('points_my');
+
+  @override
+  Future<PointsResult> setPin(String password, String newPin) =>
+      _rpc('points_set_pin', {'password': password, 'new_pin': newPin});
+
+  @override
+  Future<PointsResult> createRequest(int amount, String? note, String key) =>
+      _rpc('points_create_request', {'amount': amount, 'note': note, 'idem_key': key});
+
+  @override
+  Future<PointsResult> createGift(int amount, String? note, int? forMemberNo, String pin, String key) =>
+      _rpc('points_create_gift', {
+        'amount': amount,
+        'note': note,
+        'for_member_no': forMemberNo,
+        'pin': pin,
+        'idem_key': key,
+      });
+
+  @override
+  Future<PointsResult> preview(String qr) => _rpc('points_preview', {'code': qr});
+
+  @override
+  Future<PointsResult> pay(String qr, String pin, String key) =>
+      _rpc('points_pay', {'code': qr, 'pin': pin, 'idem_key': key});
+
+  @override
+  Future<PointsResult> claim(String qr, String key) => _rpc('points_claim', {'code': qr, 'idem_key': key});
+
+  @override
+  Future<PointsResult> cancel(String codeId) => _rpc('points_cancel', {'code_id': codeId});
+
+  @override
+  Future<String?> codeStatus(String codeId) async {
+    try {
+      final r = await client.from('point_codes').select('status').eq('id', codeId).maybeSingle();
+      return r?['status'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<LedgerEntry>> history() async {
+    final uid = client.auth.currentUser?.id;
+    if (uid == null) return [];
+    final rows = await client
+        .from('point_ledger')
+        .select('created_at, amount, balance_after, kind, counterparty_label, note')
+        .eq('member_id', uid)
+        .order('created_at', ascending: false)
+        .limit(100);
+    return [for (final r in rows) LedgerEntry.fromRow(r)];
+  }
+
+  @override
+  Future<List<AdminAccount>> adminAccounts() async {
+    final rows = await client.rpc('points_admin_accounts') as List;
+    return [for (final r in rows) AdminAccount(Map<String, dynamic>.from(r as Map))];
+  }
+
+  @override
+  Future<PointsResult> adminAdjust(String memberId, int amount, String reason, String key) =>
+      _rpc('points_admin_adjust', {'target': memberId, 'amount': amount, 'reason': reason, 'idem_key': key});
+
+  @override
+  Future<PointsResult> adminFreeze(String memberId, bool freeze, String? reason) =>
+      _rpc('points_admin_freeze', {'target': memberId, 'do_freeze': freeze, 'reason': reason});
+
+  @override
+  Future<PointsResult> adminClearPin(String memberId) => _rpc('points_admin_clear_pin', {'target': memberId});
+
+  @override
+  Future<Map<String, dynamic>> settings() async {
+    final r = await client.from('point_settings').select().single();
+    return Map<String, dynamic>.from(r);
+  }
+
+  @override
+  Future<PointsResult> adminSetSettings(Map<String, dynamic> changes) =>
+      _rpc('points_admin_set_settings', {'changes': changes});
+
+  @override
+  Future<PointsResult> adminAudit() => _rpc('points_admin_audit');
+
+  @override
+  Future<PointsResult> adminSweep() => _rpc('points_admin_sweep');
+}
