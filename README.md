@@ -1,4 +1,4 @@
-# AnchorClub: free marine membership site
+# AnchorClub: free membership site
 
 > **Going live?** [Go-live cost and handover plan](https://claude.ai/artifact/FfcTho1N58btnxR3YK3VVR) (private: only the repository owner can open it). Costs, domain options and a handover checklist.
 
