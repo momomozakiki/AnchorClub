@@ -1,4 +1,5 @@
 import { useState, type ReactNode, type InputHTMLAttributes, type ButtonHTMLAttributes } from 'react'
+import { membershipLabel, type MembershipType } from '../domain/membership'
 import { tierLabel, type Tier } from '../domain/tiers'
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -60,4 +61,16 @@ export function TierBadge({ tier }: { tier: Tier }) {
 export function Alert({ kind, children }: { kind: 'error' | 'success' | 'info'; children: ReactNode }) {
   const s = { error: 'bg-red-50 text-red-700 border-red-200', success: 'bg-emerald-50 text-emerald-700 border-emerald-200', info: 'bg-brand-50 text-brand-900 border-brand-100' }[kind]
   return <div role={kind === 'error' ? 'alert' : 'status'} className={`rounded-lg border px-4 py-3 text-sm ${s}`}>{children}</div>
+}
+
+// All membership types are on the same level, so each has its own colour, not a ranking.
+const membershipStyle: Record<MembershipType, string> = {
+  fire: 'bg-red-100 text-red-800',
+  wind: 'bg-sky-100 text-sky-800',
+  wood: 'bg-emerald-100 text-emerald-800',
+  water: 'bg-blue-100 text-blue-800',
+  earth: 'bg-amber-100 text-amber-900',
+}
+export function MembershipBadge({ type }: { type: MembershipType }) {
+  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${membershipStyle[type]}`}>{membershipLabel[type]}</span>
 }

@@ -1,10 +1,11 @@
 // DEMO MODE: everything lives in this browser's localStorage. Not secure, not shared
 // between devices — it exists so you can click through the whole site with zero setup.
 // It mirrors the database rules in supabase/schema.sql using the same domain functions.
+import { DEFAULT_POINTS, MEMBERSHIP_TYPES, parsePoints, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import { isEligible, type Tier } from '../domain/tiers'
 import { config } from '../config'
 import { makeTempPassword } from '../domain/tempPassword'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
   users: (Profile & { passwordHash: string })[]
@@ -13,6 +14,9 @@ interface Db {
   sessionUserId: string | null
   settings?: SiteSettings // optional: older demo data in a browser may not have it
   changes?: MemberChange[] // optional for the same reason
+  /** The last Earth Card ID No. given out. Only goes up, so a number is never given twice. */
+  lastMemberNo?: number
+  points?: MembershipPoints
 }
 
 const KEY = 'anchorclub-demo-v1'
@@ -25,14 +29,15 @@ async function hash(pw: string) {
 }
 
 async function seed(): Promise<Db> {
-  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved') => ({
-    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, mustChangePassword: false, passwordHash: await hash(pw),
+  let no = 0
+  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved', membershipType: MembershipType = STARTING_TYPE) => ({
+    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, passwordHash: await hash(pw),
   })
   return {
     users: [
       await mk('admin@demo.test', 'Demo Admin', '+10000000000', 'gold', true, 'admin1234'),
-      await mk('silver@demo.test', 'Sam Silver', '+10000000001', 'silver', false, 'member1234'),
-      await mk('gold@demo.test', 'Gia Gold', '+10000000002', 'gold', false, 'member1234'),
+      await mk('silver@demo.test', 'Sam Silver', '+10000000001', 'silver', false, 'member1234', 'approved', 'wind'),
+      await mk('gold@demo.test', 'Gia Gold', '+10000000002', 'gold', false, 'member1234', 'approved', 'water'),
       await mk('new@demo.test', 'Nia New', '+10000000003', 'basic', false, 'member1234', 'pending'),
     ],
     promos: [
@@ -42,6 +47,8 @@ async function seed(): Promise<Db> {
     ],
     redemptions: [],
     sessionUserId: null,
+    lastMemberNo: no,
+    points: { ...DEFAULT_POINTS },
   }
 }
 
@@ -55,7 +62,18 @@ const store = {
 
 async function load(): Promise<Db> {
   const raw = store.get()
-  if (raw) return JSON.parse(raw)
+  if (raw) {
+    const db = JSON.parse(raw) as Db
+    // Older demo data has no Earth Card ID numbers: number those members in the order they joined,
+    // like database step 008 does.
+    if (db.users.some((u) => !u.memberNo)) {
+      let last = Math.max(db.lastMemberNo ?? 0, ...db.users.map((u) => u.memberNo ?? 0))
+      for (const u of [...db.users].sort((a, b) => a.registeredAt.localeCompare(b.registeredAt))) if (!u.memberNo) u.memberNo = ++last
+      db.lastMemberNo = last
+      save(db)
+    }
+    return db
+  }
   const db = await seed()
   save(db)
   return db
@@ -63,7 +81,7 @@ async function load(): Promise<Db> {
 const save = (db: Db) => store.set(JSON.stringify(db))
 // Older demo data has no status: those members count as approved, like existing members in the database.
 const statusOf = (u: Db['users'][number]): MemberStatus => u.status ?? 'approved'
-const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, status: statusOf(p as Db['users'][number]), mustChangePassword: p.mustChangePassword ?? false })
+const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, status: statusOf(p as Db['users'][number]), mustChangePassword: p.mustChangePassword ?? false, memberNo: p.memberNo ?? null, membershipType: p.membershipType ?? STARTING_TYPE })
 
 async function me(db: Db) {
   const u = db.users.find((x) => x.id === db.sessionUserId)
@@ -106,7 +124,10 @@ export const demoBackend: Backend = {
     const email = i.email.trim().toLowerCase()
     if (!i.consent) throw new Error('Consent to the privacy notice is required')
     if (db.users.some((u) => u.email === email)) throw new Error(MSG.alreadyRegistered)
-    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, passwordHash: await hash(i.password) }
+    // The next Earth Card ID No.: never one that was given before, even to a deleted member.
+    const memberNo = Math.max(db.lastMemberNo ?? 0, ...db.users.map((x) => x.memberNo ?? 0)) + 1
+    db.lastMemberNo = memberNo
+    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, memberNo, membershipType: STARTING_TYPE, passwordHash: await hash(i.password) }
     db.users.push(u)
     log(db, null, u, 'joined', null, 'pending')
     save(db)
@@ -134,6 +155,19 @@ export const demoBackend: Backend = {
     u.passwordHash = await hash(newPassword)
     // Mirrors finish_password_change() in supabase/migrations/006_password_reset.sql.
     if (u.mustChangePassword) { u.mustChangePassword = false; log(db, u, u, 'password', null, 'changed') }
+    save(db)
+  },
+  async getMembershipPoints() {
+    const db = await load()
+    await me(db)
+    return { ...DEFAULT_POINTS, ...db.points }
+  },
+  async saveMembershipPoints(points) {
+    const db = await load()
+    await admin(db)
+    // Mirrors the check on public.membership_types.points.
+    for (const t of MEMBERSHIP_TYPES) if (parsePoints(String(points[t])) !== points[t]) throw new Error('That value is not valid.')
+    db.points = { ...points }
     save(db)
   },
   async myPromos() {
@@ -165,6 +199,15 @@ export const demoBackend: Backend = {
     const by = await admin(db)
     const u = db.users.find((x) => x.id === userId)
     if (u && u.tier !== tier) { log(db, by, u, 'tier', u.tier, tier); u.tier = tier }
+    save(db)
+  },
+  async setMembershipType(userId, type) {
+    const db = await load()
+    const by = await admin(db)
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found')
+    const old = u.membershipType ?? STARTING_TYPE
+    if (old !== type) { log(db, by, u, 'type', old, type); u.membershipType = type }
     save(db)
   },
   async setAdmin(userId, makeAdmin) {

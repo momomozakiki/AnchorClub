@@ -1,17 +1,18 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { config } from '../config'
+import { DEFAULT_POINTS, MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import type { Tier } from '../domain/tiers'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
 // status is missing until supabase/migrations/005_approval_and_change_log.sql is run; everyone counts as approved then.
-// must_change_password is missing until 006_password_reset.sql is run.
-type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean }
+// must_change_password is missing until 006_password_reset.sql is run; member_no and membership_type until 008.
+type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean; member_no?: number | string | null; membership_type?: MembershipType }
 type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; min_tier: Tier; is_active: boolean }
 type RedemptionRow = { id: string; user_id: string; promo_id: string; redeemed_at: string }
 type ChangeRow = { id: number; changed_at: string; changed_by: string | null; changed_by_email: string | null; member_id: string | null; member_email: string; field: MemberChange['field']; old_value: string | null; new_value: string | null }
 
-const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false })
+const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE })
 const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), minTier: r.min_tier, isActive: r.is_active })
 const toRedemption = (r: RedemptionRow): Redemption => ({ id: r.id, userId: r.user_id, promoId: r.promo_id, redeemedAt: r.redeemed_at })
 const toChange = (r: ChangeRow): MemberChange => ({ id: r.id, changedAt: r.changed_at, changedBy: r.changed_by, changedByEmail: r.changed_by_email, memberId: r.member_id, memberEmail: r.member_email, field: r.field, oldValue: r.old_value, newValue: r.new_value })
@@ -29,11 +30,23 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
   return res.data as T
 }
 
+const STEP_008 = 'Database update needed: run supabase/migrations/008_earth_card_and_membership.sql in the Supabase SQL Editor.'
+
 export function makeSupabaseBackend(): Backend {
   const sb = createClient(config.supabaseUrl!, config.supabaseAnonKey!)
 
   async function profileFor(userId: string) {
     return toProfile(check(await sb.from('profiles').select('*').eq('id', userId).single()) as ProfileRow)
+  }
+
+  async function loadPoints(): Promise<MembershipPoints | null> {
+    const res = await sb.from('membership_types').select('type, points')
+    // Table missing: database step 008 hasn't been run yet.
+    if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
+    const rows = check(res) as { type: MembershipType; points: number | string }[]
+    const points = { ...DEFAULT_POINTS }
+    for (const r of rows) points[r.type] = Number(r.points)
+    return points
   }
 
   return {
@@ -107,6 +120,17 @@ export function makeSupabaseBackend(): Backend {
       const done = await sb.rpc('finish_password_change')
       if (done.error && done.error.code !== 'PGRST202') throw new Error(done.error.message) // PGRST202: 006 not run yet
     },
+    getMembershipPoints: loadPoints,
+    async saveMembershipPoints(points: MembershipPoints) {
+      const current = await loadPoints()
+      if (!current) throw new Error(STEP_008)
+      for (const t of MEMBERSHIP_TYPES) {
+        if (points[t] === current[t]) continue
+        const res = await sb.rpc('set_membership_points', { target_type: t, new_points: points[t] })
+        if (res.error?.code === 'PGRST202') throw new Error(STEP_008)
+        check(res)
+      }
+    },
     async myPromos() {
       // RLS returns only active promos at or below the caller's tier (or all, for admins).
       return (check(await sb.from('promo_codes').select('*').order('min_tier')) as PromoRow[]).map(toPromo)
@@ -124,6 +148,11 @@ export function makeSupabaseBackend(): Backend {
     },
     async setTier(userId, tier) {
       check(await sb.rpc('set_member_tier', { target: userId, new_tier: tier }))
+    },
+    async setMembershipType(userId, type) {
+      const res = await sb.rpc('set_member_type', { target: userId, new_type: type })
+      if (res.error?.code === 'PGRST202') throw new Error(STEP_008)
+      check(res)
     },
     async setAdmin(userId, makeAdmin) {
       check(await sb.rpc('set_member_admin', { target: userId, make_admin: makeAdmin }))
