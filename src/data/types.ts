@@ -1,3 +1,4 @@
+import type { MembershipType } from '../domain/membership'
 import type { Tier } from '../domain/tiers'
 import type { RegistrationInput } from '../domain/validation'
 
@@ -14,11 +15,18 @@ export interface Profile {
   status: MemberStatus
   /** On after an admin resets their password: they must choose a new one before anything else. */
   mustChangePassword: boolean
+  /** Earth Card ID No., given by the database at sign-up, never changed or reused. Null until database step 008 is run. */
+  memberNo: number | null
+  /** Fire, Wind, Wood, Water or Earth. Separate from tier (tier decides promos). */
+  membershipType: MembershipType
 }
+
+/** Points for each membership type, set by admins on the Settings page. */
+export type MembershipPoints = Record<MembershipType, number>
 
 export type MemberStatus = 'pending' | 'approved' | 'rejected'
 
-/** One entry in the admin change log (who changed a member's status, admin access, tier or password, and when). */
+/** One entry in the admin change log (who changed a member's status, admin access, tier, membership type or password, and when). */
 export interface MemberChange {
   id: number
   changedAt: string
@@ -28,7 +36,7 @@ export interface MemberChange {
   memberId: string | null
   memberEmail: string
   /** For 'password', newValue is 'reset' (by an admin) or 'changed' (the member replaced the temporary one). */
-  field: 'joined' | 'status' | 'admin' | 'tier' | 'password'
+  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type'
   oldValue: string | null
   newValue: string | null
 }
@@ -84,6 +92,10 @@ export interface Backend {
   logout(): Promise<void>
   /** The logged-in member changes their own password (checks the current one first). Clears mustChangePassword. */
   changePassword(currentPassword: string, newPassword: string): Promise<void>
+  /** Points for each membership type (logged-in members). Null when the database step hasn't been run yet. */
+  getMembershipPoints(): Promise<MembershipPoints | null>
+  /** Admins only. Saves the types whose points changed. */
+  saveMembershipPoints(points: MembershipPoints): Promise<void>
   /** Returns only promos the current user is allowed to see. */
   myPromos(): Promise<Promo[]>
   myRedemptions(): Promise<Redemption[]>
@@ -91,6 +103,8 @@ export interface Backend {
   // admin
   listClients(): Promise<Profile[]>
   setTier(userId: string, tier: Tier): Promise<void>
+  /** Change a member's membership type (Fire to Earth). Logged in the change log. */
+  setMembershipType(userId: string, type: MembershipType): Promise<void>
   /** Give or remove admin access. Refuses removing yourself or the last admin. */
   setAdmin(userId: string, makeAdmin: boolean): Promise<void>
   /** Approve, reject or set back to waiting. Approving also lets them log in. */

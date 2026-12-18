@@ -96,8 +96,8 @@ If only 007 is missing, the reset still works and the pop-up says the member may
 ## Managing admins
 The first admin is set once with the SQL command above. After that, open **Admin** on the site and use the
 **Admin** switch next to any approved member. The database refuses removing your own admin access or the last admin.
-The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, tier, admin
-and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
+The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, membership type,
+tier, admin and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
 
 ## Database updates
 If you ran `schema.sql` before a new feature was added, run the matching file from `supabase/migrations/` once
@@ -105,7 +105,18 @@ in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_s
 `004_confirm_email.sql` for the admin Confirm button on the Clients page, `005_approval_and_change_log.sql` for admin
 approval and the change log; members who already exist stay approved, `006_password_reset.sql` for the admin
 Reset password button, which also needs the Edge Function described above, `007_reset_logs_out.sql` so a reset
-also logs the member out everywhere).
+also logs the member out everywhere, `008_earth_card_and_membership.sql` for Earth Card ID numbers and
+membership types; members who already exist are numbered in the order they joined and start as Fire).
+
+## Earth Card ID No. and membership types
+- Every member has an **Earth Card ID No.**, shown on their Profile page as `[ Earth Card ID No. 00000001 ]`
+  next to their member UUID. The database gives the next number at sign-up. Nobody can choose or change it,
+  and a number is never given out again, even after that member is deleted. Numbers can skip, which is normal.
+- Every member has one **membership type**: Fire, Wind, Wood, Water or Earth. All types are on the same level.
+  New members start as Fire; admins change it on the Clients page, and each change is in Recent changes.
+  It is separate from the Basic / Silver / Gold tier, which still decides which promos a member sees.
+- Each type comes with **membership points**, set on Admin → Settings. They start at Fire 1,000,000,
+  Wind 3,000,000, Wood 7,000,000, Water 10,000,000 and Earth 12,000,000.
 
 ## Free-tier limits to know (check each provider's current pricing page)
 - **Formspree Free:** 50 submissions/month. After that, alerts stop but registration still works, because the
