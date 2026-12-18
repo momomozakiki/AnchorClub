@@ -475,6 +475,9 @@ grant execute on function public.end_member_sessions(uuid) to service_role;
 create sequence if not exists public.earth_card_no_seq
   as bigint minvalue 1 maxvalue 99999999 no cycle;
 
+-- Only the database itself hands out numbers: no access to the sequence through the website.
+revoke all on sequence public.earth_card_no_seq from public, anon, authenticated;
+
 alter table public.profiles add column if not exists member_no bigint;
 
 -- Number the members who don't have one yet, in the order they joined.
