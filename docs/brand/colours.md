@@ -56,9 +56,9 @@ Small touches only, on top of the sky. Use one or two in a picture, never as a l
 2. Text on the sky is white with a soft navy shadow (`0 2px 10px rgb(10 50 120 / 0.35)`), as on
    the home banner. Text on white is navy `#10294f`.
    White words never sit on clouds or the sun glow: place the sky so the dark top is behind the words,
-   and add a navy veil of Sky top `#0a3c96` (30% on the News banner, 55% fading to clear on the home
-   banner). Every word must reach 4.5 to 1 against the lightest sky behind it (3 to 1 for big bold
-   titles), on phone and PC widths.
+   and add a navy veil of Sky top `#0a3c96` where needed (30% on the News banner). Every word must
+   reach 4.5 to 1 against the lightest sky behind it (3 to 1 for big bold titles), on phone and PC widths.
+   The home banner is left as it is, by the owner's choice (its tagline measures about 3.6 to 4.4 to 1 on some screens).
 3. Accents are small: a heart, a sun, a dove. Green is only for the Earth's land.
 4. No new colours without adding them here first.
 5. The membership type badges (Fire, Wind, Wood, Water, Earth) and the tier badges keep their own
