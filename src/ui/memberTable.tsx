@@ -112,3 +112,27 @@ export function ColumnsDialog({ shown, highlight, onToggle, onDefault, onClose }
     </dialog>
   )
 }
+
+/** A pop-up over the page with a title and a Close button. Esc or a tap outside also closes it. */
+export function Modal({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+    return () => d?.close()
+  }, [])
+  return (
+    <dialog ref={ref} aria-labelledby="modal-title" onCancel={(e) => { e.preventDefault(); onClose() }}
+      onClick={(e) => { if (e.target === ref.current) onClose() }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100%-2rem))] overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-900/50">
+      <div className="flex items-start gap-3">
+        <h2 id="modal-title" className="min-w-0 flex-1 text-lg font-semibold">{title}</h2>
+        <button type="button" onClick={onClose} aria-label="Close"
+          className="-mr-1 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-brand-600">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="size-5"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      {children}
+    </dialog>
+  )
+}

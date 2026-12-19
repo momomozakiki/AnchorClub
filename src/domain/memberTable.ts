@@ -6,6 +6,7 @@ export const MEMBER_COLUMNS = [
   { id: 'idNo', label: 'ID No.' },
   { id: 'balance', label: 'Points balance' },
   { id: 'typePoints', label: 'Membership points' },
+  { id: 'nationality', label: 'Nationality' },
   { id: 'status', label: 'Status' },
   { id: 'type', label: 'Membership' },
   { id: 'tier', label: 'Tier' },
@@ -19,7 +20,7 @@ export const MEMBER_COLUMNS = [
 export type MemberColumn = (typeof MEMBER_COLUMNS)[number]['id']
 
 /** Shown until the admin picks their own: short enough to read on a phone with a little sideways scroll. */
-export const DEFAULT_COLUMNS: MemberColumn[] = ['idNo', 'balance', 'status', 'type', 'tier']
+export const DEFAULT_COLUMNS: MemberColumn[] = ['idNo', 'balance', 'nationality', 'status', 'type', 'tier']
 
 const ALL_IDS: readonly string[] = MEMBER_COLUMNS.map((c) => c.id)
 
@@ -50,10 +51,10 @@ export type TableView = 'table' | 'cards'
 export const readView = (saved: string | null): TableView => (saved === 'cards' ? 'cards' : 'table')
 
 /** Columns the admin can sort by tapping the heading. */
-export type SortKey = 'name' | 'idNo' | 'balance' | 'typePoints' | 'joined'
+export type SortKey = 'name' | 'idNo' | 'balance' | 'typePoints' | 'nationality' | 'joined'
 export type Sort = { key: SortKey; dir: 'asc' | 'desc' } | null
 
-export const isSortable = (id: string): id is SortKey => ['name', 'idNo', 'balance', 'typePoints', 'joined'].includes(id)
+export const isSortable = (id: string): id is SortKey => ['name', 'idNo', 'balance', 'typePoints', 'nationality', 'joined'].includes(id)
 
 /** Tapping a heading: first tap sorts (numbers biggest first, names A to Z), the second flips it, the third goes back to the usual order. */
 export function nextSort(current: Sort, key: SortKey): Sort {
@@ -69,6 +70,8 @@ export interface SortRow {
   memberNo: number | null
   balance: number | null
   typePoints: number | null
+  /** The country's name, so it sorts A to Z by name; null when not set. */
+  nationality: string | null
   registeredAt: string
   pending: boolean
 }
@@ -87,6 +90,10 @@ export function sortRows<T extends SortRow>(rows: T[], sort: Sort): T[] {
     else if (sort.key === 'idNo') r = num(a.memberNo, b.memberNo)
     else if (sort.key === 'balance') r = num(a.balance, b.balance)
     else if (sort.key === 'typePoints') r = num(a.typePoints, b.typePoints)
+    else if (sort.key === 'nationality') {
+      // Not set always goes last.
+      r = a.nationality === null ? (b.nationality === null ? 0 : 1) : b.nationality === null ? -1 : sign * a.nationality.localeCompare(b.nationality)
+    }
     else r = sign * a.registeredAt.localeCompare(b.registeredAt)
     // Same value: keep a fixed order so rows don't jump about.
     return r || a.registeredAt.localeCompare(b.registeredAt)

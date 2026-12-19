@@ -4,7 +4,7 @@ import { DEFAULT_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColum
 
 describe('columns kept on this device', () => {
   test('nothing saved gives the default', () => expect(readColumns(null)).toEqual(DEFAULT_COLUMNS))
-  test('default includes the points balance', () => expect(DEFAULT_COLUMNS).toContain('balance'))
+  test('default includes the points balance and nationality', () => { expect(DEFAULT_COLUMNS).toContain('balance'); expect(DEFAULT_COLUMNS).toContain('nationality') })
   test('broken or odd text gives the default', () => {
     for (const bad of ['{', '"x"', '{"a":1}', '42', 'null']) expect(readColumns(bad)).toEqual(DEFAULT_COLUMNS)
   })
@@ -14,6 +14,7 @@ describe('columns kept on this device', () => {
   test('an empty choice (name only) is kept', () => expect(readColumns('[]')).toEqual([]))
   test('toggle adds in table order and removes', () => {
     expect(toggleColumn(['status', 'tier'], 'idNo')).toEqual(['idNo', 'status', 'tier'])
+    expect(toggleColumn(['balance', 'status'], 'nationality')).toEqual(['balance', 'nationality', 'status'])
     expect(toggleColumn(['idNo', 'status'], 'idNo')).toEqual(['status'])
   })
   test('view defaults to table', () => {
@@ -22,19 +23,23 @@ describe('columns kept on this device', () => {
 })
 
 describe('sorting', () => {
-  const r = (name: string, memberNo: number | null, balance: number | null, registeredAt: string, pending = false): SortRow =>
-    ({ name, memberNo, balance, typePoints: null, registeredAt, pending })
+  const r = (name: string, memberNo: number | null, balance: number | null, registeredAt: string, pending = false, nationality: string | null = null): SortRow =>
+    ({ name, memberNo, balance, typePoints: null, nationality, registeredAt, pending })
   const rows = [
-    r('bob', 2, 500, '2026-12-02'),
-    r('Amy', 1, null, '2026-12-01'),
+    r('bob', 2, 500, '2026-12-02', false, 'Singapore'),
+    r('Amy', 1, null, '2026-12-01', false, 'Malaysia'),
     r('cat', null, 9000, '2026-12-03', true),
-    r('dan', 4, 500, '2026-12-04'),
+    r('dan', 4, 500, '2026-12-04', false, 'Indonesia'),
   ]
   const names = (s: Parameters<typeof sortRows>[1]) => sortRows(rows, s).map((x) => x.name)
   test('no sort: waiting first, then newest', () => expect(names(null)).toEqual(['cat', 'dan', 'bob', 'Amy']))
   test('balance biggest first, missing last, ties oldest first', () => expect(names({ key: 'balance', dir: 'desc' })).toEqual(['cat', 'bob', 'dan', 'Amy']))
   test('balance smallest first, missing still last', () => expect(names({ key: 'balance', dir: 'asc' })).toEqual(['bob', 'dan', 'cat', 'Amy']))
   test('name A to Z ignores case', () => expect(names({ key: 'name', dir: 'asc' })).toEqual(['Amy', 'bob', 'cat', 'dan']))
+  test('nationality A to Z, not set last both ways', () => {
+    expect(names({ key: 'nationality', dir: 'asc' })).toEqual(['dan', 'Amy', 'bob', 'cat'])
+    expect(names({ key: 'nationality', dir: 'desc' })).toEqual(['bob', 'Amy', 'dan', 'cat'])
+  })
   test('ID No., missing last', () => expect(names({ key: 'idNo', dir: 'asc' })).toEqual(['Amy', 'bob', 'dan', 'cat']))
   test('does not change the list it was given', () => { sortRows(rows, { key: 'name', dir: 'desc' }); expect(rows[0].name).toBe('bob') })
   test('tap cycle: points start biggest first, then flip, then back to usual', () => {

@@ -20,6 +20,8 @@ export interface Profile {
   memberNo: number | null
   /** Fire, Wind, Wood, Water or Earth. Separate from tier (tier decides promos). */
   membershipType: MembershipType
+  /** Two-letter country code (e.g. SG), chosen at sign-up or set by an admin. Null: not set (members from before database step 012). */
+  nationality: string | null
 }
 
 /** A member's transferable points balance (the QR transfers balance, separate from membership points). */
@@ -44,7 +46,7 @@ export interface MemberChange {
   memberId: string | null
   memberEmail: string
   /** For 'password', newValue is 'reset' (by an admin) or 'changed' (the member replaced the temporary one). */
-  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type'
+  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality'
   oldValue: string | null
   newValue: string | null
 }
@@ -130,6 +132,8 @@ export interface Backend {
   setTier(userId: string, tier: Tier): Promise<void>
   /** Change a member's membership type (Fire to Earth). Logged in the change log. */
   setMembershipType(userId: string, type: MembershipType): Promise<void>
+  /** Admins only. Set (two-letter code) or clear (null) a member's nationality. Logged in the change log. */
+  setNationality(userId: string, nationality: string | null): Promise<void>
   /** Give or remove admin access. Refuses removing yourself or the last admin. */
   setAdmin(userId: string, makeAdmin: boolean): Promise<void>
   /** Approve, reject or set back to waiting. Approving also lets them log in. */

@@ -34,14 +34,14 @@ async function hash(pw: string) {
 
 async function seed(): Promise<Db> {
   let no = 0
-  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved', membershipType: MembershipType = STARTING_TYPE) => ({
-    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, passwordHash: await hash(pw),
+  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved', membershipType: MembershipType = STARTING_TYPE, nationality: string | null = null) => ({
+    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, nationality, passwordHash: await hash(pw),
   })
   const users = [
-    await mk('admin@demo.test', 'Demo Admin', '+10000000000', 'gold', true, 'admin1234'),
-    await mk('silver@demo.test', 'Sam Silver', '+10000000001', 'silver', false, 'member1234', 'approved', 'wind'),
-    await mk('gold@demo.test', 'Gia Gold', '+10000000002', 'gold', false, 'member1234', 'approved', 'water'),
-    await mk('new@demo.test', 'Nia New', '+10000000003', 'basic', false, 'member1234', 'pending'),
+    await mk('admin@demo.test', 'Demo Admin', '+65 0000 0000', 'gold', true, 'admin1234', 'approved', STARTING_TYPE, 'SG'),
+    await mk('silver@demo.test', 'Sam Silver', '+60 10 000 0001', 'silver', false, 'member1234', 'approved', 'wind', 'MY'),
+    await mk('gold@demo.test', 'Gia Gold', '+62 800 0000 0002', 'gold', false, 'member1234', 'approved', 'water', 'ID'),
+    await mk('new@demo.test', 'Nia New', '+84 90 000 0003', 'basic', false, 'member1234', 'pending', STARTING_TYPE, 'VN'),
   ]
   return {
     users,
@@ -97,7 +97,7 @@ async function load(): Promise<Db> {
 const save = (db: Db) => store.set(JSON.stringify(db))
 // Older demo data has no status: those members count as approved, like existing members in the database.
 const statusOf = (u: Db['users'][number]): MemberStatus => u.status ?? 'approved'
-const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, status: statusOf(p as Db['users'][number]), mustChangePassword: p.mustChangePassword ?? false, memberNo: p.memberNo ?? null, membershipType: p.membershipType ?? STARTING_TYPE })
+const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, status: statusOf(p as Db['users'][number]), mustChangePassword: p.mustChangePassword ?? false, memberNo: p.memberNo ?? null, membershipType: p.membershipType ?? STARTING_TYPE, nationality: p.nationality ?? null })
 
 async function me(db: Db) {
   const u = db.users.find((x) => x.id === db.sessionUserId)
@@ -143,7 +143,7 @@ export const demoBackend: Backend = {
     // The next Earth Card ID No.: never one that was given before, even to a deleted member.
     const memberNo = Math.max(db.lastMemberNo ?? 0, ...db.users.map((x) => x.memberNo ?? 0)) + 1
     db.lastMemberNo = memberNo
-    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, memberNo, membershipType: STARTING_TYPE, passwordHash: await hash(i.password) }
+    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, memberNo, membershipType: STARTING_TYPE, nationality: /^[A-Z]{2}$/.test(i.nationality) ? i.nationality : null, passwordHash: await hash(i.password) }
     db.users.push(u)
     log(db, null, u, 'joined', null, 'pending')
     save(db)
@@ -224,6 +224,17 @@ export const demoBackend: Backend = {
     if (!u) throw new Error('Member not found')
     const old = u.membershipType ?? STARTING_TYPE
     if (old !== type) { log(db, by, u, 'type', old, type); u.membershipType = type }
+    save(db)
+  },
+  async setNationality(userId, nationality) {
+    const db = await load()
+    const by = await admin(db)
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found')
+    const next = nationality ? nationality.trim().toUpperCase() : null
+    if (next !== null && !/^[A-Z]{2}$/.test(next)) throw new Error('Nationality must be a two-letter country code')
+    const old = u.nationality ?? null
+    if (old !== next) { log(db, by, u, 'nationality', old, next ?? ''); u.nationality = next }
     save(db)
   },
   async setAdmin(userId, makeAdmin) {

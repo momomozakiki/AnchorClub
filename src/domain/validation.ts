@@ -1,7 +1,10 @@
 export interface RegistrationInput {
   name: string
   email: string
+  /** As saved: the country code and the number, e.g. "+65 8316 6156". */
   phone: string
+  /** Two-letter country code, e.g. SG. */
+  nationality: string
   password: string
   consent: boolean
 }
@@ -12,8 +15,11 @@ export interface PasswordChangeInput {
   confirm: string
 }
 
-/** The register form: what is saved, plus the password typed a second time (never sent anywhere). */
-export type RegistrationForm = RegistrationInput & { confirm: string }
+/** The register form: what is saved, plus the password typed a second time (never sent anywhere).
+ *  The phone is picked as a country code and typed as the rest of the number; joinPhone() puts them together. */
+export type RegistrationForm = Omit<RegistrationInput, 'phone'> & { phoneCountry: string; phoneLocal: string; confirm: string }
+
+import { isCountry, joinPhone } from './countries'
 
 // Invisible or text-direction characters, and "Earth Card" text, are refused in names so a name can't
 // pose as another member's Earth Card ID No. on the points screens (same rule as the database, 011).
@@ -33,7 +39,9 @@ export function validateRegistration(i: RegistrationForm): Record<string, string
   const nameError = nameProblem(i.name)
   if (nameError) e.name = nameError
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.email.trim())) e.email = 'Please enter a valid email.'
-  if (!/^\+?[0-9 ()-]{7,20}$/.test(i.phone.trim())) e.phone = 'Use digits, optionally starting with + and country code.'
+  if (i.phoneLocal.trim().startsWith('+')) e.phone = 'Pick the country code from the list, then type the rest of the number.'
+  else if (!joinPhone(i.phoneCountry, i.phoneLocal)) e.phone = 'Please enter your phone number, digits only.'
+  if (!isCountry(i.nationality)) e.nationality = 'Please choose your nationality.'
   if (i.password.length < 8) e.password = 'At least 8 characters.'
   if (!i.confirm) e.confirm = 'Please type your password again.'
   else if (i.confirm !== i.password) e.confirm = 'The two passwords do not match.'

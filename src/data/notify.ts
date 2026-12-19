@@ -1,4 +1,5 @@
 import { config } from '../config'
+import { countryName } from '../domain/countries'
 import type { RegistrationInput } from '../domain/validation'
 
 /**
@@ -17,6 +18,7 @@ export async function notifyNewRegistration(i: RegistrationInput, tier: string):
         name: i.name.trim(),
         email: i.email.trim(),
         phone: i.phone.trim(),
+        nationality: countryName(i.nationality),
         tier,
       }),
     })
