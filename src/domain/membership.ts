@@ -1,28 +1,29 @@
 // Pure business rules: no React, no Supabase, no fetch.
-// Membership types are all on the same level: no ranking, and no members under other members.
+// Membership types are the five elements: 金 Gold, 木 Wood, 水 Water, 火 Fire, 土 Earth (from database step 014;
+// before it they were Fire, Wind, Wood, Water, Earth, and Wind became Gold). No members under other members.
 // They are separate from the Basic / Silver / Gold tier, which decides which promos a member sees.
-// The same list is in the database: public.membership_type (supabase/migrations/008_earth_card_and_membership.sql).
-export const MEMBERSHIP_TYPES = ['fire', 'wind', 'wood', 'water', 'earth'] as const
+// The same list is in the database: public.membership_type (supabase/migrations/008 and 014).
+export const MEMBERSHIP_TYPES = ['gold', 'wood', 'water', 'fire', 'earth'] as const
 export type MembershipType = (typeof MEMBERSHIP_TYPES)[number]
 
-export const membershipLabel: Record<MembershipType, string> = { fire: 'Fire', wind: 'Wind', wood: 'Wood', water: 'Water', earth: 'Earth' }
+export const membershipLabel: Record<MembershipType, string> = { gold: '金 Gold', wood: '木 Wood', water: '水 Water', fire: '火 Fire', earth: '土 Earth' }
 
 /** New members start as this type. */
-export const STARTING_TYPE: MembershipType = 'fire'
+export const STARTING_TYPE: MembershipType = 'gold'
 
 /** The starting points for each type. Admins can change them on the Settings page. */
 export const DEFAULT_POINTS: Record<MembershipType, number> = {
-  fire: 1_000_000,
-  wind: 3_000_000,
-  wood: 7_000_000,
-  water: 10_000_000,
+  gold: 1_000_000,
+  wood: 3_000_000,
+  water: 7_000_000,
+  fire: 10_000_000,
   earth: 12_000_000,
 }
 
 /** Highest points amount the database accepts (public.membership_types.points). */
 export const MAX_POINTS = 999_999_999_999
 
-/** Earth Card ID numbers are 8 digits, from 00000001 to 99999999. */
+/** Earth Card ID numbers are 8 digits, from 00000000 (the Developer) to 99999999. */
 export const EARTH_CARD_DIGITS = 8
 
 /** 1 -> "00000001" */

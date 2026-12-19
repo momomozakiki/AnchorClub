@@ -3,6 +3,7 @@ import { backend } from '../data/backend'
 import type { MemberStatus, PointAccount, Profile } from '../data/types'
 import { countryName } from '../domain/countries'
 import { formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
+import { can } from '../domain/permissions'
 import { cardIdOf, changedMeanwhile, draftChanges, draftOf, EARTH_CARD_TIP, statusLabel, type Draft } from '../domain/memberEdit'
 import { TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { stockError, topUpError } from '../domain/topups'
@@ -112,16 +113,18 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
     } finally { setBusy(false) }
   }
 
-  // Which actions this admin may take on this member (the database checks the same).
-  // The Super Admin's status and admin access are changed only in Supabase.
+  // Which actions this person may take on this member: their permissions (Settings > Permissions) and the
+  // member rules. The database checks the same. A Super Admin's status and admin access change only in Supabase.
   const actions: Action[] = []
-  if (!isMe && !c.isSuperAdmin && c.status !== 'approved') actions.push('approve')
-  if (!isMe && !c.isSuperAdmin && c.status === 'pending') actions.push('reject')
-  if (!isMe && !c.isAdmin && c.status === 'approved') actions.push('makeAdmin')
-  if (!isMe && c.isAdmin && !c.isSuperAdmin) actions.push('removeAdmin')
-  const canTopUp = !isMe && c.status === 'approved' && !!account
-  const canStock = me.isSuperAdmin && !isMe && c.isAdmin && !c.isSuperAdmin && c.status === 'approved' && !!account
-  if (!isMe && !c.isAdmin && c.status === 'approved') actions.push('reset')
+  if (can(me, 'members.approve') && !isMe && !c.isSuperAdmin && c.status !== 'approved') actions.push('approve')
+  if (can(me, 'members.approve') && !isMe && !c.isSuperAdmin && c.status === 'pending') actions.push('reject')
+  if (can(me, 'members.admin') && !isMe && !c.isAdmin && c.status === 'approved') actions.push('makeAdmin')
+  if (can(me, 'members.admin') && !isMe && c.isAdmin && !c.isSuperAdmin) actions.push('removeAdmin')
+  const mayTopUp = me.isSuperAdmin || can(me, 'points.topup') || can(me, 'points.take_back')
+  const canTopUp = mayTopUp && !isMe && c.status === 'approved' && !!account
+  const canStock = can(me, 'points.create') && !isMe && c.isAdmin && !c.isSuperAdmin && c.status === 'approved' && !!account
+  if (can(me, 'members.reset_password') && !isMe && !c.isAdmin && c.status === 'approved') actions.push('reset')
+  const mayEdit = { nationality: can(me, 'members.edit_details'), membershipType: can(me, 'members.set_type'), tier: can(me, 'members.set_tier') }
 
   const select = 'w-full max-w-[13rem] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-base sm:text-sm'
   const editing = mode === 'edit'
@@ -130,7 +133,7 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
       { label: 'Card ID', tip: EARTH_CARD_TIP, value: <span className="font-mono">{cardIdOf(c)}</span> },
       { label: 'Email', value: c.email },
       { label: 'Phone No', value: c.phone },
-      { label: 'Nationality', edit: editing, value: editing
+      { label: 'Nationality', edit: editing && mayEdit.nationality, value: editing && mayEdit.nationality
         ? <CountrySelect aria-label="Nationality" placeholder="Not set" value={draft.nationality} onChange={(e) => setDraft({ ...draft, nationality: e.target.value })} className={select} />
         : countryName(c.nationality) || <span className="text-slate-400">Not set</span> },
     ] },
@@ -139,12 +142,12 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
       ...(c.isAdmin && !c.isSuperAdmin && account ? [{ label: 'Top-up stock', value: <span className="tabular-nums">{formatPoints(account.stock)}</span> }] : []),
     ] },
     { title: 'Membership', lines: [
-      { label: 'Membership', edit: editing, value: editing
+      { label: 'Membership', edit: editing && mayEdit.membershipType, value: editing && mayEdit.membershipType
         ? <select aria-label="Membership" value={draft.membershipType} onChange={(e) => setDraft({ ...draft, membershipType: e.target.value as MembershipType })} className={select}>
             {MEMBERSHIP_TYPES.map((t) => <option key={t} value={t}>{membershipLabel[t]}</option>)}
           </select>
         : membershipLabel[c.membershipType] },
-      { label: 'Tier', edit: editing, value: editing
+      { label: 'Tier', edit: editing && mayEdit.tier, value: editing && mayEdit.tier
         ? <select aria-label="Tier" value={draft.tier} onChange={(e) => setDraft({ ...draft, tier: e.target.value as Tier })} className={select}>
             {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
           </select>
@@ -152,7 +155,7 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
     ] },
     { title: 'Account', lines: [
       { label: 'Status', value: <StatusTag status={c.status} /> },
-      { label: 'Admin', value: c.isSuperAdmin ? 'Yes, Super Admin' : c.isAdmin ? 'Yes' : 'No' },
+      { label: 'Admin', value: c.isDeveloper ? 'Yes, Developer' : c.isSuperAdmin ? 'Yes, Super Admin' : c.isAdmin ? 'Yes' : 'No' },
       { label: 'Joined', value: new Date(c.registeredAt).toLocaleDateString() },
       { label: 'Consent given', value: new Date(c.consentAt).toLocaleDateString() },
       { label: 'Member UUID', value: <span className="break-all font-mono text-xs">{c.id}</span> },
@@ -209,7 +212,7 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
         </div>
       ) : (
         <div className="mt-4">
-          <Button onClick={startEdit} disabled={busy}>Edit details</Button>
+          {(mayEdit.nationality || mayEdit.membershipType || mayEdit.tier) && <Button onClick={startEdit} disabled={busy}>Edit details</Button>}
           {(canTopUp || canStock) && (
             <section aria-label="Points actions" className="mt-4">
               <h3 className="mb-2 text-xs font-semibold text-brand-700">Points</h3>

@@ -9,6 +9,8 @@ import { Account, AdminClients, AdminPromos, AdminSettings, Home, Login, Privacy
 import { whatsappLink } from './domain/whatsapp'
 import { hasUnseenNews, lastSeenNews, markNewsSeen } from './domain/news'
 import { NewsPage } from './ui/news'
+import { PermissionsPage } from './ui/permissionsPage'
+import { can, isStaff, settingsKeys, type PermissionKey } from './domain/permissions'
 
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
 const currentPath = () => '/' + window.location.hash.replace(/^#\/?/, '')
@@ -45,7 +47,8 @@ export default function App() {
   const logout = async () => { await backend.logout(); setMe(null); setLoginPassword(null); go('/') }
   const onLogin = (p: Profile, password: string) => { setMe(p); setLoginPassword(p.mustChangePassword ? password : null) }
 
-  const adminOnly = (el: ReactNode) => me?.isAdmin ? el : me ? <p>Admins only.</p> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  // An admin page for those who hold any of these permissions (the database checks each action again).
+  const allowed = (keys: PermissionKey[], el: ReactNode) => me ? (keys.some((k) => can(me, k)) ? el : <p>You don't have permission to open this page.</p>) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
 
   let page
   if (!ready) page = <p className="text-slate-500">Loading…</p>
@@ -55,9 +58,10 @@ export default function App() {
   else if (path === '/account') page = me ? <Account key={me.id + me.tier} me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/news') page = me ? <NewsPage me={me} onSeen={onNewsSeen} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/profile') page = me ? <ProfilePage me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
-  else if (path === '/admin' || path === '/admin/clients') page = adminOnly(me && <AdminClients me={me} />)
-  else if (path === '/admin/promos') page = adminOnly(<AdminPromos />)
-  else if (path === '/admin/settings') page = adminOnly(<AdminSettings me={me!} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
+  else if (path === '/admin' || path === '/admin/clients') page = allowed(['clients.view'], me && <AdminClients me={me} />)
+  else if (path === '/admin/promos') page = allowed(['promos.manage'], me && <AdminPromos me={me} />)
+  else if (path === '/admin/settings') page = allowed(settingsKeys, me && <AdminSettings me={me} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
+  else if (path === '/admin/permissions') page = allowed(['permissions.manage'], <PermissionsPage />)
   else page = <Home go={go} me={me} />
 
   const demoBanner = isDemoMode && (
@@ -86,7 +90,7 @@ export default function App() {
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
           <SetNewPassword me={me} knownPassword={loginPassword}
-            onDone={() => { setMe({ ...me, mustChangePassword: false }); setLoginPassword(null); go(me.isAdmin ? '/admin' : '/account') }} />
+            onDone={() => { setMe({ ...me, mustChangePassword: false }); setLoginPassword(null); go(isStaff(me) ? '/admin' : '/account') }} />
         </main>
         {footer}
       </div>
