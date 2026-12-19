@@ -14,7 +14,6 @@ export const MEMBER_COLUMNS = [
   { id: 'email', label: 'Email' },
   { id: 'joined', label: 'Joined' },
   { id: 'admin', label: 'Admin' },
-  { id: 'password', label: 'Password reset' },
 ] as const
 
 export type MemberColumn = (typeof MEMBER_COLUMNS)[number]['id']
