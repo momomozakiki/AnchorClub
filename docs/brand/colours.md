@@ -64,7 +64,7 @@ Small touches only, on top of the sky. Use one or two in a picture, never as a l
 5. The five element badges (金 Gold, 木 Wood, 水 Water, 火 Fire, 土 Earth) are round coins, each in
    its own element colour (see "Element coins" below). They are the one place where a colour other
    than sky blue leads, because each element must be told apart at a glance. The small text labels
-   beside them keep their own colours in `src/ui/kit.tsx`, as do the tier badges.
+   beside them keep their own colours in `src/ui/kit.tsx`.
 
 ## Element coins
 

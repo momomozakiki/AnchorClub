@@ -76,8 +76,10 @@ def main():
     o.execute("grant select on public.profiles, public.point_accounts to authenticated")
     o.execute("grant update (whatsapp_number, updated_at) on public.site_settings to authenticated")
     o.execute("grant select on public.site_settings to authenticated")
-    # The migration revoke runs again here, as in a re-run of 014.
+    # The migration revoke runs again here, as in a re-run of 014; then 015 (the element is the tier).
     o.execute(open("supabase/migrations/014_roles_permissions.sql").read())
+    o.execute(open("supabase/migrations/015_elements_as_tier.sql").read())
+    o.execute(open("supabase/migrations/015_elements_as_tier.sql").read())
 
     dev_id = make_member(o, "dev@test.local", "Dana Developer", admin=True)
     sa_id = make_member(o, "gallen@test.local", "Gail Super", admin=True)
@@ -117,13 +119,12 @@ def main():
     # --- Default permissions -----------------------------------------------------------------
     perms = {name: set(x.rpc("my_permissions")) for name, x in (("D", D), ("S", S), ("A", A), ("M", M), ("P", P))}
     total = o.execute("select count(*) from public.permission_keys").fetchone()[0]
-    check("30 permissions in the list", total == 30, total)
+    check("28 permissions in the list (015 removed tier and element points)", total == 28, total)
     check("the Developer has every permission", len(perms["D"]) == total, perms["D"])
     check("a Super Admin has everything but asking for stock", perms["S"] == perms["D"] - {"points.request_stock"},
           perms["D"] - perms["S"])
     check("admins can't create points, open Permissions, give admin access or change limits by default",
-          not perms["A"] & {"points.create", "permissions.manage", "members.admin", "points.limits",
-                            "settings.membership_points"}, perms["A"])
+          not perms["A"] & {"points.create", "permissions.manage", "members.admin", "points.limits"}, perms["A"])
     check("admins can top up, approve, see Clients and post news by default",
           {"points.topup", "members.approve", "clients.view", "news.post", "points.pause"} <= perms["A"], perms["A"])
     check("members get send, News and My offers only", perms["M"] == {"points.send", "news.read", "offers.use"}, perms["M"])
@@ -137,7 +138,9 @@ def main():
     check("a member can't open the Permissions page", r.get("ok") is False, r)
     g = S.rpc("permissions_grid")
     rows = {row["key"]: row["cells"] for row in g["rows"]}
-    check("a Super Admin sees all 30 rows", g["ok"] and len(rows) == 30 and g["me"] == "super_admin")
+    check("a Super Admin sees all 28 rows", g["ok"] and len(rows) == 28 and g["me"] == "super_admin")
+    check("the tier and element-points rows are gone",
+          not {"members.set_tier", "settings.membership_points"} & set(rows), sorted(rows))
     check("the Developer column is locked on",
           all(c["developer"]["on"] and c["developer"]["lock"] for c in rows.values()))
     check("a Super Admin can't change the Super Admin column",
@@ -255,23 +258,24 @@ def main():
     err = expect_error(lambda: o.execute("update public.profiles set member_no = 5 where id = %s", (sa_id,)))
     check("the switch only lasts for that one go", err and "cannot be changed" in err, err)
     check("points_my shows ID 0, the role and the permissions",
-          (lambda r: r["member_no"] == 0 and r["role"] == "developer" and len(r["permissions"]) == 30
+          (lambda r: r["member_no"] == 0 and r["role"] == "developer" and len(r["permissions"]) == 28
            and r["is_developer"] is True)(D.rpc("points_my")))
     D.rpc("points_set_pin", PW, PIN)
     D.rpc("points_admin_adjust", m_id, 5, "Points to send", PIN, k())
     r = M.rpc("points_create_gift", 1, "For ID 0", 0, PIN, k())
     check("a Send code can be for Earth Card ID 0", r.get("ok"), r)
 
-    # --- The five elements -----------------------------------------------------------------------
-    types = dict(o.execute("select type::text, points from public.membership_types").fetchall())
-    check("five elements with 1M, 3M, 7M, 10M, 12M",
-          types == {"gold": 1_000_000, "wood": 3_000_000, "water": 7_000_000, "fire": 10_000_000, "earth": 12_000_000}, types)
+    # --- The five elements (from 015 they are the membership tier and add no points) -------------
+    elems = [r[0] for r in o.execute("select unnest(enum_range(null::public.membership_type))::text").fetchall()]
+    check("five elements: Gold, Wood, Water, Fire, Earth", sorted(elems) == sorted(["gold", "wood", "water", "fire", "earth"]), elems)
     check("new members start at Gold",
           o.execute("select membership_type::text from public.profiles where email = 'sneak@test.local'").fetchone()[0] == "gold")
-    o.execute(open("supabase/migrations/014_roles_permissions.sql").read())
+    check("no tier column any more",
+          o.execute("select count(*) from information_schema.columns where table_schema = 'public' "
+                    "and table_name = 'profiles' and column_name = 'tier'").fetchone()[0] == 0)
     o.execute("select public._pt_credit_type(%s)", (m_id,))
-    note = o.execute("select note from public.point_ledger where member_id = %s and kind = 'type_issue'", (m_id,)).fetchone()
-    check("the history says Membership: 金 Gold", note == ("Membership: 金 Gold",), note)
+    check("an element adds no points",
+          o.execute("select count(*) from public.point_ledger where member_id = %s and kind = 'type_issue'", (m_id,)).fetchone()[0] == 0)
 
     # --- Super Admins have no element ------------------------------------------------------------
     err = expect_error(lambda: D.rpc("set_member_type", sa_id, "earth"))
@@ -279,6 +283,64 @@ def main():
     added = o.execute("select public._pt_credit_type(%s)", (sa_id,)).fetchone()[0]
     check("a Super Admin gets no membership points", added == 0
           and o.execute("select balance from public.point_accounts where member_id = %s", (sa_id,)).fetchone()[0] == 0, added)
+
+    # --- Promo codes by element (015) -----------------------------------------------------------
+    def promo(code, elements=None, active=True):
+        cols = "code, description, discount_type, discount_value, is_active" + (", elements" if elements else "")
+        vals = [code, code, "percentage", 10, active] + ([elements] if elements else [])
+        ph = ", ".join(["%s"] * len(vals)) + ("::public.membership_type[]" if elements else "")
+        return D.c.execute(f"insert into public.promo_codes ({cols}) values ({ph}) returning id", vals).fetchone()[0]
+
+    def seen(m):
+        return {r[0] for r in m.c.execute("select code from public.promo_codes").fetchall()}
+
+    def redeem(m, pid):
+        return expect_error(lambda: m.c.execute("insert into public.promo_redemptions (user_id, promo_id) values (%s, %s)",
+                                                (m.uid, pid)))
+
+    o.execute(open("supabase/go-live/3_remove_sample_promos.sql").read())
+    check("the go-live step removes the three sample codes",
+          o.execute("select count(*) from public.promo_codes").fetchone()[0] == 0)
+    p_all = promo("ALLFIVE")
+    p_wood = promo("WOODONLY", ["wood"])
+    p_ww = promo("WOODWATER", ["wood", "water"])
+    p_off = promo("OFFALL", None, active=False)
+    check("a new code is for all five elements unless the manager picks",
+          o.execute("select cardinality(elements) from public.promo_codes where id = %s", (p_all,)).fetchone()[0] == 5)
+    check("my_element() gives the member's element", M.rpc("my_element") == "gold")
+    check("a Gold member sees only the active codes for Gold", seen(M) == {"ALLFIVE"}, seen(M))
+    check("a Gold member can use a code for all elements", redeem(M, p_all) is None)
+    err = redeem(M, p_wood)
+    check("a Gold member can't use a Wood-only code", err is not None, err)
+    err = redeem(M, p_off)
+    check("nobody uses a code that is off", err is not None, err)
+    D.rpc("set_member_type", m_id, "wood")
+    check("after moving to Wood the member sees the Wood codes", seen(M) == {"ALLFIVE", "WOODONLY", "WOODWATER"}, seen(M))
+    check("and can use them", redeem(M, p_wood) is None and redeem(M, p_ww) is None)
+    check("a Super Admin (all elements) sees every code", seen(S) == {"ALLFIVE", "WOODONLY", "WOODWATER", "OFFALL"}, seen(S))
+    check("a Super Admin can use a code for any element", redeem(S, p_wood) is None)
+    o.execute("update public.role_permissions set granted = false where role = 'super_admin' and perm = 'promos.manage'")
+    check("without Manage promos a Super Admin still sees every active code (all elements)",
+          seen(S) == {"ALLFIVE", "WOODONLY", "WOODWATER"}, seen(S))
+    o.execute("update public.role_permissions set granted = true where role = 'super_admin' and perm = 'promos.manage'")
+    err = expect_error(lambda: M.c.execute("insert into public.promo_codes (code, description, discount_type, discount_value) "
+                                           "values ('MINE', 'x', 'percentage', 50)"))
+    check("a member can't add a promo code", err is not None, err)
+    M.c.execute("update public.promo_codes set elements = '{gold,wood,water,fire,earth}' where id = %s", (p_ww,))
+    check("a member can't change which elements a code is for",
+          o.execute("select elements::text from public.promo_codes where id = %s", (p_ww,)).fetchone()[0] == "{wood,water}")
+    err = expect_error(lambda: D.c.execute("insert into public.promo_codes (code, description, discount_type, discount_value, elements) "
+                                           "values ('NONE', 'x', 'percentage', 5, '{}')"))
+    check("a code must be for at least one element", err and "promo_codes_elements_check" in err, err)
+    err = expect_error(lambda: D.c.execute("update public.promo_codes set elements = array['gold', null]::public.membership_type[] "
+                                           "where id = %s", (p_all,)))
+    check("a code's element list has no blanks", err and "promo_codes_elements_check" in err, err)
+    D.c.execute("update public.promo_codes set elements = '{fire}' where id = %s", (p_ww,))
+    check("a manager changes the elements of a code",
+          o.execute("select elements::text from public.promo_codes where id = %s", (p_ww,)).fetchone()[0] == "{fire}")
+    err = expect_error(lambda: P.c.execute("insert into public.promo_redemptions (user_id, promo_id) values (%s, %s)",
+                                           (p_id, p_all)))
+    check("a pending member can't use a code", err is not None, err)
 
     print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
     if FAILED:

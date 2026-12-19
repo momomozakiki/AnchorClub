@@ -12,7 +12,11 @@ PSQL="psql -q -X -v ON_ERROR_STOP=1 -d $DB"
 
 dropdb --if-exists "$DB"
 createdb "$DB"
-PGOPTIONS="-c client_min_messages=warning" $PSQL -f supabase/tests/supabase_stub.sql -f supabase/schema.sql > /dev/null
+# 011 ran on the live project before 015 (the element is the tier), so install schema.sql as it was
+# before 015, run 011 on it, then 015, the way the live project got them.
+PRE015="$(mktemp)"; trap 'rm -f "$PRE015"' EXIT
+sed '/^-- The element is the membership tier; promo codes by element/,$d' supabase/schema.sql > "$PRE015"
+PGOPTIONS="-c client_min_messages=warning" $PSQL -f supabase/tests/supabase_stub.sql -f "$PRE015" > /dev/null
 
 # The live project's tables were created with Supabase's default rights (everything for anon and
 # authenticated). Give the test database the same, so the test proves 011 takes them away.
@@ -26,4 +30,5 @@ SQL
 # The migration must be safe to run twice.
 PGOPTIONS="-c client_min_messages=warning" $PSQL -f supabase/migrations/011_security_hardening.sql > /dev/null
 PGOPTIONS="-c client_min_messages=warning" $PSQL -f supabase/migrations/011_security_hardening.sql > /dev/null
+PGOPTIONS="-c client_min_messages=warning" $PSQL -f supabase/migrations/015_elements_as_tier.sql > /dev/null
 $PSQL -f supabase/tests/test_security.sql 2>&1 | sed "s/^psql:[^ ]* NOTICE:  //" | grep -v -e "^$" -e "^0000" 

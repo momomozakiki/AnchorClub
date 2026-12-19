@@ -8,7 +8,6 @@ export const MEMBER_COLUMNS = [
   { id: 'nationality', label: 'Nationality' },
   { id: 'status', label: 'Status' },
   { id: 'type', label: 'Membership' },
-  { id: 'tier', label: 'Tier' },
   { id: 'phone', label: 'Phone' },
   { id: 'email', label: 'Email' },
   { id: 'joined', label: 'Joined' },
@@ -18,7 +17,7 @@ export const MEMBER_COLUMNS = [
 export type MemberColumn = (typeof MEMBER_COLUMNS)[number]['id']
 
 /** Shown until the admin picks their own: short enough to read on a phone with a little sideways scroll. */
-export const DEFAULT_COLUMNS: MemberColumn[] = ['idNo', 'balance', 'nationality', 'status', 'type', 'tier']
+export const DEFAULT_COLUMNS: MemberColumn[] = ['idNo', 'balance', 'nationality', 'status', 'type']
 
 const ALL_IDS: readonly string[] = MEMBER_COLUMNS.map((c) => c.id)
 

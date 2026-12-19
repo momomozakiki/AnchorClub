@@ -1,7 +1,6 @@
 import type { MembershipType } from '../domain/membership'
 import type { PermissionChange, PermissionGrid, PermissionKey } from '../domain/permissions'
 import type { NewsDraft } from '../domain/news'
-import type { Tier } from '../domain/tiers'
 import type { RegistrationInput } from '../domain/validation'
 
 export interface Profile {
@@ -9,7 +8,6 @@ export interface Profile {
   email: string
   name: string
   phone: string
-  tier: Tier
   isAdmin: boolean
   /** A Super Admin creates points and gives admins top-up stock. Set only in the Supabase SQL Editor (database steps 013, 014). */
   isSuperAdmin: boolean
@@ -25,7 +23,7 @@ export interface Profile {
   mustChangePassword: boolean
   /** Earth Card ID No., given by the database at sign-up, never changed or reused. Null until database step 008 is run. */
   memberNo: number | null
-  /** 金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth. Separate from tier (tier decides promos). */
+  /** 金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth: the membership tier, which decides the member's promo codes (database step 015). */
   membershipType: MembershipType
   /** Two-letter country code (e.g. SG), chosen at sign-up or set by an admin. Null: not set (members from before database step 012). */
   nationality: string | null
@@ -40,12 +38,9 @@ export interface PointAccount {
   stock: number
 }
 
-/** Points for each membership type, set by admins on the Settings page. */
-export type MembershipPoints = Record<MembershipType, number>
-
 export type MemberStatus = 'pending' | 'approved' | 'rejected'
 
-/** One entry in the admin change log (who changed a member's status, admin access, tier, membership type or password, and when). */
+/** One entry in the admin change log (who changed a member's status, admin access, element, nationality or password, and when). */
 export interface MemberChange {
   id: number
   changedAt: string
@@ -54,7 +49,8 @@ export interface MemberChange {
   changedByEmail: string | null
   memberId: string | null
   memberEmail: string
-  /** For 'password', newValue is 'reset' (by an admin) or 'changed' (the member replaced the temporary one). */
+  /** For 'password', newValue is 'reset' (by an admin) or 'changed' (the member replaced the temporary one).
+   *  'tier' lines are from before database step 015, when there was a Basic / Silver / Gold tier. */
   field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality' | 'super_admin' | 'developer' | 'card_id'
   oldValue: string | null
   newValue: string | null
@@ -66,7 +62,8 @@ export interface Promo {
   description: string
   discountType: 'percentage' | 'fixed'
   discountValue: number
-  minTier: Tier
+  /** The elements this code is for (one to five). Super Admins can use any code. */
+  elements: MembershipType[]
   isActive: boolean
 }
 
@@ -127,11 +124,7 @@ export interface Backend {
   logout(): Promise<void>
   /** The logged-in member changes their own password (checks the current one first). Clears mustChangePassword. */
   changePassword(currentPassword: string, newPassword: string): Promise<void>
-  /** Points for each membership type (logged-in members). Null when the database step hasn't been run yet. */
-  getMembershipPoints(): Promise<MembershipPoints | null>
-  /** Admins only. Saves the types whose points changed. */
-  saveMembershipPoints(points: MembershipPoints): Promise<void>
-  /** Returns only promos the current user is allowed to see. */
+  /** Returns only promos the current user is allowed to see: for their element, or all of them for promo managers. */
   myPromos(): Promise<Promo[]>
   myRedemptions(): Promise<Redemption[]>
   redeem(promoId: string): Promise<void>
@@ -141,8 +134,7 @@ export interface Backend {
   myPointsBalance(): Promise<number | null>
   /** Admins only: every member's points balance, by member id. Null when database step 009 hasn't been run yet. */
   listPointAccounts(): Promise<Record<string, PointAccount> | null>
-  setTier(userId: string, tier: Tier): Promise<void>
-  /** Change a member's membership type (金 Gold to 土 Earth). Logged in the change log. */
+  /** Change a member's element (金 Gold to 土 Earth), which is their membership tier. Adds no points. Logged in the change log. */
   setMembershipType(userId: string, type: MembershipType): Promise<void>
   /** Admins only. Set (two-letter code) or clear (null) a member's nationality. Logged in the change log. */
   setNationality(userId: string, nationality: string | null): Promise<void>

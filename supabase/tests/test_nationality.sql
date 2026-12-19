@@ -76,8 +76,8 @@ select pg_temp.ok((select nationality is null from public.profiles where email =
 select pg_temp.expect_error($$select public.set_member_nationality('00000000-0000-0000-0000-00000000000b', 'Indonesia')$$, 'admin gives a name instead of a code');
 select pg_temp.expect_error($$select public.set_member_nationality(gen_random_uuid(), 'SG')$$, 'admin picks a member who does not exist');
 select pg_temp.expect_error($$update public.profiles set nationality = 'SG' where email = 'bob@test.local'$$, 'admin edits the row directly instead of the button');
-select public.set_member_tier('00000000-0000-0000-0000-00000000000b', 'gold');
-select pg_temp.ok((select tier = 'gold' from public.profiles where email = 'bob@test.local'), 'other admin buttons still work');
+select public.set_member_type('00000000-0000-0000-0000-00000000000b', 'wood');
+select pg_temp.ok((select membership_type = 'wood' from public.profiles where email = 'bob@test.local'), 'other admin buttons still work');
 reset role;
 select pg_temp.ok((select count(*) = 2 from public.member_changes where field = 'nationality' and member_email = 'bob@test.local'), 'each real change is in Recent changes (set, then cleared)');
 select pg_temp.ok((select changed_by_email = 'admin@test.local' and old_value is null and new_value = 'ID'

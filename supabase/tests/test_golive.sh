@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # Rehearses the go-live on a throwaway LOCAL Postgres database shaped like the live project:
 # the live schema before 013 (or today's schema.sql), 8 approved Fire members (IDs 1, 2, 4 and 5
-# admins), then migrations 013 and 014 and the go-live steps, each run twice.
+# admins), then migrations 013 and 014 and the go-live steps, each run twice. Then the second go-live
+# (015, the element is the tier, and step 3) on a copy shaped like the live project after the first.
 # Never point this at the live Supabase project.
 #
 #   usage: supabase/tests/test_golive.sh [base-schema.sql]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 DB="${GOLIVE_TEST_DB:-golivetest}"
-BASE="${1:-supabase/schema.sql}"
+# Today's schema.sql already has 015, which came after this go-live, so by default use it as it was
+# before 015.
+PRE015="$(mktemp)"; trap 'rm -f "$PRE015"' EXIT
+sed '/^-- The element is the membership tier; promo codes by element/,$d' supabase/schema.sql > "$PRE015"
+BASE="${1:-$PRE015}"
 export PGOPTIONS="-c client_min_messages=warning"
 PSQL="psql -q -X -v ON_ERROR_STOP=1 -d $DB"
 fail=0
@@ -64,4 +69,26 @@ $PSQL > /dev/null -c "insert into auth.users (email, encrypted_password, raw_use
 check "the next sign-up is 00000009" "select member_no = 9 from public.profiles where email = 'new@test.local'"
 check "the two of you get nothing, the 6 others (Fire) 10,000,000 each" "select count(*) filter (where p.is_super_admin and a.balance = 0) = 2 and count(*) filter (where not p.is_super_admin and a.balance = 10000000) = 6 from public.point_accounts a join public.profiles p on p.id = a.member_id"
 check "the history says Membership: 火 Fire for the 6" "select count(*) = 6 and bool_and(note = 'Membership: 火 Fire') from public.point_ledger where kind = 'type_issue'"
+
+echo "== Second go-live: 015 (the element is the tier) and step 3 (remove the sample promos)"
+live_copy
+for f in 1_backup_and_remove_test_accounts 2_roles_ids_points; do $PSQL -f supabase/go-live/$f.sql > /dev/null; done
+# As on the live project: tier basic and gold, the three sample codes (one on), three uses by 00000001.
+$PSQL > /dev/null <<'SQL'
+update public.profiles set tier = 'gold' where member_no = 1;
+update public.promo_codes set is_active = (code = 'GOLD25');
+insert into public.promo_redemptions (user_id, promo_id)
+select p.id, c.id from public.profiles p cross join public.promo_codes c where p.member_no = 1;
+SQL
+before=$($PSQL -t -A -c "select string_agg(id::text || member_no || membership_type || is_super_admin || is_developer, ',' order by member_no) from public.profiles")
+for f in migrations/015_elements_as_tier migrations/015_elements_as_tier go-live/3_remove_sample_promos go-live/3_remove_sample_promos; do
+  $PSQL -f supabase/$f.sql > /dev/null
+done
+check "the two of you are unchanged (IDs, roles, element column)" "select string_agg(id::text || member_no || membership_type || is_super_admin || is_developer, ',' order by member_no) = '$before' from public.profiles"
+check "the tier is gone" "select count(*) = 0 from information_schema.columns where table_schema = 'public' and column_name in ('tier', 'min_tier')"
+check "the sample codes and their uses are gone" "select (select count(*) from public.promo_codes) = 0 and (select count(*) from public.promo_redemptions) = 0"
+check "balances stay 0 and the history empty" "select bool_and(balance = 0) and (select count(*) = 0 from public.point_ledger) from public.point_accounts"
+check "28 permissions, tier and element points gone" "select count(*) = 28 and count(*) filter (where key in ('members.set_tier', 'settings.membership_points')) = 0 from public.permission_keys"
+check "old tier lines stay in the change log, and the backup keeps its tier as text" "select (select count(*) from public.member_changes where field = 'tier') >= 0 and (select data_type = 'text' from information_schema.columns where table_schema = 'backup_2026_12_19' and table_name = 'profiles' and column_name = 'tier')"
+check "the change log is still written" "select count(*) > 0 from public.member_changes"
 exit $fail

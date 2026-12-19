@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { config, isDemoMode } from '../config'
 import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
-import { MSG, type MemberChange, type MembershipPoints, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
-import { ALL_ELEMENTS, DEFAULT_POINTS, earthCardLabel, earthCardNo, formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
+import { MSG, type MemberChange, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
+import { ALL_ELEMENTS, earthCardLabel, earthCardNo, elementName, formatPoints, MEMBERSHIP_TYPES, membershipLabel, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import { can, isStaff } from '../domain/permissions'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
-import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
+import { elementsText, formatDiscount, isForAllElements, isForMember, sortElements } from '../domain/tiers'
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
-import { Alert, Button, Card, ElementCoin, Field, MemberElement, MembershipBadge, PasswordField, TierBadge } from './kit'
+import { Alert, Button, Card, ElementCoin, Field, MemberElement, MembershipBadge, PasswordField } from './kit'
 import { ColumnsDialog, HeadCell } from './memberTable'
 import { MemberDetails, StatusTag } from './memberDetails'
 import { cardIdOf, EARTH_CARD_TIP, statusLabel } from '../domain/memberEdit'
@@ -48,16 +48,18 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
         </div>
       </section>
       <YouTubeChannel />
-      <section className="grid gap-4 sm:grid-cols-3">
-        {TIERS.map((t, i) => (
-          <Card key={t}>
-            <TierBadge tier={t} />
-            <h3 className="mt-3 font-semibold">{tierLabel[t]} member</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              {['Welcome offer as soon as you join.', 'Everything in Basic plus regular member deals.', 'Our best, Gold-only promotions.'][i]}
-            </p>
-          </Card>
-        ))}
+      {/* The membership tiers are the five elements (database step 015); each has its own offers. */}
+      <section>
+        <h2 className="text-lg font-semibold">Five elements, five memberships</h2>
+        <p className="mt-1 text-sm text-slate-600">Your element is your membership. Each element has its own member offers.</p>
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
+          {MEMBERSHIP_TYPES.map((t) => (
+            <Card key={t} className="flex flex-col items-center !p-4 text-center">
+              <ElementCoin type={t} size={56} />
+              <h3 className="mt-2 font-semibold">{elementName[t]} member</h3>
+            </Card>
+          ))}
+        </div>
       </section>
     </div>
   )
@@ -129,7 +131,7 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
       // The second copy of the password stays in the form; only the saved fields go on.
       const input: RegistrationInput = { name: f.name, email: f.email, phone: joinPhone(f.phoneCountry, f.phoneLocal)!, nationality: f.nationality, password: f.password, consent: f.consent }
       const res = await backend.register(input)
-      void notifyNewRegistration(input, 'basic') // never blocks or fails the signup
+      void notifyNewRegistration(input, elementName[STARTING_TYPE]) // never blocks or fails the signup
       const link = whatsappLink(waNumber, registrationMessage(input))
       setWaLink(link)
       if (waWindow) waWindow.location.href = link
@@ -148,7 +150,7 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
   return (
     <Card className="mx-auto max-w-md">
       <h1 className="text-2xl font-bold">Create your membership</h1>
-      <p className="mt-1 text-sm text-slate-600">Free to join. You start at Basic tier.</p>
+      <p className="mt-1 text-sm text-slate-600">Free to join. You start as a {elementName[STARTING_TYPE]} member.</p>
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
         <Field id="name" label="Full name" value={f.name} onChange={set('name')} error={errors.name} autoComplete="name" />
         <Field id="email" label="Email" type="email" value={f.email} onChange={set('email')} error={errors.email} autoComplete="email" />
@@ -213,7 +215,7 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
       </form>
       {isDemoMode && (
         <div className="mt-6"><Alert kind="info">
-          <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Silver: silver@demo.test / member1234<br />Gold: gold@demo.test / member1234<br />Waiting for approval: new@demo.test / member1234 (an admin can approve it)<br />Or register a new account (starts at Basic).
+          <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Wood: wood@demo.test / member1234<br />Water: water@demo.test / member1234<br />Waiting for approval: new@demo.test / member1234 (an admin can approve it)<br />Or register a new account (starts at Gold).
         </Alert></div>
       )}
       {/* Kept at the very bottom, below a line, so it isn't pressed by mistake instead of Log in. */}
@@ -240,15 +242,15 @@ export function Account({ me }: { me: Profile }) {
     try { await backend.redeem(p.id); setMsg({ kind: 'success', text: `Redeemed ${p.code}! Show this code at checkout.` }); await load() }
     catch (e) { setMsg({ kind: 'error', text: (e as Error).message }) }
   }
-  const visible = promos.filter((p) => p.isActive && isEligible(me.tier, p.minTier))
-  const nextTier = TIERS[TIERS.indexOf(me.tier) + 1] as Tier | undefined
+  // The database already sends only this member's codes; the same rule here keeps codes that are off out of view.
+  const visible = promos.filter((p) => isForMember(p, me))
 
   return (
     <div className="space-y-6">
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h1 className="text-2xl font-bold">Hi, {me.name.split(' ')[0]}</h1><p className="text-sm text-slate-600">{me.email} · {me.phone}</p></div>
-          <div className="text-right"><div className="text-xs text-slate-500">Your tier</div><TierBadge tier={me.tier} /></div>
+          <div className="text-right"><div className="text-xs text-slate-500">Your element</div>{me.isSuperAdmin ? <span className="text-sm font-semibold">{ALL_ELEMENTS}</span> : <MembershipBadge type={me.membershipType} />}</div>
         </div>
       </Card>
       <div>
@@ -259,16 +261,15 @@ export function Account({ me }: { me: Profile }) {
             const used = reds.some((r) => r.promoId === p.id)
             return (
               <Card key={p.id} className="flex flex-col">
-                <div className="flex items-center justify-between"><span className="font-mono text-lg font-bold tracking-wider">{p.code}</span><TierBadge tier={p.minTier} /></div>
+                <div className="flex items-center justify-between gap-2"><span className="font-mono text-lg font-bold tracking-wider">{p.code}</span><PromoElements elements={p.elements} /></div>
                 <p className="mt-1 text-2xl font-bold text-brand-700">{formatDiscount(p.discountType, p.discountValue)}</p>
                 <p className="mt-1 flex-1 text-sm text-slate-600">{p.description}</p>
                 <Button className="mt-4" disabled={used} onClick={() => redeem(p)}>{used ? 'Redeemed ✓' : 'Redeem'}</Button>
               </Card>
             )
           })}
-          {!visible.length && <p className="text-sm text-slate-500">No offers available right now.</p>}
+          {!visible.length && <p className="text-sm text-slate-500">No offers for your element right now.</p>}
         </div>
-        {nextTier && <p className="mt-4 text-sm text-slate-500">More offers unlock at <TierBadge tier={nextTier} />.</p>}
       </div>
     </div>
   )
@@ -276,7 +277,7 @@ export function Account({ me }: { me: Profile }) {
 
 /** #profile: the member's details and Change password. */
 export function ProfilePage({ me }: { me: Profile }) {
-  // The member's one points balance (their membership type's points go into it). Undefined while loading, null if not available.
+  // The member's one points balance (points come from top-ups). Undefined while loading, null if not available.
   const [points, setPoints] = useState<number | null | undefined>(undefined)
   useEffect(() => { backend.myPointsBalance().then(setPoints).catch(() => setPoints(null)) }, [])
   return (
@@ -302,7 +303,6 @@ export function ProfilePage({ me }: { me: Profile }) {
           {[['Name', me.name], ['Email', me.email], ['Phone', me.phone], ['Nationality', countryName(me.nationality) || 'Not set']].map(([label, value]) => (
             <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-0.5 break-all font-medium">{value}</dd></div>
           ))}
-          <div><dt className="text-slate-500">Tier</dt><dd className="mt-1"><TierBadge tier={me.tier} /></dd></div>
         </dl>
       </Card>
       <ChangePassword />
@@ -482,7 +482,7 @@ export function AdminClients({ me }: { me: Profile }) {
     // the database only accepts digits, spaces, ( ) - and a leading +.
     const asText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
     const num = (n: number | null) => (n === null ? '' : String(n))
-    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'tier', 'points_balance', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.isSuperAdmin ? 'all_elements' : c.membershipType, c.tier, num(balanceOf(c)), c.registeredAt, c.consentAt])]
+    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'points_balance', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.isSuperAdmin ? 'all_elements' : c.membershipType, num(balanceOf(c)), c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
@@ -512,7 +512,6 @@ export function AdminClients({ me }: { me: Profile }) {
     nationality: (c) => countryName(c.nationality) || <span className="text-slate-400">Not set</span>,
     status: (c) => <StatusTag status={c.status} />,
     type: (c) => <MemberElement p={c} />,
-    tier: (c) => tierLabel[c.tier],
     phone: (c) => c.phone,
     email: (c) => <span className="break-all">{c.email}</span>,
     joined: (c) => new Date(c.registeredAt).toLocaleDateString(),
@@ -523,7 +522,7 @@ export function AdminClients({ me }: { me: Profile }) {
 
   return (
     <div className="space-y-6">
-      <AdminHeading title="Clients" sub="Approve new members, search, see points balances, change membership types, nationality, tiers and admin access, reset passwords, and export a CSV." />
+      <AdminHeading title="Clients" sub="Approve new members, search, see points balances, change elements, nationality and admin access, reset passwords, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
       {reset && <ResetDialog state={reset} onClose={() => setReset(null)} />}
       {waiting > 0 && <Alert kind="info">{waiting === 1 ? '1 member is' : `${waiting} members are`} waiting for approval. They're at the top of the list.</Alert>}
@@ -663,7 +662,7 @@ export function AdminClients({ me }: { me: Profile }) {
       {changes && (
         <Card className="!p-4 md:!p-6">
           <h2 className="text-lg font-semibold">Recent changes</h2>
-          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, membership type, nationality, tier, admin and password changes.</p>
+          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, element, nationality, admin and password changes.</p>
           <ul className="mt-4 divide-y divide-slate-100 text-sm">
             {changes.map((ch) => (
               <li key={ch.id} className="py-2">
@@ -747,7 +746,8 @@ function TempPassword({ member, password, loggedOut, onDone }: { member: Profile
 function changeText(ch: MemberChange, who: string) {
   const label = (v: string | null) => {
     if (ch.field === 'status') return statusLabel[v as MemberStatus] ?? v
-    if (ch.field === 'tier') return tierLabel[v as Tier] ?? v
+    // Tier lines are from before database step 015, when there was a Basic / Silver / Gold tier.
+    if (ch.field === 'tier') return v ? v.charAt(0).toUpperCase() + v.slice(1) : v
     if (ch.field === 'type') return membershipLabel[v as MembershipType] ?? v
     return v
   }
@@ -763,16 +763,69 @@ function changeText(ch: MemberChange, who: string) {
   return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`
 }
 
+/** The elements a promo code is for: "All elements", or each element's coin and name. */
+function PromoElements({ elements }: { elements: MembershipType[] }) {
+  if (isForAllElements(elements)) return <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">All elements</span>
+  return (
+    <span className="flex flex-wrap justify-end gap-1" title={elementsText(elements)}>
+      {sortElements(elements).map((t) => <MembershipBadge key={t} type={t} />)}
+    </span>
+  )
+}
+
+/** Tick the elements a code is for. "All elements" ticks or clears all five. */
+function ElementPicker({ value, onChange, idPrefix }: { value: MembershipType[]; onChange: (v: MembershipType[]) => void; idPrefix: string }) {
+  const all = isForAllElements(value)
+  const flip = (t: MembershipType) => onChange(sortElements(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]))
+  const box = 'size-4 accent-brand-600'
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-slate-700">For which elements?</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <label htmlFor={`${idPrefix}-all`} className="flex items-center gap-2 font-medium">
+          <input id={`${idPrefix}-all`} type="checkbox" checked={all} onChange={() => onChange(all ? [] : [...MEMBERSHIP_TYPES])} className={box} />All elements
+        </label>
+        {MEMBERSHIP_TYPES.map((t) => (
+          <label key={t} htmlFor={`${idPrefix}-${t}`} className="flex items-center gap-1.5">
+            <input id={`${idPrefix}-${t}`} type="checkbox" checked={value.includes(t)} onChange={() => flip(t)} className={box} />
+            <ElementCoin type={t} size={20} decorative />{elementName[t]}
+          </label>
+        ))}
+      </div>
+      {!value.length && <p className="text-xs text-red-600">Tick at least one element.</p>}
+    </fieldset>
+  )
+}
+
 export function AdminPromos({ me }: { me: Profile }) {
   const { promos, reds, err, act } = useAdminData(me)
-  const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, minTier: 'basic' as Tier })
+  const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, elements: [...MEMBERSHIP_TYPES] as MembershipType[] })
+  // The code whose elements are being changed, and the ticks so far.
+  const [editing, setEditing] = useState<{ id: string; elements: MembershipType[] } | null>(null)
   const toggle = (p: Promo) => act(() => backend.savePromo({ ...p, isActive: !p.isActive }))
   const used = (p: Promo) => reds.filter((r) => r.promoId === p.id).length
   const input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:text-sm'
+  const saveElements = (p: Promo) => {
+    if (!editing?.elements.length) return
+    act(async () => { await backend.savePromo({ ...p, elements: editing.elements }); setEditing(null) })
+  }
+  // Shown under a code on the phone, and in its own row on a PC, while its elements are being changed.
+  const elementsEditor = (p: Promo) => editing?.id === p.id && (
+    <div className="space-y-3 rounded-lg bg-slate-50 p-3">
+      <ElementPicker idPrefix={`edit-${p.id}`} value={editing.elements} onChange={(v) => setEditing({ id: p.id, elements: v })} />
+      <div className="flex gap-2">
+        <Button type="button" disabled={!editing.elements.length} onClick={() => saveElements(p)}>Save elements</Button>
+        <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+      </div>
+    </div>
+  )
+  const changeButton = (p: Promo) => editing?.id !== p.id && (
+    <button type="button" onClick={() => setEditing({ id: p.id, elements: [...p.elements] })} className="text-xs font-semibold text-brand-700 underline">Change elements</button>
+  )
 
   return (
     <div className="space-y-6">
-      <AdminHeading title="Promo codes" sub="Turn offers on or off and add new ones for each tier." />
+      <AdminHeading title="Promo codes" sub="Turn offers on or off, add new ones and choose which elements each code is for." />
       {err && <Alert kind="error">{err}</Alert>}
 
       {/* Phone: one card per code */}
@@ -780,12 +833,13 @@ export function AdminPromos({ me }: { me: Profile }) {
         {promos.map((p) => (
           <li key={p.id}>
             <Card className="!p-4">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start justify-between gap-3">
                 <span className="font-mono text-lg font-bold tracking-wider">{p.code}</span>
-                <TierBadge tier={p.minTier} />
+                <PromoElements elements={p.elements} />
               </div>
               <p className="mt-1 text-lg font-bold text-brand-700">{formatDiscount(p.discountType, p.discountValue)}</p>
               <p className="text-sm text-slate-600">{p.description}</p>
+              <div className="mt-2">{changeButton(p)}{elementsEditor(p)}</div>
               <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-sm">
                 <span className="text-slate-600">Redeemed <b className="text-slate-800">{used(p)}</b></span>
                 <span className="flex items-center gap-2 text-slate-600">{p.isActive ? 'On' : 'Off'} <AdminSwitch on={p.isActive} label={`Active ${p.code}`} onChange={() => toggle(p)} /></span>
@@ -793,23 +847,28 @@ export function AdminPromos({ me }: { me: Profile }) {
             </Card>
           </li>
         ))}
+        {!promos.length && <li><Card className="!p-4 text-sm text-slate-500">No promo codes yet.</Card></li>}
       </ul>
 
       {/* PC: table */}
       <Card className="hidden md:block">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Code</th><th>Offer</th><th>Min tier</th><th>Redeemed</th><th>Active</th></tr></thead>
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Code</th><th>Offer</th><th>Elements</th><th>Redeemed</th><th>Active</th></tr></thead>
             <tbody>
               {promos.map((p) => (
-                <tr key={p.id} className="border-t border-slate-100">
-                  <td className="py-2 font-mono font-semibold">{p.code}</td>
-                  <td>{formatDiscount(p.discountType, p.discountValue)} — {p.description}</td>
-                  <td><TierBadge tier={p.minTier} /></td>
-                  <td>{used(p)}</td>
-                  <td><input type="checkbox" aria-label={`Active ${p.code}`} checked={p.isActive} onChange={() => toggle(p)} className="size-4 accent-brand-600" /></td>
-                </tr>
+                <Fragment key={p.id}>
+                  <tr className="border-t border-slate-100 align-top">
+                    <td className="py-2 font-mono font-semibold">{p.code}</td>
+                    <td className="py-2">{formatDiscount(p.discountType, p.discountValue)} — {p.description}</td>
+                    <td className="py-2"><div className="flex flex-col items-start gap-1"><PromoElements elements={p.elements} />{changeButton(p)}</div></td>
+                    <td className="py-2">{used(p)}</td>
+                    <td className="py-2"><input type="checkbox" aria-label={`Active ${p.code}`} checked={p.isActive} onChange={() => toggle(p)} className="size-4 accent-brand-600" /></td>
+                  </tr>
+                  {editing?.id === p.id && <tr><td colSpan={5} className="pb-3">{elementsEditor(p)}</td></tr>}
+                </Fragment>
               ))}
+              {!promos.length && <tr><td colSpan={5} className="py-3 text-slate-500">No promo codes yet.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -817,17 +876,17 @@ export function AdminPromos({ me }: { me: Profile }) {
 
       <Card className="!p-4 md:!p-6">
         <h2 className="mb-4 text-lg font-semibold">Add a promo code</h2>
-        <form className="grid gap-3 md:grid-cols-6" onSubmit={(e) => { e.preventDefault(); act(async () => { await backend.savePromo({ ...draft, isActive: true }); setDraft({ ...draft, code: '', description: '' }) }) }}>
-          <input aria-label="New code" placeholder="CODE" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className={`${input} font-mono`} required />
-          <input aria-label="Description" placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className={`${input} md:col-span-2`} required />
-          <div className="grid grid-cols-2 gap-3 md:contents">
-            <select aria-label="Discount type" value={draft.discountType} onChange={(e) => setDraft({ ...draft, discountType: e.target.value as Promo['discountType'] })} className={`${input} bg-white px-2`}><option value="percentage">%</option><option value="fixed">$ fixed</option></select>
-            <input aria-label="Discount value" type="number" min={0.01} step="0.01" value={draft.discountValue} onChange={(e) => setDraft({ ...draft, discountValue: Number(e.target.value) })} className={input} />
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!draft.elements.length) return; act(async () => { await backend.savePromo({ ...draft, isActive: true }); setDraft({ ...draft, code: '', description: '' }) }) }}>
+          <div className="grid gap-3 md:grid-cols-5">
+            <input aria-label="New code" placeholder="CODE" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className={`${input} font-mono`} required />
+            <input aria-label="Description" placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className={`${input} md:col-span-2`} required />
+            <div className="grid grid-cols-2 gap-3 md:col-span-2">
+              <select aria-label="Discount type" value={draft.discountType} onChange={(e) => setDraft({ ...draft, discountType: e.target.value as Promo['discountType'] })} className={`${input} bg-white px-2`}><option value="percentage">%</option><option value="fixed">$ fixed</option></select>
+              <input aria-label="Discount value" type="number" min={0.01} step="0.01" value={draft.discountValue} onChange={(e) => setDraft({ ...draft, discountValue: Number(e.target.value) })} className={input} />
+            </div>
           </div>
-          <div className="flex gap-2">
-            <select aria-label="Minimum tier" value={draft.minTier} onChange={(e) => setDraft({ ...draft, minTier: e.target.value as Tier })} className={`${input} flex-1 bg-white px-2`}>{TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}</select>
-            <Button type="submit">Add</Button>
-          </div>
+          <ElementPicker idPrefix="new-promo" value={draft.elements} onChange={(v) => setDraft({ ...draft, elements: v })} />
+          <Button type="submit" disabled={!draft.elements.length}>Add</Button>
         </form>
       </Card>
     </div>
@@ -846,7 +905,6 @@ export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; 
           <a href="#admin/permissions" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Permissions</a>
         </Card>
       )}
-      <MembershipPointsSetting canSave={can(me, 'settings.membership_points')} />
     </div>
   )
 }
@@ -885,62 +943,6 @@ function WhatsappSetting({ current, onSaved }: { current: string; onSaved: (n: s
   )
 }
 
-// What each membership type is worth. A member's type adds its points to their one points balance (database step 013).
-function MembershipPointsSetting({ canSave }: { canSave: boolean }) {
-  const [saved, setSaved] = useState<MembershipPoints | null>(null)
-  const [text, setText] = useState<Record<MembershipType, string> | null>(null)
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const show = (p: MembershipPoints) => Object.fromEntries(MEMBERSHIP_TYPES.map((t) => [t, formatPoints(p[t])])) as Record<MembershipType, string>
-  useEffect(() => {
-    backend.getMembershipPoints()
-      .then((p) => {
-        if (!p) { setMsg({ kind: 'info', text: 'Database update needed: run supabase/migrations/008_earth_card_and_membership.sql in the Supabase SQL Editor.' }); return }
-        setSaved(p); setText(show(p))
-      })
-      .catch((e) => setMsg({ kind: 'error', text: (e as Error).message }))
-  }, [])
-  if (!text || !saved) return msg ? <Card><h2 className="text-lg font-semibold">Membership points</h2><div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div></Card> : null
-
-  const parsed = Object.fromEntries(MEMBERSHIP_TYPES.map((t) => [t, parsePoints(text[t])])) as Record<MembershipType, number | null>
-  const changed = MEMBERSHIP_TYPES.filter((t) => parsed[t] !== saved[t])
-  const invalid = MEMBERSHIP_TYPES.filter((t) => parsed[t] === null)
-
-  async function save(e: FormEvent) {
-    e.preventDefault(); setMsg(null)
-    if (invalid.length) { setMsg({ kind: 'error', text: `Enter whole points for ${invalid.map((t) => membershipLabel[t]).join(', ')}, like 1,000,000.` }); return }
-    const next = parsed as MembershipPoints
-    const list = changed.map((t) => `${membershipLabel[t]}: ${formatPoints(saved![t])} → ${formatPoints(next[t])}`).join('\n')
-    if (!window.confirm(`Change membership points?\n\n${list}\n\nThis changes what members get from now on. Points already in members' balances stay as they are.`)) return
-    setBusy(true)
-    try { await backend.saveMembershipPoints(next); setSaved(next); setText(show(next)); setMsg({ kind: 'success', text: 'Saved.' }) }
-    catch (err) { setMsg({ kind: 'error', text: (err as Error).message }) }
-    finally { setBusy(false) }
-  }
-
-  return (
-    <Card>
-      <h2 className="text-lg font-semibold">Membership points</h2>
-      <p className="mt-1 text-sm text-slate-600">What each membership type is worth. When a member is approved, or moved up to a type worth more, the difference goes into their points balance once (from the admin's top-up stock; the Super Admin's change creates it). Moving down takes nothing away.{canSave ? '' : " You don't have permission to change these."}</p>
-      <form onSubmit={save} className="mt-4 space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {MEMBERSHIP_TYPES.map((t) => (
-            <Field key={t} id={`points-${t}`} label={membershipLabel[t]} inputMode="numeric" value={text[t]}
-              onChange={(e) => setText({ ...text, [t]: e.target.value })}
-              error={parsed[t] === null ? 'Whole points, like 1,000,000' : undefined} />
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={busy || !changed.length || !canSave}>{busy ? 'Saving…' : 'Save'}</Button>
-          <Button type="button" variant="ghost" disabled={busy || MEMBERSHIP_TYPES.every((t) => parsed[t] === DEFAULT_POINTS[t])}
-            onClick={() => setText(show(DEFAULT_POINTS))}>Fill in the starting points</Button>
-        </div>
-      </form>
-      {msg && <div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
-    </Card>
-  )
-}
-
 function AdminSwitch({ on, label, disabledReason, onChange }: { on: boolean; label: string; disabledReason?: string; onChange: (next: boolean) => void }) {
   return (
     <button
@@ -960,8 +962,8 @@ export function Privacy() {
       <h1 className="text-2xl font-bold">Privacy notice</h1>
       <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
       <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
-      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership type and tier, the promotions you redeem, and the time you gave consent.</p>
-      <p><b>Why.</b> To create and manage your membership, show you the offers for your tier, and contact you about your membership. We use nationality only to count members by country (membership statistics). Our lawful basis is your consent, given when you register.</p>
+      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, and the time you gave consent.</p>
+      <p><b>Why.</b> To create and manage your membership, show you the offers for your element, and contact you about your membership. We use nationality only to count members by country (membership statistics). Our lawful basis is your consent, given when you register.</p>
       <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
       <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
       <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>

@@ -33,8 +33,8 @@ update public.profiles set status = 'approved' where email in ('admin@test.local
 update public.profiles set is_admin = true where email = 'admin@test.local';
 -- From 013 a type change adds the type's points; as Super Admin, Ada creates them.
 update public.profiles set is_super_admin = true where email = 'admin@test.local';
-insert into public.promo_codes (id, code, description, discount_type, discount_value, min_tier, is_active)
-values ('00000000-0000-0000-0000-0000000000c1', 'SECTEST10', 'Welcome', 'percentage', 10, 'basic', true);
+insert into public.promo_codes (id, code, description, discount_type, discount_value, is_active)
+values ('00000000-0000-0000-0000-0000000000c1', 'SECTEST10', 'Welcome', 'percentage', 10, true);
 
 select pg_temp.ok((select count(*) = 2 from public.profiles), 'sign-up trigger still makes profiles');
 
@@ -84,7 +84,7 @@ grant update on public.profiles to authenticated;
 set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
 select pg_temp.expect_error($$update public.profiles set is_admin = true where id = auth.uid()$$, 'member makes self admin even with a mistaken UPDATE right');
-select pg_temp.expect_error($$update public.profiles set tier = 'gold' where id = auth.uid()$$, 'member raises own tier even with a mistaken UPDATE right');
+select pg_temp.expect_error($$update public.profiles set membership_type = 'earth' where id = auth.uid()$$, 'member raises own element even with a mistaken UPDATE right');
 update public.profiles set phone = '+6522222299' where id = auth.uid();
 reset role;
 revoke update on public.profiles from authenticated;
@@ -100,11 +100,10 @@ select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a
 insert into public.news_posts (title, body) values ('Hello', 'First post');
 select pg_temp.ok((select created_by_name = 'Ada Admin' from public.news_posts), 'admin can post News (stamp trigger fires)');
 select pg_temp.ok((select count(*) = 2 from public.profiles), 'admin still sees every profile');
-select public.set_member_tier('00000000-0000-0000-0000-00000000000b', 'silver');
-select public.set_member_type('00000000-0000-0000-0000-00000000000b', 'gold');
+select public.set_member_type('00000000-0000-0000-0000-00000000000b', 'water');
 select public.set_member_status('00000000-0000-0000-0000-00000000000b', 'approved');
-select pg_temp.ok((select tier = 'silver' and membership_type = 'gold' from public.profiles where email = 'bob@test.local'), 'admin buttons still change tier and type (second lock lets them through)');
-select pg_temp.expect_error($$update public.profiles set tier = 'gold' where email = 'bob@test.local'$$, 'admin edits a member row directly instead of using the admin buttons');
+select pg_temp.ok((select membership_type = 'water' from public.profiles where email = 'bob@test.local'), 'admin button still changes the element (second lock lets it through)');
+select pg_temp.expect_error($$update public.profiles set membership_type = 'earth' where email = 'bob@test.local'$$, 'admin edits a member row directly instead of using the admin buttons');
 reset role;
 
 -- ---------------------------------------------------------------- 6. password reset

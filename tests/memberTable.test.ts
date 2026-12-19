@@ -12,8 +12,9 @@ describe('columns kept on this device', () => {
     expect(readColumns(JSON.stringify(['email', 'hack', 'balance', 'email', 3]))).toEqual(['balance', 'email'])
   })
   test('an empty choice (name only) is kept', () => expect(readColumns('[]')).toEqual([]))
+  test('a saved Tier column from before 015 is dropped', () => expect(readColumns(JSON.stringify(['idNo', 'type', 'tier']))).toEqual(['idNo', 'type']))
   test('toggle adds in table order and removes', () => {
-    expect(toggleColumn(['status', 'tier'], 'idNo')).toEqual(['idNo', 'status', 'tier'])
+    expect(toggleColumn(['status', 'type'], 'idNo')).toEqual(['idNo', 'status', 'type'])
     expect(toggleColumn(['balance', 'status'], 'nationality')).toEqual(['balance', 'nationality', 'status'])
     expect(toggleColumn(['idNo', 'status'], 'idNo')).toEqual(['status'])
   })
