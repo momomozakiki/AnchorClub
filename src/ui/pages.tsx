@@ -614,7 +614,7 @@ export function AdminClients({ me }: { me: Profile }) {
         <div className="mb-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <h2 className="text-lg font-semibold">All clients</h2>
           <div className="flex flex-col gap-2 md:flex-row">
-            <input aria-label="Search clients" placeholder="Search name, email, phone or ID…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
+            <input aria-label="Search clients" placeholder="Search name, email, phone or Card ID…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
             <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
           </div>
         </div>

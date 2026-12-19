@@ -126,8 +126,8 @@ membership types; members who already exist are numbered in the order they joine
 `012_nationality.sql` for members' nationality (members who already exist start empty; admins set it on the Clients page).
 
 ## Earth Card ID No. and membership types
-- Every member has an **Earth Card ID No.**, shown on their Profile page as `[ Earth Card ID No. 00000001 ]`
-  next to their member UUID. The database gives the next number at sign-up. Nobody can choose or change it,
+- Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`
+  next to their member UUID. Admin pages show the same number with the short label **Card ID** (`Card ID : 00000001`). The database gives the next number at sign-up. Nobody can choose or change it,
   and a number is never given out again, even after that member is deleted. Numbers can skip, which is normal.
 - Every member has one **membership type**: Fire, Wind, Wood, Water or Earth. All types are on the same level.
   New members start as Fire; admins change it on the Clients page, and each change is in Recent changes.
