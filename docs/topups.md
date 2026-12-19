@@ -70,7 +70,9 @@ and each balance and each stock equals its own history.
 | Members paying money for top-ups | n/a | Points paid for with money may count as e-money under Bank Negara rules; a lawyer should check before that starts |
 
 ## Going live (owner's decision)
-1. Run `supabase/migrations/013_super_admin_topups.sql` once (safe to run again; 009 refuses to run after it).
-2. Mark the Super Admin: `update public.profiles set is_super_admin = true where member_no = 1;`
-3. The SA sets a points PIN in the phone app (needed for every top-up).
-4. Merge the website change. Build the phone app on your computer (`cd mobile && flutter analyze && flutter test`).
+1. Run `supabase/migrations/013_super_admin_topups.sql` once in the SQL Editor (safe to run again; 009 refuses to run after it).
+2. Run `supabase/go-live/013_go_live.sql`: it marks Earth Card ID No. 00000001 as the Super Admin and adds each
+   approved member's membership type points to their balance once (the owner chose this on Dec 19 2026). Safe to run again.
+   Rehearsed by `supabase/tests/test_golive.sh` on a local copy shaped like the live project.
+3. Merge the website change. The SA sets a points PIN in the phone app (needed for every top-up).
+4. Build the phone app on your computer (`cd mobile && flutter analyze && flutter test`).
