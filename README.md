@@ -99,11 +99,18 @@ The first admin is set once with the SQL command above. After that, open **Admin
 The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, membership type,
 tier, admin and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
 
-The Clients page shows members as a **Table** (one row each) or as **Cards**. In the table, **Columns** (or pressing and
-holding any heading) picks what to show, such as Points balance, Membership points, Phone or Email; the name always stays
-on the left while a phone slides the table sideways. Tap a heading to sort. The layout and columns are kept on each phone
-or computer. Points balance is the QR transfers balance, read with the admin read right from `009_points_transfers.sql`
-(no database change). Tap a member's name or row for a pop-up with all their details and every admin action.
+The Clients page shows members as a **Table** (one row each) or as compact **Cards**. Both only show: nothing can be
+changed there by a stray tap. **Columns** (or pressing and holding a table heading) picks what both show, such as
+Points balance, Nationality, Phone or Email; the name always stays on the left while a phone slides the table sideways.
+Tap a heading to sort. The layout and columns are kept on each phone or computer. Points balance is the QR transfer
+balance, read with the admin read right from `009_points_transfers.sql`.
+
+Tap a member to open their **full details**, grouped into Member details, Points, Membership and Account. It opens
+read-only. **Edit details** turns Nationality, Membership and Tier into lists and shows what will change ("Tier: Basic →
+Silver"); nothing is saved until **Save changes**, and **Cancel** or closing (which asks first) drops the changes. Save
+writes only what changed, refuses if another admin changed the same field meanwhile, and says what was saved or what
+failed. **Approve**, **Reject**, **Make admin**, **Remove admin** and **Reset password** are separate actions that ask once
+in the pop-up. Every change is in Recent changes.
 Tests for the column, sort, phone and nationality rules: `bun test tests/`.
 
 **Sign-up** asks for nationality and the phone as a country code plus the number. Singapore and its neighbours
