@@ -110,6 +110,11 @@ Deno.serve(async (req) => {
       return reply(500, { error: TRY_AGAIN })
     }
 
+    // 4b. Remember the temporary password's hash (never the password), so "must change password" only
+    //     turns off once the member has really chosen a new one (supabase/migrations/011_security_hardening.sql).
+    const recorded = await db.rpc('record_password_reset', { target: member.id })
+    if (recorded.error) console.error('record_password_reset failed', recorded.error.code, recorded.error.message)
+
     // 5. Log the member out everywhere, so nobody stays logged in with the old password
     //    (needs supabase/migrations/007_reset_logs_out.sql). If this step fails the reset
     //    itself still worked, and the admin is told.
