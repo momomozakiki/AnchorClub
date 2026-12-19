@@ -8,6 +8,13 @@ export type MembershipType = (typeof MEMBERSHIP_TYPES)[number]
 
 export const membershipLabel: Record<MembershipType, string> = { gold: '金 Gold', wood: '木 Wood', water: '水 Water', fire: '火 Fire', earth: '土 Earth' }
 
+/** A Super Admin (or the Developer) has no element: they create any element's points (database step 014). */
+export const ALL_ELEMENTS = 'All elements (Super Admin)'
+
+/** A member's element as shown, or "All elements (Super Admin)". */
+export const membershipText = (p: { membershipType: MembershipType; isSuperAdmin?: boolean }) =>
+  p.isSuperAdmin ? ALL_ELEMENTS : membershipLabel[p.membershipType] ?? p.membershipType
+
 /** New members start as this type. */
 export const STARTING_TYPE: MembershipType = 'gold'
 

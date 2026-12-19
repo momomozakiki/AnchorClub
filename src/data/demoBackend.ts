@@ -13,7 +13,8 @@ import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoin
 // Mirrors _pt_credit_type in 013: a member's type adds its points to their balance, once. The Super Admin creates
 // them; an admin gives them from their top-up stock and is refused when it is too small.
 function creditType(db: Db, by: Db['users'][number], u: Db['users'][number]) {
-  if (statusOf(u) !== 'approved') return
+  // A Super Admin has no element (014): nothing is added to their own balance.
+  if (statusOf(u) !== 'approved' || u.isSuperAdmin) return
   const worth = ({ ...DEFAULT_POINTS, ...db.points })[u.membershipType ?? STARTING_TYPE]
   const credited = db.typeCredited ??= {}
   const due = Math.max(0, worth - (credited[u.id] ?? 0))
@@ -270,6 +271,7 @@ export const demoBackend: Backend = {
     const by = await need(db, 'members.set_type')
     const u = db.users.find((x) => x.id === userId)
     if (!u) throw new Error('Member not found')
+    if (u.isSuperAdmin) throw new Error("A Super Admin has all elements, so their membership type isn't set")
     if (u.id === by.id) throw new Error('Another admin must change your own membership type')
     const old = u.membershipType ?? STARTING_TYPE
     if (old !== type) { log(db, by, u, 'type', old, type); u.membershipType = type }

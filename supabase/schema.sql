@@ -2981,6 +2981,8 @@ end $$;
 --    (set anchorclub.renumber to 'on' first). Members still can't change theirs. Each move is logged.
 -- 4. The five elements: 金 Gold, 木 Wood, 水 Water, 火 Fire, 土 Earth. Wind becomes Gold. New members
 --    start at Gold. Points per type become 1M, 3M, 7M, 10M, 12M (only the first time this runs).
+--    The Developer and Super Admins have no element: they create any element's points, so none are
+--    added to their own balance and their type can't be set (the owner's choice, Dec 19 2026).
 
 -- ---------------------------------------------------------------------------
 -- 1. Roles
@@ -3723,6 +3725,9 @@ begin
   if not exists (select 1 from public.profiles where id = target) then
     raise exception 'Member not found';
   end if;
+  if (select is_super_admin from public.profiles where id = target) then
+    raise exception 'A Super Admin has all elements, so their membership type isn''t set';
+  end if;
   if target = auth.uid() then
     raise exception 'Another admin must change your own membership type';
   end if;
@@ -4308,7 +4313,9 @@ declare
   note text;
 begin
   select * into p from public.profiles where id = member;
-  if not found or p.status <> 'approved' then
+  -- A Super Admin (or the Developer) has no element: they create any element's points, so none
+  -- are added to their own balance (the owner's choice, Dec 19 2026).
+  if not found or p.status <> 'approved' or p.is_super_admin then
     return 0;
   end if;
   select points into worth from public.membership_types where type = p.membership_type;

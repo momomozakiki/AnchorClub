@@ -3,7 +3,7 @@ import { config, isDemoMode } from '../config'
 import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
 import { MSG, type MemberChange, type MembershipPoints, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
-import { DEFAULT_POINTS, earthCardLabel, earthCardNo, formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
+import { ALL_ELEMENTS, DEFAULT_POINTS, earthCardLabel, membershipText, earthCardNo, formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
 import { can, isStaff } from '../domain/permissions'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
@@ -290,7 +290,7 @@ export function ProfilePage({ me }: { me: Profile }) {
           <p className="font-mono text-lg font-bold tracking-wider text-brand-900">{earthCardLabel(me.memberNo)}</p>
         )}
         <dl className={`grid gap-4 text-sm sm:grid-cols-2 ${me.memberNo !== null ? 'mt-4' : ''}`}>
-          <div><dt className="text-slate-500">Membership</dt><dd className="mt-1"><MembershipBadge type={me.membershipType} /></dd></div>
+          <div><dt className="text-slate-500">Membership</dt><dd className="mt-1">{me.isSuperAdmin ? <span className="text-sm font-semibold">{ALL_ELEMENTS}</span> : <MembershipBadge type={me.membershipType} />}</dd></div>
           <div><dt className="text-slate-500">Points balance</dt><dd className="mt-0.5 font-medium">{typeof points === 'number' ? formatPoints(points) : points === undefined ? '…' : '—'}</dd></div>
           <div className="sm:col-span-2"><dt className="text-slate-500">Member UUID</dt><dd className="mt-0.5 break-all font-mono text-xs text-slate-700">{me.id}</dd></div>
         </dl>
@@ -480,7 +480,7 @@ export function AdminClients({ me }: { me: Profile }) {
     // the database only accepts digits, spaces, ( ) - and a leading +.
     const asText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
     const num = (n: number | null) => (n === null ? '' : String(n))
-    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'tier', 'points_balance', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.membershipType, c.tier, num(balanceOf(c)), c.registeredAt, c.consentAt])]
+    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'tier', 'points_balance', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.isSuperAdmin ? 'all_elements' : c.membershipType, c.tier, num(balanceOf(c)), c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
@@ -509,7 +509,7 @@ export function AdminClients({ me }: { me: Profile }) {
     balance: balanceCell,
     nationality: (c) => countryName(c.nationality) || <span className="text-slate-400">Not set</span>,
     status: (c) => <StatusTag status={c.status} />,
-    type: (c) => membershipLabel[c.membershipType],
+    type: (c) => membershipText(c),
     tier: (c) => tierLabel[c.tier],
     phone: (c) => c.phone,
     email: (c) => <span className="break-all">{c.email}</span>,

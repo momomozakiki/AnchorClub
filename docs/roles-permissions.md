@@ -45,6 +45,9 @@ IDs may be 0 to 99999999. The owner can move an ID in the SQL Editor after
 
 Membership types are 金 Gold, 木 Wood, 水 Water, 火 Fire and 土 Earth (Wind was renamed Gold). New members start at Gold.
 Points start at 1,000,000, 3,000,000, 7,000,000, 10,000,000 and 12,000,000; 014 sets them only the first time it runs.
+The Developer and Super Admins have no element: they create any element's points, so they show "All elements (Super
+Admin)", their type can't be set, and no membership points are added to their own balance. Element statistics should
+leave them out. If one stops being a Super Admin, an admin sets their element and its points are added then.
 
 ## Tests
 

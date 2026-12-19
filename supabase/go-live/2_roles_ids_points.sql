@@ -4,7 +4,8 @@
 --
 -- Earth Card ID No. 00000001 (the developer) becomes the Developer and a Super Admin, with ID 00000000.
 -- Earth Card ID No. 00000004 becomes a Super Admin, with ID 00000001.
--- Both start at 金 Gold (the owner's choice on Dec 19 2026), so each gets 1,000,000 points.
+-- As Super Admins they have no element and get no membership points: both start at 0 (the owner's choice,
+-- Dec 19 2026). Every other approved member gets their type's points once.
 -- The next sign-up gets the number after the highest one in use (00000002 if step 1 ran).
 do $$
 declare
@@ -17,7 +18,7 @@ begin
     if dev is null or sa is null then
       raise exception 'Earth Card ID No. 00000001 and 00000004 must both be approved admins. Nothing was changed.';
     end if;
-    update public.profiles set is_super_admin = true, membership_type = 'gold' where id in (dev, sa);
+    update public.profiles set is_super_admin = true where id in (dev, sa);
     update public.profiles set is_developer = true where id = dev;
     perform set_config('anchorclub.renumber', 'on', true);
     update public.profiles set member_no = 0 where id = dev;

@@ -273,6 +273,13 @@ def main():
     note = o.execute("select note from public.point_ledger where member_id = %s and kind = 'type_issue'", (m_id,)).fetchone()
     check("the history says Membership: 金 Gold", note == ("Membership: 金 Gold",), note)
 
+    # --- Super Admins have no element ------------------------------------------------------------
+    err = expect_error(lambda: D.rpc("set_member_type", sa_id, "earth"))
+    check("nobody sets a Super Admin's element", err and "all elements" in err, err)
+    added = o.execute("select public._pt_credit_type(%s)", (sa_id,)).fetchone()[0]
+    check("a Super Admin gets no membership points", added == 0
+          and o.execute("select balance from public.point_accounts where member_id = %s", (sa_id,)).fetchone()[0] == 0, added)
+
     print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
     if FAILED:
         print("Failed:", ", ".join(FAILED))

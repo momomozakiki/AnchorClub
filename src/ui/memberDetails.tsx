@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { backend } from '../data/backend'
 import type { MemberStatus, PointAccount, Profile } from '../data/types'
 import { countryName } from '../domain/countries'
-import { formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
+import { formatPoints, MEMBERSHIP_TYPES, membershipLabel, membershipText, parsePoints, type MembershipType } from '../domain/membership'
 import { can } from '../domain/permissions'
 import { cardIdOf, changedMeanwhile, draftChanges, draftOf, EARTH_CARD_TIP, statusLabel, type Draft } from '../domain/memberEdit'
 import { TIERS, tierLabel, type Tier } from '../domain/tiers'
@@ -124,7 +124,8 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
   const canTopUp = mayTopUp && !isMe && c.status === 'approved' && !!account
   const canStock = can(me, 'points.create') && !isMe && c.isAdmin && !c.isSuperAdmin && c.status === 'approved' && !!account
   if (can(me, 'members.reset_password') && !isMe && !c.isAdmin && c.status === 'approved') actions.push('reset')
-  const mayEdit = { nationality: can(me, 'members.edit_details'), membershipType: can(me, 'members.set_type'), tier: can(me, 'members.set_tier') }
+  // A Super Admin has no element (they create any element's points), so theirs isn't set.
+  const mayEdit = { nationality: can(me, 'members.edit_details'), membershipType: can(me, 'members.set_type') && !c.isSuperAdmin, tier: can(me, 'members.set_tier') }
 
   const select = 'w-full max-w-[13rem] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-base sm:text-sm'
   const editing = mode === 'edit'
@@ -146,7 +147,7 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
         ? <select aria-label="Membership" value={draft.membershipType} onChange={(e) => setDraft({ ...draft, membershipType: e.target.value as MembershipType })} className={select}>
             {MEMBERSHIP_TYPES.map((t) => <option key={t} value={t}>{membershipLabel[t]}</option>)}
           </select>
-        : membershipLabel[c.membershipType] },
+        : membershipText(c) },
       { label: 'Tier', edit: editing && mayEdit.tier, value: editing && mayEdit.tier
         ? <select aria-label="Tier" value={draft.tier} onChange={(e) => setDraft({ ...draft, tier: e.target.value as Tier })} className={select}>
             {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}

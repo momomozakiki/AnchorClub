@@ -76,8 +76,8 @@ Roles and permissions (`docs/roles-permissions.md`) go live in the same release.
 3. Optional, can't be undone: `supabase/go-live/1_backup_and_remove_test_accounts.sql` keeps only Earth Card ID No.
    00000001 and 00000004 and removes every other account, after copying them to the private schema `backup_2026_12_19`.
 4. Run `supabase/go-live/2_roles_ids_points.sql`: 00000001 becomes the Developer (ID 00000000), 00000004 a Super Admin
-   (ID 00000001), both at 金 Gold, and each approved member's membership type points go into their balance once
-   (1,000,000 each for the two of you). Safe to run again.
+   (ID 00000001), and each other approved member's membership type points go into their balance once. Super Admins have
+   no element and get no membership points. Safe to run again.
    Steps 2 to 4 are rehearsed by `supabase/tests/test_golive.sh` on a local copy shaped like the live project.
 5. Deploy the Edge Function `admin-reset-password` (it now checks the "Reset a member's password" permission).
 6. Merge the website change. Each Super Admin sets a points PIN in the phone app (needed for every top-up).

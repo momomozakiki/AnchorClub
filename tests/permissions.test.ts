@@ -61,3 +61,11 @@ describe('locks and roles', () => {
     expect(roleOf({ ...base, status: 'pending' })).toBeNull()
   })
 })
+
+describe('Super Admins have no element', () => {
+  test('shown as All elements', async () => {
+    const { membershipText } = await import('../src/domain/membership')
+    expect(membershipText({ membershipType: 'fire', isSuperAdmin: true })).toBe('All elements (Super Admin)')
+    expect(membershipText({ membershipType: 'gold', isSuperAdmin: false })).toBe('金 Gold')
+  })
+})
