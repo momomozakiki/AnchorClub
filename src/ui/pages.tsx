@@ -9,7 +9,7 @@ import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../doma
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, Field, MembershipBadge, PasswordField, TierBadge } from './kit'
-import { ColumnsDialog, HeadCell, Modal } from './memberTable'
+import { ColumnsDialog, HeadCell, Modal, TipLabel } from './memberTable'
 import { CountrySelect } from './country'
 import { countryName, DEFAULT_COUNTRY, joinPhone } from '../domain/countries'
 import skyPhone from '../assets/sky-phone.webp'
@@ -409,6 +409,8 @@ function AdminHeading({ title, sub }: { title: string; sub: string }) {
 }
 
 const columnLabel = Object.fromEntries(MEMBER_COLUMNS.map((c) => [c.id, c.label])) as Record<MemberColumn, string>
+// Admin pages say "Card ID"; members see the full name on their own Profile page.
+const EARTH_CARD_TIP = 'Earth Card ID No.'
 const VIEW_KEY = 'anchorclub-clients-view'
 const COLUMNS_KEY = 'anchorclub-clients-columns'
 // This device's choice of layout and columns. Private browsing may block storage: then it's just not kept.
@@ -561,8 +563,8 @@ export function AdminClients({ me }: { me: Profile }) {
   // A member's details as labelled lines ("Card ID : 00000002"), the same in the cards and the details pop-up.
   // full: also the member UUID and when they gave consent (pop-up only).
   const memberLines = (c: Profile, full: boolean) => {
-    const rows: { label: string; value: ReactNode }[] = [
-      { label: 'Card ID', value: <span className="font-mono">{idNo(c)}</span> },
+    const rows: { label: string; tip?: string; value: ReactNode }[] = [
+      { label: 'Card ID', tip: EARTH_CARD_TIP, value: <span className="font-mono">{idNo(c)}</span> },
       { label: 'Email', value: <span className="break-all">{c.email}</span> },
       { label: 'Phone No', value: c.phone },
       { label: 'Nationality', value: nationalitySelect(c) },
@@ -578,9 +580,9 @@ export function AdminClients({ me }: { me: Profile }) {
     if (full) rows.push({ label: 'Consent given', value: new Date(c.consentAt).toLocaleDateString() }, { label: 'Member UUID', value: <span className="break-all font-mono text-xs">{c.id}</span> })
     return (
       <dl className="mt-3 divide-y divide-slate-100 text-sm">
-        {rows.map(({ label, value }) => (
+        {rows.map(({ label, tip, value }) => (
           <div key={label} className="flex min-h-10 items-center gap-2 py-1.5">
-            <dt className="w-32 shrink-0 text-slate-500">{label}</dt>
+            <dt className="w-32 shrink-0 text-slate-500">{tip ? <TipLabel label={label} tip={tip} /> : label}</dt>
             <span aria-hidden="true" className="text-slate-400">:</span>
             <dd className="min-w-0 flex-1 text-slate-900">{value}</dd>
           </div>
@@ -669,7 +671,7 @@ export function AdminClients({ me }: { me: Profile }) {
                   <HeadCell label="Name" sortKey="name" sort={sort} onSort={(k) => setSort(nextSort(sort, k))}
                     onLongPress={() => setPicker({ highlight: 'name' })} className="sticky left-0 z-20 border-r" />
                   {cols.map((id) => (
-                    <HeadCell key={id} label={columnLabel[id]} sortKey={isSortable(id) ? id : undefined} sort={sort}
+                    <HeadCell key={id} label={columnLabel[id]} tip={id === 'idNo' ? EARTH_CARD_TIP : undefined} sortKey={isSortable(id) ? id : undefined} sort={sort}
                       onSort={(k) => setSort(nextSort(sort, k))} onLongPress={() => setPicker({ highlight: id })}
                       align={id === 'balance' || id === 'typePoints' ? 'right' : 'left'} />
                   ))}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { MEMBER_COLUMNS, type MemberColumn, type Sort, type SortKey } from '../domain/memberTable'
 import { Button } from './kit'
 
@@ -40,8 +40,10 @@ function useLongPress(onLong: () => void, ms = 500) {
 const arrow = (dir: 'asc' | 'desc') => (dir === 'asc' ? '▲' : '▼')
 
 /** A table heading: tap to sort (when sortable), press and hold to choose columns. */
-export function HeadCell({ label, sortKey, sort, onSort, onLongPress, className = '', align = 'left' }: {
+export function HeadCell({ label, tip, sortKey, sort, onSort, onLongPress, className = '', align = 'left' }: {
   label: string
+  /** The full name, shown when the mouse rests on the heading (e.g. "Earth Card ID No." for Card ID). */
+  tip?: string
   sortKey?: SortKey
   sort: Sort
   onSort: (k: SortKey) => void
@@ -59,12 +61,12 @@ export function HeadCell({ label, sortKey, sort, onSort, onLongPress, className 
         <button type="button" {...handlers}
           // A click from the keyboard (detail 0) always sorts; a tap that ends a press and hold doesn't.
           onClick={(e) => { if (e.detail !== 0 && wasLong()) return; onSort(sortKey) }}
-          title="Tap to sort. Press and hold to show or hide columns."
+          title={`${tip ? `${tip}. ` : ''}Tap to sort. Press and hold to show or hide columns.`} aria-label={tip ? `${label} (${tip})` : undefined}
           className={`${inner} rounded uppercase hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${active ? 'text-brand-700' : ''}`}>
           {label}<span aria-hidden="true" className={`text-[0.6rem] ${active ? '' : 'opacity-0'}`}>{arrow(active ?? 'asc')}</span>
         </button>
       ) : (
-        <span {...handlers} title="Press and hold to show or hide columns." className={inner}>{label}</span>
+        <span {...handlers} title={`${tip ? `${tip}. ` : ''}Press and hold to show or hide columns.`} className={inner}>{label}</span>
       )}
     </th>
   )
@@ -101,7 +103,7 @@ export function ColumnsDialog({ shown, highlight, onToggle, onDefault, onClose }
       <ul className="mt-3 max-h-[60vh] space-y-0.5 overflow-y-auto">
         {row('name', <span>Name <span className="text-slate-500">(always shown)</span></span>,
           <input type="checkbox" checked disabled className="size-4 accent-brand-600" />, highlight === 'name')}
-        {MEMBER_COLUMNS.map((c) => row(c.id, c.label,
+        {MEMBER_COLUMNS.map((c) => row(c.id, c.id === 'idNo' ? <span>{c.label} <span className="text-slate-500">(Earth Card ID No.)</span></span> : c.label,
           <input type="checkbox" checked={shown.includes(c.id)} onChange={() => onToggle(c.id)} className="size-4 accent-brand-600" />,
           highlight === c.id))}
       </ul>
@@ -134,5 +136,22 @@ export function Modal({ title, onClose, children }: { title: ReactNode; onClose:
       </div>
       {children}
     </dialog>
+  )
+}
+
+/** A short label with its full name: shown on mouse hover, and on a tap (phones have no hover). */
+export function TipLabel({ label, tip }: { label: string; tip: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <span className="relative inline-block">
+      <button type="button" title={tip} aria-label={`${label} (${tip})`} aria-expanded={open}
+        onClick={() => setOpen((o) => !o)} onBlur={() => setOpen(false)}
+        className="cursor-help text-left underline decoration-slate-300 decoration-dotted underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-600">
+        {label}
+      </button>
+      {open && (
+        <span role="tooltip" className="absolute left-0 top-full z-30 mt-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow-lg">{tip}</span>
+      )}
+    </span>
   )
 }
