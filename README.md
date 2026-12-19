@@ -24,7 +24,8 @@ npm install
 npm run dev        # open the URL it prints
 ```
 With no `.env`, the site runs in **demo mode**: data is kept in your browser only. Demo logins:
-`admin@demo.test / admin1234` (Super Admin), `helper@demo.test / admin1234` (admin with top-up stock),
+`admin@demo.test / admin1234` (Developer, ID 00000000), `super@demo.test / admin1234` (Super Admin),
+`helper@demo.test / admin1234` (admin with top-up stock),
 `silver@demo.test / member1234`, `gold@demo.test / member1234`. In demo mode any 6 digits work as the points PIN.
 The live site never includes demo mode: when `.env.production` has the Supabase values, `npm run build`
 leaves the demo code and these logins out (a check on every pull request makes sure of it).
@@ -132,17 +133,19 @@ membership types; members who already exist are numbered in the order they joine
 `009_points_transfers.sql` for point transfers in the phone app (see `docs/points-transfers.md`),
 `010_news.sql` for the News & Affairs page, `011_security_hardening.sql` for the security fixes,
 `012_nationality.sql` for members' nationality (members who already exist start empty; admins set it on the Clients page),
-`013_super_admin_topups.sql` for the Super Admin and top-ups (see `docs/topups.md`; then mark the Super Admin in the SQL Editor).
+`013_super_admin_topups.sql` for the Super Admin and top-ups (see `docs/topups.md`), then `014_roles_permissions.sql` for
+roles, permissions, Earth Card ID 0 and the five elements (see `docs/roles-permissions.md`), then the go-live steps in `supabase/go-live/`.
 
 ## Earth Card ID No. and membership types
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`
-  next to their member UUID. Admin pages show the same number with the short label **Card ID** (`Card ID : 00000001`). The database gives the next number at sign-up. Nobody can choose or change it,
-  and a number is never given out again, even after that member is deleted. Numbers can skip, which is normal.
-- Every member has one **membership type**: Fire, Wind, Wood, Water or Earth. All types are on the same level.
-  New members start as Fire; admins change it on the Clients page, and each change is in Recent changes.
+  next to their member UUID. Admin pages show the same number with the short label **Card ID** (`Card ID : 00000001`). The database gives the next number at sign-up. Members can't choose or change it; only the owner can
+  move one, in the SQL Editor (database step 014). The Developer is 00000000. A number is not given out again after a
+  member is deleted, except once at go-live, when the test accounts are removed and numbering starts again after 00000001.
+- Every member has one **membership type**, one of the five elements: 金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth
+  (database step 014; before it the types were Fire, Wind, Wood, Water and Earth). New members start as 金 Gold; admins change it on the Clients page, and each change is in Recent changes.
   It is separate from the Basic / Silver / Gold tier, which still decides which promos a member sees.
-- Each type comes with **membership points**, set on Admin → Settings. They start at Fire 1,000,000,
-  Wind 3,000,000, Wood 7,000,000, Water 10,000,000 and Earth 12,000,000.
+- Each type comes with **membership points**, set on Admin → Settings. They start at 金 Gold 1,000,000,
+  木 Wood 3,000,000, 水 Water 7,000,000, 火 Fire 10,000,000 and 土 Earth 12,000,000.
 
 ## News & Affairs 多管闲事
 The **News** tab shows announcements to every approved member, pinned posts first, then the newest. Admins see

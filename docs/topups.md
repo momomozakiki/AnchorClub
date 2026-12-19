@@ -70,9 +70,14 @@ and each balance and each stock equals its own history.
 | Members paying money for top-ups | n/a | Points paid for with money may count as e-money under Bank Negara rules; a lawyer should check before that starts |
 
 ## Going live (owner's decision)
+Roles and permissions (`docs/roles-permissions.md`) go live in the same release.
 1. Run `supabase/migrations/013_super_admin_topups.sql` once in the SQL Editor (safe to run again; 009 refuses to run after it).
-2. Run `supabase/go-live/013_go_live.sql`: it marks Earth Card ID No. 00000001 as the Super Admin and adds each
-   approved member's membership type points to their balance once (the owner chose this on Dec 19 2026). Safe to run again.
-   Rehearsed by `supabase/tests/test_golive.sh` on a local copy shaped like the live project.
-3. Merge the website change. The SA sets a points PIN in the phone app (needed for every top-up).
-4. Build the phone app on your computer (`cd mobile && flutter analyze && flutter test`).
+2. Run `supabase/migrations/014_roles_permissions.sql` (roles, permissions, Earth Card ID 0, the five elements).
+3. Optional, can't be undone: `supabase/go-live/1_backup_and_remove_test_accounts.sql` keeps only Earth Card ID No.
+   00000001 and 00000004 and removes every other account, after copying them to the private schema `backup_2026_12_19`.
+4. Run `supabase/go-live/2_roles_ids_points.sql`: 00000001 becomes the Developer (ID 00000000), 00000004 a Super Admin
+   (ID 00000001), and each approved member's membership type points go into their balance once. Safe to run again.
+   Steps 2 to 4 are rehearsed by `supabase/tests/test_golive.sh` on a local copy shaped like the live project.
+5. Deploy the Edge Function `admin-reset-password` (it now checks the "Reset a member's password" permission).
+6. Merge the website change. Each Super Admin sets a points PIN in the phone app (needed for every top-up).
+7. Build the phone app on your computer (`cd mobile && flutter analyze && flutter test`).
