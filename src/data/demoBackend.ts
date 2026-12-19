@@ -1,34 +1,14 @@
 // DEMO MODE: everything lives in this browser's localStorage. Not secure, not shared
 // between devices — it exists so you can click through the whole site with zero setup.
 // It mirrors the database rules in supabase/schema.sql using the same domain functions.
-import { DEFAULT_POINTS, MEMBERSHIP_TYPES, membershipLabel, parsePoints, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import { cannotEdit, columnsFor, defaultGrant, lockOf, PERMISSIONS, PERMISSION_KEYS, ROLES, roleOf, type PermissionChange, type PermissionGrid, type PermissionKey, type Role } from '../domain/permissions'
-import { isEligible, type Tier } from '../domain/tiers'
+import { isForMember, sortElements } from '../domain/tiers'
 import { config } from '../config'
 import { makeTempPassword } from '../domain/tempPassword'
 import { sortNews, validateNews } from '../domain/news'
 import { stockError, topUpError } from '../domain/topups'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
-
-// Mirrors _pt_credit_type in 013: a member's type adds its points to their balance, once. The Super Admin creates
-// them; an admin gives them from their top-up stock and is refused when it is too small.
-function creditType(db: Db, by: Db['users'][number], u: Db['users'][number]) {
-  // A Super Admin has no element (014): nothing is added to their own balance.
-  if (statusOf(u) !== 'approved' || u.isSuperAdmin) return
-  const worth = ({ ...DEFAULT_POINTS, ...db.points })[u.membershipType ?? STARTING_TYPE]
-  const credited = db.typeCredited ??= {}
-  const due = Math.max(0, worth - (credited[u.id] ?? 0))
-  if (!due) return
-  const stock = db.pointStock ??= {}
-  if (!by.isSuperAdmin) {
-    if ((stock[by.id] ?? 0) < due) throw new Error(`${membershipName(u)} membership adds ${due} points to this member's balance, from your top-up stock. You hold ${stock[by.id] ?? 0} points. Ask the Super Admin for more, or ask the Super Admin to make this change.`)
-    stock[by.id] -= due
-  }
-  const bal = db.pointBalances ??= {}
-  bal[u.id] = (bal[u.id] ?? 0) + due
-  credited[u.id] = (credited[u.id] ?? 0) + due
-}
-const membershipName = (u: Db['users'][number]) => membershipLabel[u.membershipType ?? STARTING_TYPE] ?? u.membershipType
+import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
   users: (Profile & { passwordHash: string })[]
@@ -39,13 +19,10 @@ interface Db {
   changes?: MemberChange[] // optional for the same reason
   /** The last Earth Card ID No. given out. Only goes up, so a number is never given twice. */
   lastMemberNo?: number
-  points?: MembershipPoints
   /** Transferable points by member id (the QR transfers balance). Optional: older demo data may not have it. */
   pointBalances?: Record<string, number>
   /** Admins' top-up stock by member id (database step 013). */
   pointStock?: Record<string, number>
-  /** The most membership-type points ever added to each member's balance (database step 013, section 8). */
-  typeCredited?: Record<string, number>
   /** Points each admin topped up to each member and hasn't taken back: given[adminId][memberId]. */
   topupGiven?: Record<string, Record<string, number>>
   news?: NewsPost[] // optional: older demo data in a browser may not have it
@@ -53,8 +30,9 @@ interface Db {
   rolePerms?: Record<string, boolean>
 }
 
-// v2: the five elements, the Developer and a second Super Admin (database step 014). Older demo data starts afresh.
-const KEY = 'anchorclub-demo-v2'
+// v3: the element is the membership tier and promo codes list their elements (database step 015).
+// Older demo data starts afresh.
+const KEY = 'anchorclub-demo-v3'
 const id = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 
@@ -65,16 +43,16 @@ async function hash(pw: string) {
 
 async function seed(): Promise<Db> {
   let no = -1 // the Developer is Earth Card ID No. 00000000
-  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved', membershipType: MembershipType = STARTING_TYPE, nationality: string | null = null) => ({
-    id: id(), email, name, phone, tier, isAdmin, isSuperAdmin: false, isDeveloper: false, permissions: [] as PermissionKey[], consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, nationality, passwordHash: await hash(pw),
+  const mk = async (email: string, name: string, phone: string, isAdmin: boolean, pw: string, status: MemberStatus = 'approved', membershipType: MembershipType = STARTING_TYPE, nationality: string | null = null) => ({
+    id: id(), email, name, phone, isAdmin, isSuperAdmin: false, isDeveloper: false, permissions: [] as PermissionKey[], consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, nationality, passwordHash: await hash(pw),
   })
   const users = [
-    await mk('admin@demo.test', 'Demo Admin', '+65 0000 0000', 'gold', true, 'admin1234', 'approved', STARTING_TYPE, 'SG'),
-    await mk('super@demo.test', 'Gail Super', '+65 0000 0001', 'gold', true, 'admin1234', 'approved', STARTING_TYPE, 'SG'),
-    await mk('silver@demo.test', 'Sam Silver', '+60 10 000 0001', 'silver', false, 'member1234', 'approved', 'wood', 'MY'),
-    await mk('gold@demo.test', 'Gia Gold', '+62 800 0000 0002', 'gold', false, 'member1234', 'approved', 'water', 'ID'),
-    await mk('new@demo.test', 'Nia New', '+84 90 000 0003', 'basic', false, 'member1234', 'pending', STARTING_TYPE, 'VN'),
-    await mk('helper@demo.test', 'Hana Helper', '+60 12 000 0004', 'basic', true, 'admin1234', 'approved', STARTING_TYPE, 'MY'),
+    await mk('admin@demo.test', 'Demo Admin', '+65 0000 0000', true, 'admin1234', 'approved', STARTING_TYPE, 'SG'),
+    await mk('super@demo.test', 'Gail Super', '+65 0000 0001', true, 'admin1234', 'approved', STARTING_TYPE, 'SG'),
+    await mk('wood@demo.test', 'Sam Wood', '+60 10 000 0001', false, 'member1234', 'approved', 'wood', 'MY'),
+    await mk('water@demo.test', 'Gia Water', '+62 800 0000 0002', false, 'member1234', 'approved', 'water', 'ID'),
+    await mk('new@demo.test', 'Nia New', '+84 90 000 0003', false, 'member1234', 'pending', STARTING_TYPE, 'VN'),
+    await mk('helper@demo.test', 'Hana Helper', '+60 12 000 0004', true, 'admin1234', 'approved', STARTING_TYPE, 'MY'),
   ]
   // The demo admin is the Developer (and a Super Admin), Gail is a second Super Admin,
   // and Hana is an admin with some top-up stock.
@@ -87,14 +65,13 @@ async function seed(): Promise<Db> {
     pointBalances: { [users[2].id]: 2_500, [users[3].id]: 12_000 },
     pointStock: { [users[5].id]: 20_000 },
     promos: [
-      { id: id(), code: 'WELCOME10', description: 'Welcome gift for every member', discountType: 'percentage', discountValue: 10, minTier: 'basic', isActive: true },
-      { id: id(), code: 'SILVER5', description: '$5 off any order over $30', discountType: 'fixed', discountValue: 5, minTier: 'silver', isActive: true },
-      { id: id(), code: 'GOLD25', description: 'Gold-only: 25% off everything', discountType: 'percentage', discountValue: 25, minTier: 'gold', isActive: true },
+      { id: id(), code: 'WELCOME10', description: 'Welcome gift for every member', discountType: 'percentage', discountValue: 10, elements: [...MEMBERSHIP_TYPES], isActive: true },
+      { id: id(), code: 'WOOD5', description: '$5 off any order over $30', discountType: 'fixed', discountValue: 5, elements: ['wood'], isActive: true },
+      { id: id(), code: 'WATERFIRE25', description: '25% off everything', discountType: 'percentage', discountValue: 25, elements: ['water', 'fire'], isActive: true },
     ],
     redemptions: [],
     sessionUserId: null,
     lastMemberNo: no,
-    points: { ...DEFAULT_POINTS },
     news: demoNews(),
   }
 }
@@ -192,7 +169,7 @@ export const demoBackend: Backend = {
     // The next Earth Card ID No.: never one that was given before, even to a deleted member.
     const memberNo = Math.max(db.lastMemberNo ?? 0, ...db.users.map((x) => x.memberNo ?? 0)) + 1
     db.lastMemberNo = memberNo
-    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, isSuperAdmin: false, isDeveloper: false, permissions: [] as PermissionKey[], consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, memberNo, membershipType: STARTING_TYPE, nationality: /^[A-Z]{2}$/.test(i.nationality) ? i.nationality : null, passwordHash: await hash(i.password) }
+    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), isAdmin: false, isSuperAdmin: false, isDeveloper: false, permissions: [] as PermissionKey[], consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, memberNo, membershipType: STARTING_TYPE, nationality: /^[A-Z]{2}$/.test(i.nationality) ? i.nationality : null, passwordHash: await hash(i.password) }
     db.users.push(u)
     log(db, null, u, 'joined', null, 'pending')
     save(db)
@@ -222,23 +199,10 @@ export const demoBackend: Backend = {
     if (u.mustChangePassword) { u.mustChangePassword = false; log(db, u, u, 'password', null, 'changed') }
     save(db)
   },
-  async getMembershipPoints() {
-    const db = await load()
-    await me(db)
-    return { ...DEFAULT_POINTS, ...db.points }
-  },
-  async saveMembershipPoints(points) {
-    const db = await load()
-    await need(db, 'settings.membership_points')
-    // Mirrors the check on public.membership_types.points.
-    for (const t of MEMBERSHIP_TYPES) if (parsePoints(String(points[t])) !== points[t]) throw new Error('That value is not valid.')
-    db.points = { ...points }
-    save(db)
-  },
   async myPromos() {
     const db = await load()
     const u = await me(db)
-    return db.promos.filter((p) => holds(db, u, 'promos.manage') || (p.isActive && isEligible(u.tier, p.minTier)))
+    return db.promos.filter((p) => holds(db, u, 'promos.manage') || isForMember(p, u))
   },
   async myRedemptions() {
     const db = await load()
@@ -249,7 +213,8 @@ export const demoBackend: Backend = {
     const db = await load()
     const u = await me(db)
     const p = db.promos.find((x) => x.id === promoId)
-    if (!p || !p.isActive || !isEligible(u.tier, p.minTier)) throw new Error('This promo is not available for your tier.')
+    // Mirrors the "redeem eligible promo" rule in 015: Use promo codes, and the code is for the member's element.
+    if (!p || !holds(db, u, 'offers.use') || !isForMember(p, u)) throw new Error('This promo is not available for your element.')
     if (db.redemptions.some((r) => r.userId === u.id && r.promoId === promoId)) throw new Error('You have already redeemed this promo.')
     db.redemptions.push({ id: id(), userId: u.id, promoId, redeemedAt: now() })
     save(db)
@@ -259,13 +224,6 @@ export const demoBackend: Backend = {
     await need(db, 'clients.view')
     return db.users.map(strip)
   },
-  async setTier(userId, tier) {
-    const db = await load()
-    const by = await need(db, 'members.set_tier')
-    const u = db.users.find((x) => x.id === userId)
-    if (u && u.tier !== tier) { log(db, by, u, 'tier', u.tier, tier); u.tier = tier }
-    save(db)
-  },
   async setMembershipType(userId, type) {
     const db = await load()
     const by = await need(db, 'members.set_type')
@@ -274,8 +232,7 @@ export const demoBackend: Backend = {
     if (u.isSuperAdmin) throw new Error("A Super Admin has all elements, so their membership type isn't set")
     if (u.id === by.id) throw new Error('Another admin must change your own membership type')
     const old = u.membershipType ?? STARTING_TYPE
-    if (old !== type) { log(db, by, u, 'type', old, type); u.membershipType = type }
-    creditType(db, by, u) // throws before saving when the admin's stock is too small
+    if (old !== type) { log(db, by, u, 'type', old, type); u.membershipType = type } // adds no points (015)
     save(db)
   },
   async setNationality(userId, nationality) {
@@ -314,7 +271,6 @@ export const demoBackend: Backend = {
     if (u.isSuperAdmin) throw new Error("A Super Admin's status can only be changed in Supabase")
     if (statusOf(u) !== status) log(db, by, u, 'status', statusOf(u), status)
     u.status = status
-    if (status === 'approved') creditType(db, by, u) // throws before saving when the admin's stock is too small
     save(db)
   },
   async resetPassword(userId) {
@@ -434,8 +390,11 @@ export const demoBackend: Backend = {
     if (!/^[A-Z0-9_-]{3,30}$/.test(code)) throw new Error('Code: 3–30 letters, digits, - or _.')
     if (!(p.discountValue > 0) || (p.discountType === 'percentage' && p.discountValue > 100)) throw new Error('Invalid discount value.')
     if (db.promos.some((x) => x.code === code && x.id !== p.id)) throw new Error('That code already exists.')
-    if (p.id) db.promos = db.promos.map((x) => (x.id === p.id ? { ...x, ...p, code, id: x.id } : x))
-    else db.promos.push({ ...p, code, id: id() })
+    // Mirrors promo_codes_elements_check in 015: one to five elements.
+    const elements = sortElements(p.elements)
+    if (!elements.length) throw new Error('Choose at least one element for this code.')
+    if (p.id) db.promos = db.promos.map((x) => (x.id === p.id ? { ...x, ...p, code, elements, id: x.id } : x))
+    else db.promos.push({ ...p, code, elements, id: id() })
     save(db)
   },
   async allRedemptions() {

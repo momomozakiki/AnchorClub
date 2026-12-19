@@ -5,7 +5,6 @@ import woodCoin from '../assets/elements/wood.webp'
 import waterCoin from '../assets/elements/water.webp'
 import fireCoin from '../assets/elements/fire.webp'
 import earthCoin from '../assets/elements/earth.webp'
-import { tierLabel, type Tier } from '../domain/tiers'
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <div className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm ${className}`}>{children}</div>
@@ -52,15 +51,6 @@ export function PasswordField({ label, error, hint, id, ...p }: Omit<InputHTMLAt
         : hint && <p id={`${id}-hint`} className="text-xs text-slate-500">{hint}</p>}
     </div>
   )
-}
-
-const tierStyle: Record<Tier, string> = {
-  basic: 'bg-slate-100 text-slate-700',
-  silver: 'bg-zinc-200 text-zinc-800',
-  gold: 'bg-amber-100 text-amber-800',
-}
-export function TierBadge({ tier }: { tier: Tier }) {
-  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${tierStyle[tier]}`}>{tierLabel[tier]}</span>
 }
 
 export function Alert({ kind, children }: { kind: 'error' | 'success' | 'info'; children: ReactNode }) {

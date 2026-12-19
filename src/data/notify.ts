@@ -7,7 +7,7 @@ import type { RegistrationInput } from '../domain/validation'
  * owner's verified WhatsApp number. Fire-and-forget: a failed notification must never
  * block a successful registration. Never sends the password.
  */
-export async function notifyNewRegistration(i: RegistrationInput, tier: string): Promise<'sent' | 'skipped' | 'failed'> {
+export async function notifyNewRegistration(i: RegistrationInput, element: string): Promise<'sent' | 'skipped' | 'failed'> {
   if (!config.formspreeFormId) return 'skipped'
   try {
     const res = await fetch(`https://formspree.io/f/${config.formspreeFormId}`, {
@@ -19,7 +19,7 @@ export async function notifyNewRegistration(i: RegistrationInput, tier: string):
         email: i.email.trim(),
         phone: i.phone.trim(),
         nationality: countryName(i.nationality),
-        tier,
+        element,
       }),
     })
     return res.ok ? 'sent' : 'failed'

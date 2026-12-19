@@ -1,15 +1,14 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { config } from '../config'
-import { DEFAULT_POINTS, MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import { defaultPermissions, PERMISSION_KEYS, roleOf, type PermissionGrid, type PermissionKey } from '../domain/permissions'
-import type { Tier } from '../domain/tiers'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
 // status is missing until supabase/migrations/005_approval_and_change_log.sql is run; everyone counts as approved then.
 // must_change_password is missing until 006_password_reset.sql is run; member_no and membership_type until 008.
-type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean; member_no?: number | string | null; membership_type?: MembershipType; nationality?: string | null; is_super_admin?: boolean; is_developer?: boolean }
-type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; min_tier: Tier; is_active: boolean }
+type ProfileRow = { id: string; email: string; name: string; phone: string; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean; member_no?: number | string | null; membership_type?: MembershipType; nationality?: string | null; is_super_admin?: boolean; is_developer?: boolean }
+type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; elements?: MembershipType[] | null; is_active: boolean }
 type RedemptionRow = { id: string; user_id: string; promo_id: string; redeemed_at: string }
 type ChangeRow = { id: number; changed_at: string; changed_by: string | null; changed_by_email: string | null; member_id: string | null; member_email: string; field: MemberChange['field']; old_value: string | null; new_value: string | null }
 
@@ -18,8 +17,8 @@ const toNews = (r: NewsRow): NewsPost => ({ id: r.id, title: r.title, body: r.bo
 // Table missing: database step 010 hasn't been run yet.
 const newsMissing = (e: { code?: string } | null) => e?.code === 'PGRST205' || e?.code === '42P01'
 
-const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, isSuperAdmin: r.is_super_admin ?? false, isDeveloper: r.is_developer ?? false, permissions: [], consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE, nationality: r.nationality ?? null })
-const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), minTier: r.min_tier, isActive: r.is_active })
+const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, isAdmin: r.is_admin, isSuperAdmin: r.is_super_admin ?? false, isDeveloper: r.is_developer ?? false, permissions: [], consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE, nationality: r.nationality ?? null })
+const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), elements: r.elements?.length ? r.elements : [...MEMBERSHIP_TYPES], isActive: r.is_active })
 const toRedemption = (r: RedemptionRow): Redemption => ({ id: r.id, userId: r.user_id, promoId: r.promo_id, redeemedAt: r.redeemed_at })
 const toChange = (r: ChangeRow): MemberChange => ({ id: r.id, changedAt: r.changed_at, changedBy: r.changed_by, changedByEmail: r.changed_by_email, memberId: r.member_id, memberEmail: r.member_email, field: r.field, oldValue: r.old_value, newValue: r.new_value })
 
@@ -62,16 +61,6 @@ export function makeSupabaseBackend(): Backend {
     const r = check(res) as { ok?: boolean; message?: string; [k: string]: unknown }
     if (!r?.ok) throw new Error(r?.message ?? 'Something went wrong. Please try again.')
     return r
-  }
-
-  async function loadPoints(): Promise<MembershipPoints | null> {
-    const res = await sb.from('membership_types').select('type, points')
-    // Table missing: database step 008 hasn't been run yet.
-    if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
-    const rows = check(res) as { type: MembershipType; points: number | string }[]
-    const points = { ...DEFAULT_POINTS }
-    for (const r of rows) points[r.type] = Number(r.points)
-    return points
   }
 
   // The points functions answer { ok, error, message, ... } and never raise, so a refusal comes back as data.
@@ -155,20 +144,9 @@ export function makeSupabaseBackend(): Backend {
       const done = await sb.rpc('finish_password_change')
       if (done.error && done.error.code !== 'PGRST202') throw new Error(done.error.message) // PGRST202: 006 not run yet
     },
-    getMembershipPoints: loadPoints,
-    async saveMembershipPoints(points: MembershipPoints) {
-      const current = await loadPoints()
-      if (!current) throw new Error(STEP_008)
-      for (const t of MEMBERSHIP_TYPES) {
-        if (points[t] === current[t]) continue
-        const res = await sb.rpc('set_membership_points', { target_type: t, new_points: points[t] })
-        if (res.error?.code === 'PGRST202') throw new Error(STEP_008)
-        check(res)
-      }
-    },
     async myPromos() {
-      // RLS returns only active promos at or below the caller's tier (or all, for admins).
-      return (check(await sb.from('promo_codes').select('*').order('min_tier')) as PromoRow[]).map(toPromo)
+      // The database returns only active promos for the caller's element (any, for a Super Admin), or all of them for promo managers.
+      return (check(await sb.from('promo_codes').select('*').order('created_at')) as PromoRow[]).map(toPromo)
     },
     async myRedemptions() {
       const { data } = await sb.auth.getUser()
@@ -180,9 +158,6 @@ export function makeSupabaseBackend(): Backend {
     },
     async listClients() {
       return (check(await sb.from('profiles').select('*').order('registered_at', { ascending: false })) as ProfileRow[]).map(toProfile)
-    },
-    async setTier(userId, tier) {
-      check(await sb.rpc('set_member_tier', { target: userId, new_tier: tier }))
     },
     async setMembershipType(userId, type) {
       const res = await sb.rpc('set_member_type', { target: userId, new_type: type })
@@ -283,7 +258,7 @@ export function makeSupabaseBackend(): Backend {
       return (check(await sb.from('promo_codes').select('*').order('created_at')) as PromoRow[]).map(toPromo)
     },
     async savePromo(p) {
-      const row = { code: p.code.trim().toUpperCase(), description: p.description, discount_type: p.discountType, discount_value: p.discountValue, min_tier: p.minTier, is_active: p.isActive }
+      const row = { code: p.code.trim().toUpperCase(), description: p.description, discount_type: p.discountType, discount_value: p.discountValue, elements: p.elements, is_active: p.isActive }
       check(p.id ? await sb.from('promo_codes').update(row).eq('id', p.id) : await sb.from('promo_codes').insert(row))
     },
     async allRedemptions() {

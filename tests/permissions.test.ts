@@ -4,13 +4,22 @@ import { cannotEdit, columnsFor, defaultGrant, defaultPermissions, lockOf, PERMI
 
 // The site's copy of the permission list must match the database step exactly.
 const sql = readFileSync(new URL('../supabase/migrations/014_roles_permissions.sql', import.meta.url), 'utf8')
+const sql015 = readFileSync(new URL('../supabase/migrations/015_elements_as_tier.sql', import.meta.url), 'utf8')
+const removed015 = [...(sql015.match(/delete from public\.permission_keys where key in \(([^)]*)\)/)?.[1] ?? '').matchAll(/'([a-z_.]+)'/g)].map((m) => m[1])
+const relabel015 = new Map([...sql015.matchAll(/update public\.permission_keys set label = '((?:[^']|'')*)'\s+where key = '([a-z_.]+)'/g)]
+  .map((m) => [m[2], m[1].replace(/''/g, "'")] as const))
 const rows = [...sql.matchAll(/\('([a-z_]+\.[a-z_]+)',\s*'([a-z]+)',\s*'((?:[^']|'')*)',\s*(\d+),\s*(true|false),\s*(true|false),\s*(true|false)\)/g)]
   .map((m) => ({ key: m[1], group: m[2], label: m[3].replace(/''/g, "'"), sort: Number(m[4]), sa: m[5] === 'true', admin: m[6] === 'true', member: m[7] === 'true' }))
   .sort((a, b) => a.sort - b.sort)
+  // Database step 015 removes two permissions and rewords three; apply its statements to the list.
+  .filter((r) => !removed015.includes(r.key))
+  .map((r) => ({ ...r, label: relabel015.get(r.key) ?? r.label }))
 
 describe('permission list', () => {
-  test('has 30 permissions, the same as database step 014, in the same order', () => {
-    expect(rows.length).toBe(30)
+  test('has 28 permissions, the same as database steps 014 and 015, in the same order', () => {
+    expect(removed015).toEqual(['members.set_tier', 'settings.membership_points'])
+    expect(relabel015.size).toBe(3)
+    expect(rows.length).toBe(28)
     expect(PERMISSIONS.map((p) => p.key)).toEqual(rows.map((r) => r.key))
   })
   test('same groups, labels and defaults as the database', () => {
@@ -23,7 +32,7 @@ describe('permission list', () => {
 
 describe('locks and roles', () => {
   test('the Developer has everything', () => {
-    expect(defaultPermissions('developer').length).toBe(30)
+    expect(defaultPermissions('developer').length).toBe(28)
     expect(lockOf('developer', 'points.create')).toBe(true)
   })
   test('only the Developer and Super Admins create points or open Permissions', () => {

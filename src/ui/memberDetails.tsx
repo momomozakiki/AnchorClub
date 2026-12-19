@@ -5,7 +5,6 @@ import { countryName } from '../domain/countries'
 import { formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
 import { can } from '../domain/permissions'
 import { cardIdOf, changedMeanwhile, draftChanges, draftOf, EARTH_CARD_TIP, statusLabel, type Draft } from '../domain/memberEdit'
-import { TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { stockError, topUpError } from '../domain/topups'
 import { CountrySelect } from './country'
 import { Alert, Button, MemberElement } from './kit'
@@ -74,7 +73,6 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
         try {
           if (ch.key === 'nationality') await backend.setNationality(c.id, draft.nationality || null)
           if (ch.key === 'membershipType') await backend.setMembershipType(c.id, draft.membershipType)
-          if (ch.key === 'tier') await backend.setTier(c.id, draft.tier)
           done.push(ch.label)
         } catch (e) {
           await onChanged()
@@ -91,9 +89,9 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
   }
 
   const actionText: Record<Action, { ask: string; yes: string; done: string }> = {
-    approve: { ask: `Approve ${c.name}? They can log in and see offers for their tier.`, yes: 'Approve', done: `${c.name} is approved.` },
+    approve: { ask: `Approve ${c.name}? They can log in and see the offers for their element.`, yes: 'Approve', done: `${c.name} is approved.` },
     reject: { ask: `Reject ${c.name}? They won't be able to log in. You can approve them later.`, yes: 'Reject', done: `${c.name} is rejected.` },
-    makeAdmin: { ask: `Make ${c.name} an admin? They will see every member's details and can change tiers, promos and admins.`, yes: 'Make admin', done: `${c.name} is now an admin.` },
+    makeAdmin: { ask: `Make ${c.name} an admin? They will see every member's details and can change elements, promos and admins.`, yes: 'Make admin', done: `${c.name} is now an admin.` },
     removeAdmin: { ask: `Remove admin access from ${c.name}?`, yes: 'Remove admin', done: `${c.name} is no longer an admin.` },
     reset: { ask: `Reset ${c.name}'s password? Their current password stops working. You'll get a temporary password to send them on WhatsApp, and they must choose a new one when they log in.`, yes: 'Reset password', done: '' },
   }
@@ -124,8 +122,8 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
   const canTopUp = mayTopUp && !isMe && c.status === 'approved' && !!account
   const canStock = can(me, 'points.create') && !isMe && c.isAdmin && !c.isSuperAdmin && c.status === 'approved' && !!account
   if (can(me, 'members.reset_password') && !isMe && !c.isAdmin && c.status === 'approved') actions.push('reset')
-  // A Super Admin has no element (they create any element's points), so theirs isn't set.
-  const mayEdit = { nationality: can(me, 'members.edit_details'), membershipType: can(me, 'members.set_type') && !c.isSuperAdmin, tier: can(me, 'members.set_tier') }
+  // A Super Admin has all elements, so theirs isn't set.
+  const mayEdit = { nationality: can(me, 'members.edit_details'), membershipType: can(me, 'members.set_type') && !c.isSuperAdmin }
 
   const select = 'w-full max-w-[13rem] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-base sm:text-sm'
   const editing = mode === 'edit'
@@ -148,11 +146,6 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
             {MEMBERSHIP_TYPES.map((t) => <option key={t} value={t}>{membershipLabel[t]}</option>)}
           </select>
         : <MemberElement p={c} size={28} /> },
-      { label: 'Tier', edit: editing && mayEdit.tier, value: editing && mayEdit.tier
-        ? <select aria-label="Tier" value={draft.tier} onChange={(e) => setDraft({ ...draft, tier: e.target.value as Tier })} className={select}>
-            {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
-          </select>
-        : tierLabel[c.tier] },
     ] },
     { title: 'Account', lines: [
       { label: 'Status', value: <StatusTag status={c.status} /> },
@@ -166,7 +159,7 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
   const ask = asking && asking !== 'discard' ? actionText[asking] : null
   return (
     <Modal page backLabel="Clients" onClose={close} title={<>{c.name}{isMe && <span className="ml-1 text-xs font-normal text-slate-500">(you)</span>}</>}>
-      {editing && <p className="mt-1 text-sm text-slate-600">Editing. Nothing changes until you press Save. Moving a member up a type adds the difference to their points balance{me.isSuperAdmin ? '' : ', from your top-up stock'}.</p>}
+      {editing && <p className="mt-1 text-sm text-slate-600">Editing. Nothing changes until you press Save. The element decides which promo codes the member gets; it doesn't change their points.</p>}
       {msg && <div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
 
       <div className="mt-3 space-y-3">
@@ -213,7 +206,7 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
         </div>
       ) : (
         <div className="mt-4">
-          {(mayEdit.nationality || mayEdit.membershipType || mayEdit.tier) && <Button onClick={startEdit} disabled={busy}>Edit details</Button>}
+          {(mayEdit.nationality || mayEdit.membershipType) && <Button onClick={startEdit} disabled={busy}>Edit details</Button>}
           {(canTopUp || canStock) && (
             <section aria-label="Points actions" className="mt-4">
               <h3 className="mb-2 text-xs font-semibold text-brand-700">Points</h3>

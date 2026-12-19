@@ -2,7 +2,7 @@ import { can, settingsKeys } from '../domain/permissions'
 import type { ReactNode } from 'react'
 import { config } from '../config'
 import type { Profile } from '../data/types'
-import { TierBadge } from './kit'
+import { MembershipBadge } from './kit'
 
 // Navigation for logged-in users: a side bar on screens 768px and wider (Tailwind `md`),
 // and a top bar plus a bottom tab bar on phones. Visitors who aren't logged in keep the top header in App.tsx.
@@ -84,7 +84,7 @@ export function SideNav({ me, path, onLogout, newsDot }: { me: Profile; path: st
             <p className="truncate text-sm font-medium">{me.name}</p>
             <p className="truncate text-xs text-slate-500">{me.email}</p>
           </div>
-          <TierBadge tier={me.tier} />
+          {!me.isSuperAdmin && <MembershipBadge type={me.membershipType} />}
         </a>
         <button onClick={onLogout}
           className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
@@ -102,7 +102,7 @@ export function MobileTopBar({ me, path, onLogout }: { me: Profile; path: string
     <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden">
       <a href="#" className="font-bold text-brand-900">{config.brandName}</a>
       <div className="flex items-center gap-2">
-        <TierBadge tier={me.tier} />
+        {!me.isSuperAdmin && <MembershipBadge type={me.membershipType} />}
         <a href="#profile" aria-label="Profile and password" aria-current={path === '/profile' ? 'page' : undefined}
           className={`rounded-lg p-1.5 hover:bg-slate-100 ${path === '/profile' ? 'text-brand-600' : 'text-slate-600'}`}>
           <Icon name="profile" />

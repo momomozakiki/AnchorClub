@@ -28,8 +28,7 @@ export const PERMISSIONS = [
   { key: 'clients.export', group: 'members', label: 'Export the Clients list as a CSV file', defaults: d(true, true, false) },
   { key: 'members.approve', group: 'members', label: 'Approve or reject sign-ups', defaults: d(true, true, false) },
   { key: 'members.edit_details', group: 'members', label: "Change a member's nationality", defaults: d(true, true, false) },
-  { key: 'members.set_type', group: 'members', label: "Change a member's membership type (adds its points from your top-up stock)", defaults: d(true, true, false) },
-  { key: 'members.set_tier', group: 'members', label: "Change a member's tier (Basic, Silver, Gold)", defaults: d(true, true, false) },
+  { key: 'members.set_type', group: 'members', label: "Change a member's element", defaults: d(true, true, false) },
   { key: 'members.reset_password', group: 'members', label: "Reset a member's password and confirm their email", defaults: d(true, true, false) },
   { key: 'members.admin', group: 'members', label: 'Give or remove admin access', defaults: d(true, false, false) },
   { key: 'changelog.view', group: 'members', label: 'See the member change log', defaults: d(true, true, false) },
@@ -49,10 +48,9 @@ export const PERMISSIONS = [
   { key: 'news.read', group: 'news', label: 'Read News', defaults: d(true, true, true) },
   { key: 'news.post', group: 'news', label: 'Post news', defaults: d(true, true, false) },
   { key: 'news.edit', group: 'news', label: 'Edit, pin or delete news', defaults: d(true, true, false) },
-  { key: 'promos.manage', group: 'promos', label: 'See, add and turn promo codes on or off', defaults: d(true, true, false) },
-  { key: 'offers.use', group: 'promos', label: 'Use promo codes on My offers', defaults: d(true, true, true) },
+  { key: 'promos.manage', group: 'promos', label: 'See, add and turn promo codes on or off, and choose their elements', defaults: d(true, true, false) },
+  { key: 'offers.use', group: 'promos', label: 'Use promo codes for their element on My offers', defaults: d(true, true, true) },
   { key: 'settings.whatsapp', group: 'settings', label: 'Business WhatsApp number', defaults: d(true, true, false) },
-  { key: 'settings.membership_points', group: 'settings', label: 'Points for each membership type', defaults: d(true, false, false) },
   { key: 'permissions.manage', group: 'settings', label: 'Permissions page', defaults: d(true, false, false) },
 ] as const satisfies readonly { key: string; group: PermGroup; label: string; defaults: Defaults }[]
 
@@ -118,7 +116,7 @@ export const can = (me: { permissions?: readonly string[] } | null | undefined, 
 export const isStaff = (me: { permissions?: readonly string[] } | null | undefined) =>
   can(me, 'clients.view') || can(me, 'promos.manage') || settingsKeys.some((k) => can(me, k))
 
-export const settingsKeys: PermissionKey[] = ['settings.whatsapp', 'settings.membership_points', 'permissions.manage']
+export const settingsKeys: PermissionKey[] = ['settings.whatsapp', 'permissions.manage']
 
 export interface PermissionCell {
   on: boolean

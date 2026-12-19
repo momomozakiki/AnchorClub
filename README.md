@@ -3,15 +3,15 @@
 > **Going live?** [Go-live cost and handover plan](https://claude.ai/artifact/FfcTho1N58btnxR3YK3VVR) (private: only the repository owner can open it). Costs, domain options and a handover checklist.
 
 Clients register → their details go into a real Postgres database → you get a WhatsApp message →
-each client sees only the promo codes their tier (Basic / Silver / Gold) allows. There's also an admin page for
-searching clients, changing tiers, managing promos and exporting a CSV.
+each client sees only the promo codes for their element (金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth), which is their
+membership tier. There's also an admin page for searching clients, changing elements, managing promos and exporting a CSV.
 
 **Total cost: $0.** No server to rent or maintain.
 
 | Piece | Service (free tier) | Job |
 |---|---|---|
 | Website | GitHub Pages (or Cloudflare Pages / Netlify) | Serves the static React site |
-| Database + login | Supabase (Postgres + Auth) | Stores clients/promos, hashes passwords, **enforces tier rules** |
+| Database + login | Supabase (Postgres + Auth) | Stores clients/promos, hashes passwords, **enforces the promo-by-element rules** |
 | WhatsApp alert | Formspree + its WhatsApp plugin | Forwards each new registration to your phone |
 | WhatsApp chat | WhatsApp click-to-chat link (`wa.me`) | The Join button also opens WhatsApp with the member's details pre-filled; they tap Send. Admins change the number on the Admin page (stored in `site_settings`) |
 
@@ -26,7 +26,7 @@ npm run dev        # open the URL it prints
 With no `.env`, the site runs in **demo mode**: data is kept in your browser only. Demo logins:
 `admin@demo.test / admin1234` (Developer, ID 00000000), `super@demo.test / admin1234` (Super Admin),
 `helper@demo.test / admin1234` (admin with top-up stock),
-`silver@demo.test / member1234`, `gold@demo.test / member1234`. In demo mode any 6 digits work as the points PIN.
+`wood@demo.test / member1234`, `water@demo.test / member1234`. In demo mode any 6 digits work as the points PIN.
 The live site never includes demo mode: when `.env.production` has the Supabase values, `npm run build`
 leaves the demo code and these logins out (a check on every pull request makes sure of it).
 
@@ -98,8 +98,8 @@ If only 007 is missing, the reset still works and the pop-up says the member may
 ## Managing admins
 The first admin is set once with the SQL command above. After that, open **Admin** on the site and use the
 **Admin** switch next to any approved member. The database refuses removing your own admin access or the last admin.
-The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, membership type,
-tier, admin and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
+The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, element,
+nationality, admin and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
 
 The Clients page shows members as a **Table** (one row each) or as compact **Cards**. Both only show: nothing can be
 changed there by a stray tap. **Columns** (or pressing and holding a table heading) picks what both show, such as
@@ -108,8 +108,8 @@ Tap a heading to sort. The layout and columns are kept on each phone or computer
 balance, read with the admin read right from `009_points_transfers.sql`.
 
 Tap a member to open their **full details** on a page of its own (Back returns to Clients), grouped into Member details, Points, Membership and Account. It opens
-read-only. **Edit details** turns Nationality, Membership and Tier into lists and shows what will change ("Tier: Basic →
-Silver"); nothing is saved until **Save changes**, and **Cancel** or closing (which asks first) drops the changes. Save
+read-only. **Edit details** turns Nationality and Membership into lists and shows what will change ("Membership: 金 Gold →
+木 Wood"); nothing is saved until **Save changes**, and **Cancel** or closing (which asks first) drops the changes. Save
 writes only what changed, refuses if another admin changed the same field meanwhile, and says what was saved or what
 failed. **Approve**, **Reject**, **Make admin**, **Remove admin** and **Reset password** are separate actions that ask once
 in the pop-up. Every change is in Recent changes.
@@ -134,18 +134,22 @@ membership types; members who already exist are numbered in the order they joine
 `010_news.sql` for the News & Affairs page, `011_security_hardening.sql` for the security fixes,
 `012_nationality.sql` for members' nationality (members who already exist start empty; admins set it on the Clients page),
 `013_super_admin_topups.sql` for the Super Admin and top-ups (see `docs/topups.md`), then `014_roles_permissions.sql` for
-roles, permissions, Earth Card ID 0 and the five elements (see `docs/roles-permissions.md`), then the go-live steps in `supabase/go-live/`.
+roles, permissions, Earth Card ID 0 and the five elements (see `docs/roles-permissions.md`), then the go-live steps in `supabase/go-live/`,
+then `015_elements_as_tier.sql` (the element is the membership tier, promo codes by element) and go-live step
+`3_remove_sample_promos.sql`.
 
-## Earth Card ID No. and membership types
+## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`
   next to their member UUID. Admin pages show the same number with the short label **Card ID** (`Card ID : 00000001`). The database gives the next number at sign-up. Members can't choose or change it; only the owner can
   move one, in the SQL Editor (database step 014). The Developer is 00000000. A number is not given out again after a
   member is deleted, except once at go-live, when the test accounts are removed and numbering starts again after 00000001.
-- Every member has one **membership type**, one of the five elements: 金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth
+- Every member has one **element**, which is their membership tier: 金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth
   (database step 014; before it the types were Fire, Wind, Wood, Water and Earth). New members start as 金 Gold; admins change it on the Clients page, and each change is in Recent changes.
-  It is separate from the Basic / Silver / Gold tier, which still decides which promos a member sees.
-- Each type comes with **membership points**, set on Admin → Settings. They start at 金 Gold 1,000,000,
-  木 Wood 3,000,000, 水 Water 7,000,000, 火 Fire 10,000,000 and 土 Earth 12,000,000.
+  The old Basic / Silver / Gold tier is gone (database step 015); old tier lines stay in Recent changes.
+- Each **promo code** lists the elements it is for (one to five; new codes are for all five until the admin unticks some).
+  A member sees and uses a code only when their element is on its list. A Super Admin has all elements, so they can use any code.
+  Admins choose the elements when they add a code, and change them with **Change elements** on Admin → Promo codes.
+- An element **adds no points**. Points come only from top-ups (see `docs/topups.md`).
 
 ## News & Affairs 多管闲事
 The **News** tab shows announcements to every approved member, pinned posts first, then the newest. Admins see
@@ -175,7 +179,7 @@ It needs `009_points_transfers.sql`. How it works and how it is kept safe: [docs
 ## How it's built (layers)
 ```
 src/ui/        presentation: pages + Tailwind components
-src/domain/    business rules: tiers, eligibility, validation (no framework imports)
+src/domain/    business rules: promos by element, eligibility, validation (no framework imports)
 src/data/      data access: Backend interface, Supabase + demo implementations, WhatsApp notifier
 supabase/      the real security boundary: tables, constraints, RLS policies, triggers,
                and functions/admin-reset-password (the one step that needs the secret key)
@@ -183,7 +187,7 @@ supabase/      the real security boundary: tables, constraints, RLS policies, tr
 
 ## Security notes
 - The anon key is public by design; **Row Level Security** is what stops a client from reading others' data,
-  upgrading their own tier, seeing or redeeming higher-tier promos, or creating promos. All of this is tested.
+  changing their own element, seeing or redeeming promos for another element, or creating promos. All of this is tested.
 - Passwords are handled by Supabase Auth (hashed); the app never stores or sends them. Temporary passwords from an
   admin reset are made in the Edge Function, shown once to the admin, and never stored or logged.
 - Registration is refused at the database level unless the consent box is ticked; `consent_at` records it.

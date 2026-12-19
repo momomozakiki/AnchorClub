@@ -13,11 +13,10 @@ Full research and plan: the Claude Doc "AnchorClub QR point transfers: research,
 - Like Touch 'n Go's Money Packet: a code works once, can't be collected by its maker, expires and refunds by itself.
 - **History** shows every movement with the balance after it.
 
-## Points balance and membership points
+## Points balance
 The transferable balance is its own number. It starts at 0 for every member. From database step 013 only the Super Admin
 creates points, and admins top up members from a top-up stock the Super Admin gives them: see [topups.md](topups.md).
-The membership points per type (Fire 1,000,000 and so on) stay as they are and are not moved by transfers.
-This is the first thing for the owner to confirm before going live.
+From database step 015 an element (the membership tier) adds no points; it decides which promo codes a member gets.
 
 ## Security (all in `supabase/migrations/009_points_transfers.sql`)
 - Members can't write any points table. Every change goes through database functions that check who is calling.

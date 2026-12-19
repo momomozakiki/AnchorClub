@@ -1,13 +1,25 @@
 // Pure business rules: no React, no Supabase, no fetch.
-// The same ordering is enforced in the database by public.tier_rank() (supabase/schema.sql).
-export const TIERS = ['basic', 'silver', 'gold'] as const
-export type Tier = (typeof TIERS)[number]
+// The membership tier is the element (database step 015; the Basic / Silver / Gold tier is gone).
+// Each promo code lists the elements it is for, and a member sees and uses a code when their element
+// is on the list. A Super Admin (or the Developer) has all elements, so they can use any code.
+// The database enforces the same rule (public._promo_for_me).
+import { MEMBERSHIP_TYPES, elementName, type MembershipType } from './membership'
 
-export const tierRank = (t: Tier) => TIERS.indexOf(t)
+/** May this member see and use this code? (Managers also see codes that are off, on the Promo codes page.) */
+export function isForMember(p: { isActive: boolean; elements: readonly MembershipType[] },
+  m: { membershipType: MembershipType; isSuperAdmin?: boolean }) {
+  return p.isActive && (!!m.isSuperAdmin || p.elements.includes(m.membershipType))
+}
 
-export const isEligible = (userTier: Tier, minTier: Tier) => tierRank(userTier) >= tierRank(minTier)
+/** True when a code is for all five elements. */
+export const isForAllElements = (elements: readonly MembershipType[]) => MEMBERSHIP_TYPES.every((t) => elements.includes(t))
 
-export const tierLabel: Record<Tier, string> = { basic: 'Basic', silver: 'Silver', gold: 'Gold' }
+/** The elements a code is for, in the usual order and without repeats. */
+export const sortElements = (elements: readonly MembershipType[]) => MEMBERSHIP_TYPES.filter((t) => elements.includes(t))
+
+/** "All elements", or "Wood, Water". */
+export const elementsText = (elements: readonly MembershipType[]) =>
+  isForAllElements(elements) ? 'All elements' : sortElements(elements).map((t) => elementName[t]).join(', ')
 
 export function formatDiscount(type: 'percentage' | 'fixed', value: number) {
   return type === 'percentage' ? `${value}% off` : `$${value.toFixed(2)} off`
