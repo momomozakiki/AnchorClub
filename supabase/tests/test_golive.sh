@@ -1,31 +1,66 @@
 #!/usr/bin/env bash
 # Rehearses the go-live on a throwaway LOCAL Postgres database shaped like the live project:
-# today's schema before 013, 8 approved members (4 of them admins, all Fire), then 013 and the go-live
-# steps, each run twice. Never point this at the live Supabase project.
+# the live schema before 013 (or today's schema.sql), 8 approved Fire members (IDs 1, 2, 4 and 5
+# admins), then migrations 013 and 014 and the go-live steps, each run twice.
+# Never point this at the live Supabase project.
+#
+#   usage: supabase/tests/test_golive.sh [base-schema.sql]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 DB="${GOLIVE_TEST_DB:-golivetest}"
 BASE="${1:-supabase/schema.sql}"
 export PGOPTIONS="-c client_min_messages=warning"
 PSQL="psql -q -X -v ON_ERROR_STOP=1 -d $DB"
-dropdb --if-exists "$DB"; createdb "$DB"
-$PSQL -f supabase/tests/supabase_stub.sql -f "$BASE" > /dev/null
-$PSQL > /dev/null <<'SQL'
+fail=0
+check() { if [ "$($PSQL -t -A -c "$2")" = "t" ]; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
+
+live_copy() {
+  dropdb --if-exists "$DB"; createdb "$DB"
+  $PSQL -f supabase/tests/supabase_stub.sql -f "$BASE" > /dev/null
+  $PSQL > /dev/null <<'SQL'
 insert into auth.users (email, encrypted_password, raw_user_meta_data)
 select 'm' || i || '@test.local', 'h', jsonb_build_object('name', 'Member ' || i, 'phone', '+6511111111', 'consent', true)
 from generate_series(1, 8) i;
+insert into auth.identities (user_id) select id from auth.users;
 update public.profiles set status = 'approved';
 update public.profiles set is_admin = true where member_no in (1, 2, 4, 5);
+update public.profiles set membership_type = 'fire';
 SQL
-$PSQL -f supabase/migrations/013_super_admin_topups.sql > /dev/null
-$PSQL -f supabase/go-live/013_go_live.sql > /dev/null
-$PSQL -f supabase/migrations/013_super_admin_topups.sql > /dev/null
-$PSQL -f supabase/go-live/013_go_live.sql > /dev/null
-fail=0
-check() { if [ "$($PSQL -t -A -c "$2")" = "t" ]; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
-check "member 1 is the only Super Admin" "select count(*) = 1 and bool_and(member_no = 1) from public.profiles where is_super_admin"
-check "each of the 8 members has 1,000,000 points, once" "select count(*) = 8 and bool_and(balance = 1000000 and type_credited = 1000000) from public.point_accounts"
-check "one Membership: Fire line each in their history" "select count(*) = 8 and bool_and(note = 'Membership: Fire') from public.point_ledger where kind = 'type_issue'"
-check "running the go-live twice added nothing more" "select sum(balance) = 8000000 from public.point_accounts"
+  for f in 013_super_admin_topups 013_super_admin_topups 014_roles_permissions 014_roles_permissions; do
+    $PSQL -f supabase/migrations/$f.sql > /dev/null
+  done
+}
+
+echo "== With step 1 (keep only the two of you)"
+live_copy
+before_dev=$($PSQL -t -A -c "select id from public.profiles where member_no = 1")
+before_sa=$($PSQL -t -A -c "select id from public.profiles where member_no = 4")
+for f in 1_backup_and_remove_test_accounts 1_backup_and_remove_test_accounts 2_roles_ids_points 2_roles_ids_points 1_backup_and_remove_test_accounts; do
+  $PSQL -f supabase/go-live/$f.sql > /dev/null
+done
+check "only the two accounts are left" "select count(*) = 2 from auth.users"
+check "the developer is 00000000, Developer and Super Admin" "select member_no = 0 and is_developer and is_super_admin from public.profiles where id = '$before_dev'"
+check "the second Super Admin is 00000001" "select member_no = 1 and is_super_admin and not is_developer from public.profiles where id = '$before_sa'"
+check "the 6 removed accounts are in the backup, logins too" "select (select count(*) from backup_2026_12_19.profiles) = 6 and (select count(*) from backup_2026_12_19.auth_users) = 6 and (select count(*) from backup_2026_12_19.auth_identities) = 6"
+check "their logins are gone" "select count(*) = 2 from auth.identities"
+check "the change log keeps only lines about the two of you" "select bool_and(member_id in ('$before_dev', '$before_sa')) from public.member_changes"
+check "the ID moves are in the change log" "select count(*) = 2 from public.member_changes where field = 'card_id'"
+check "each Fire member got 10,000,000 points once" "select count(*) = 2 and bool_and(balance = 10000000 and type_credited = 10000000) from public.point_accounts"
+check "the history says Membership: 火 Fire" "select count(*) = 2 and bool_and(note = 'Membership: 火 Fire') from public.point_ledger where kind = 'type_issue'"
 check "history matches every balance" "select bool_and(a.balance = coalesce((select sum(amount) from public.point_ledger l where l.member_id = a.member_id and l.account = 'points'), 0)) from public.point_accounts a"
+$PSQL > /dev/null <<'SQL'
+insert into auth.users (email, encrypted_password, raw_user_meta_data)
+values ('new@test.local', 'h', '{"name": "New Member", "phone": "+6511111111", "consent": true}');
+SQL
+check "the next sign-up is 00000002, at Gold" "select member_no = 2 and membership_type = 'gold' and not is_admin from public.profiles where email = 'new@test.local'"
+check "the backup can't be read from the website" "select not has_schema_privilege('authenticated', 'backup_2026_12_19', 'usage')"
+
+echo "== Without step 1 (keep everyone)"
+live_copy
+for f in 2_roles_ids_points 2_roles_ids_points; do $PSQL -f supabase/go-live/$f.sql > /dev/null; done
+check "all 8 accounts stay" "select count(*) = 8 from public.profiles"
+check "IDs 0 and 1, and number 4 left empty" "select array_agg(member_no order by member_no) = '{0,1,2,3,5,6,7,8}' from public.profiles"
+$PSQL > /dev/null -c "insert into auth.users (email, encrypted_password, raw_user_meta_data) values ('new@test.local', 'h', '{\"name\": \"New Member\", \"phone\": \"+6511111111\", \"consent\": true}')"
+check "the next sign-up is 00000009" "select member_no = 9 from public.profiles where email = 'new@test.local'"
+check "each of the 8 Fire members got 10,000,000 once" "select count(*) filter (where balance = 10000000) = 8 from public.point_accounts"
 exit $fail

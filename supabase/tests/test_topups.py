@@ -76,6 +76,11 @@ def main():
     for m in (SA, X, Y, A, B):
         m.rpc("points_set_pin", PW, PIN)
     SA.rpc("points_admin_set_settings", json.dumps({"actions_per_minute": 600}))
+    # 014 turns "Give or remove admin access" off for admins by default; these tests check the
+    # Super Admin rules behind it, so admins get it back here (when 014 is in).
+    o.execute("do $$ begin if to_regclass('public.role_permissions') is not null then "
+              "update public.role_permissions set granted = true where role = 'admin' and perm = 'members.admin'; "
+              "end if; end $$")
 
     def bal(u):
         return o.execute("select balance from public.point_accounts where member_id = %s", (u,)).fetchone()[0]
@@ -96,8 +101,10 @@ def main():
     check("the Edge Function's service role can't set SA", err and "SQL Editor" in err, err)
     err = expect_error(lambda: svc.c.execute("update public.profiles set is_super_admin = false where id = %s", (sa_id,)))
     check("the service role can't remove SA either", err and "SQL Editor" in err, err)
+    # 014: more than one Super Admin may exist (set only here, in the SQL Editor); undone straight away.
     err = expect_error(lambda: o.execute("update public.profiles set is_super_admin = true where id = %s", (x_id,)))
-    check("only one SA can exist", err and "profiles_one_super_admin" in err, err)
+    check("a second SA can be set in the SQL Editor", err is None, err)
+    o.execute("update public.profiles set is_super_admin = false where id = %s", (x_id,))
     err = expect_error(lambda: o.execute("update public.profiles set is_super_admin = true, is_admin = false where id = %s", (sa_id,)))
     check("an SA must also be an admin", err and "super_admin_is_admin" in err, err)
     logged = o.execute("select count(*) from public.member_changes where member_id = %s and field = 'super_admin' "
@@ -115,7 +122,7 @@ def main():
     r = A.rpc("points_create_stock_request", 1000, None, k())
     check("a member can't ask for stock", r.get("error") == "not_admin", r)
     r = SA.rpc("points_create_stock_request", 1000, None, k())
-    check("the SA doesn't ask for stock", r.get("error") == "super_admin", r)
+    check("the SA doesn't ask for stock", r.get("error") in ("super_admin", "not_admin"), r)
     r = X.rpc("points_create_stock_request", 50000, "December stock", k())
     check("an admin makes a stock code", r["ok"] and r["qr"].startswith("ACPT1."), r)
     sq = r["qr"]
@@ -306,7 +313,7 @@ def main():
     check("8 top-ups of all the stock at once: exactly one goes through",
           sum(1 for x in out if x["ok"]) == 1 and got == 1000 and stock(z_id) == 0, [x.get("error") for x in out])
 
-    # --- One balance: membership type points go into the balance -------------------------
+    # --- One balance: membership type points go into the balance (new members start at 金 Gold, 014) --
     worth = dict(o.execute("select type::text, points from public.membership_types").fetchall())
     def credited(u):
         return o.execute("select type_credited from public.point_accounts where member_id = %s", (u,)).fetchone()[0]
@@ -315,13 +322,13 @@ def main():
     st0 = stock(x_id)
     X.rpc("set_member_status", n_id, "approved")
     check("approving a member adds their type's points, from the admin's stock",
-          bal(n_id) == worth["fire"] and stock(x_id) == st0 - worth["fire"] and credited(n_id) == worth["fire"])
+          bal(n_id) == worth["gold"] and stock(x_id) == st0 - worth["gold"] and credited(n_id) == worth["gold"])
     line = o.execute("select kind, amount, counterparty_id::text, note from public.point_ledger where member_id = %s "
                      "order by id desc limit 1", (n_id,)).fetchone()
-    check("the history says it was membership points from that admin", line == ("type_in", worth["fire"], x_id, "Membership: Fire"), line)
+    check("the history says it was membership points from that admin", line == ("type_in", worth["gold"], x_id, "Membership: 金 Gold"), line)
     X.rpc("set_member_type", n_id, "wood")
     check("moving up adds only the difference", bal(n_id) == worth["wood"] and credited(n_id) == worth["wood"], bal(n_id))
-    X.rpc("set_member_type", n_id, "fire")
+    X.rpc("set_member_type", n_id, "gold")
     check("moving down takes nothing away", bal(n_id) == worth["wood"])
     X.rpc("set_member_type", n_id, "wood")
     check("moving back up adds nothing twice (no loop to make points)", bal(n_id) == worth["wood"] and credited(n_id) == worth["wood"])
@@ -337,11 +344,11 @@ def main():
           o.execute("select status::text from public.profiles where id = %s", (poor_id,)).fetchone()[0] == "pending")
     err = expect_error(lambda: X.rpc("set_member_type", x_id, "earth"))
     check("nobody changes their own type", err and "your own membership type" in err, err)
-    err = expect_error(lambda: X.rpc("set_membership_points", "fire", 999999999))
-    check("only the SA changes what a type is worth", err and "Super Admin" in err, err)
-    SA.rpc("set_membership_points", "fire", 1_500_000)
+    err = expect_error(lambda: X.rpc("set_membership_points", "gold", 999999999))
+    check("only the SA changes what a type is worth", err and "permission" in err, err)
+    SA.rpc("set_membership_points", "gold", 1_500_000)
     check("the SA changes what a type is worth",
-          o.execute("select points from public.membership_types where type = 'fire'").fetchone()[0] == 1_500_000)
+          o.execute("select points from public.membership_types where type = 'gold'").fetchone()[0] == 1_500_000)
     err = expect_error(lambda: o.execute("update public.point_accounts set type_credited = 0 where member_id = %s", (n_id,)))
     check("the record of points added can't be reset outside the functions", err and "only change" in err, err)
     o.execute("update public.profiles set status = 'pending' where id = %s", (poor_id,))

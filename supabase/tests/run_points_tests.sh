@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the points transfer tests (009) and the Super Admin / top-up tests (013)
+# Runs the points transfer tests (009), the Super Admin / top-up tests (013) and the
+# roles and permissions tests (014)
 # on a throwaway LOCAL Postgres database. Never point this at the live Supabase project.
 #
 #   needs: PostgreSQL 14+ with pgcrypto, Python 3 with psycopg (pip install "psycopg[binary]")
@@ -20,6 +21,9 @@ fresh() {
   # The migration must also be safe to run twice.
   $PSQL -f supabase/migrations/013_super_admin_topups.sql > /dev/null
   $PSQL -f supabase/migrations/013_super_admin_topups.sql > /dev/null
+  # 014 (roles and permissions) goes on top, also twice.
+  $PSQL -f supabase/migrations/014_roles_permissions.sql > /dev/null
+  $PSQL -f supabase/migrations/014_roles_permissions.sql > /dev/null
 }
 
 fresh
@@ -31,4 +35,6 @@ echo "PASS 009 refuses to run again after 013"
 POINTS_TEST_DSN="dbname=$DB" python3 supabase/tests/test_points.py
 fresh
 POINTS_TEST_DSN="dbname=$DB" python3 supabase/tests/test_topups.py
+fresh
+POINTS_TEST_DSN="dbname=$DB" python3 supabase/tests/test_permissions.py
 python3 supabase/tests/check_app_calls.py

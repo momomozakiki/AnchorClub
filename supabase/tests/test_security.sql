@@ -101,9 +101,9 @@ insert into public.news_posts (title, body) values ('Hello', 'First post');
 select pg_temp.ok((select created_by_name = 'Ada Admin' from public.news_posts), 'admin can post News (stamp trigger fires)');
 select pg_temp.ok((select count(*) = 2 from public.profiles), 'admin still sees every profile');
 select public.set_member_tier('00000000-0000-0000-0000-00000000000b', 'silver');
-select public.set_member_type('00000000-0000-0000-0000-00000000000b', 'wind');
+select public.set_member_type('00000000-0000-0000-0000-00000000000b', 'gold');
 select public.set_member_status('00000000-0000-0000-0000-00000000000b', 'approved');
-select pg_temp.ok((select tier = 'silver' and membership_type = 'wind' from public.profiles where email = 'bob@test.local'), 'admin buttons still change tier and type (second lock lets them through)');
+select pg_temp.ok((select tier = 'silver' and membership_type = 'gold' from public.profiles where email = 'bob@test.local'), 'admin buttons still change tier and type (second lock lets them through)');
 select pg_temp.expect_error($$update public.profiles set tier = 'gold' where email = 'bob@test.local'$$, 'admin edits a member row directly instead of using the admin buttons');
 reset role;
 

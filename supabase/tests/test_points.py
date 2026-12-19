@@ -401,7 +401,7 @@ def main():
     accounts = adm.c.execute("select count(*) from public.points_admin_accounts()").fetchone()[0]
     check("admin sees every balance", accounts >= 7, accounts)
     err = expect_error(lambda: A.c.execute("select * from public.points_admin_accounts()").fetchall())
-    check("member can't list every balance", err and "Only admins" in err, err)
+    check("member can't list every balance", err and "permission" in err, err)
 
     print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
     if FAILED:
