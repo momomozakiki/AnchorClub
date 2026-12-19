@@ -2,12 +2,12 @@ import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { config } from '../config'
 import { DEFAULT_POINTS, MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import type { Tier } from '../domain/tiers'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
 // status is missing until supabase/migrations/005_approval_and_change_log.sql is run; everyone counts as approved then.
 // must_change_password is missing until 006_password_reset.sql is run; member_no and membership_type until 008.
-type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean; member_no?: number | string | null; membership_type?: MembershipType }
+type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean; member_no?: number | string | null; membership_type?: MembershipType; nationality?: string | null }
 type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; min_tier: Tier; is_active: boolean }
 type RedemptionRow = { id: string; user_id: string; promo_id: string; redeemed_at: string }
 type ChangeRow = { id: number; changed_at: string; changed_by: string | null; changed_by_email: string | null; member_id: string | null; member_email: string; field: MemberChange['field']; old_value: string | null; new_value: string | null }
@@ -17,7 +17,7 @@ const toNews = (r: NewsRow): NewsPost => ({ id: r.id, title: r.title, body: r.bo
 // Table missing: database step 010 hasn't been run yet.
 const newsMissing = (e: { code?: string } | null) => e?.code === 'PGRST205' || e?.code === '42P01'
 
-const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE })
+const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE, nationality: r.nationality ?? null })
 const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), minTier: r.min_tier, isActive: r.is_active })
 const toRedemption = (r: RedemptionRow): Redemption => ({ id: r.id, userId: r.user_id, promoId: r.promo_id, redeemedAt: r.redeemed_at })
 const toChange = (r: ChangeRow): MemberChange => ({ id: r.id, changedAt: r.changed_at, changedBy: r.changed_by, changedByEmail: r.changed_by_email, memberId: r.member_id, memberEmail: r.member_email, field: r.field, oldValue: r.old_value, newValue: r.new_value })
@@ -35,6 +35,7 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
   return res.data as T
 }
 
+const STEP_012 = 'Database update needed: run supabase/migrations/012_nationality.sql in the Supabase SQL Editor.'
 const STEP_008 = 'Database update needed: run supabase/migrations/008_earth_card_and_membership.sql in the Supabase SQL Editor.'
 
 export function makeSupabaseBackend(): Backend {
@@ -78,7 +79,7 @@ export function makeSupabaseBackend(): Backend {
       const { data, error } = await sb.auth.signUp({
         email: i.email.trim(),
         password: i.password,
-        options: { data: { name: i.name.trim(), phone: i.phone.trim(), consent: i.consent } },
+        options: { data: { name: i.name.trim(), phone: i.phone.trim(), nationality: i.nationality, consent: i.consent } },
       })
       if (error) {
         if (error.code === 'user_already_exists' || /already registered/i.test(error.message)) throw new Error(MSG.alreadyRegistered)
@@ -159,6 +160,11 @@ export function makeSupabaseBackend(): Backend {
       if (res.error?.code === 'PGRST202') throw new Error(STEP_008)
       check(res)
     },
+    async setNationality(userId, nationality) {
+      const res = await sb.rpc('set_member_nationality', { target: userId, new_nationality: nationality ?? '' })
+      if (res.error?.code === 'PGRST202') throw new Error(STEP_012)
+      check(res)
+    },
     async setAdmin(userId, makeAdmin) {
       check(await sb.rpc('set_member_admin', { target: userId, make_admin: makeAdmin }))
     },
@@ -183,6 +189,17 @@ export function makeSupabaseBackend(): Backend {
       if (!res?.password) throw new Error('Could not reset the password. Please try again.')
       // An older copy of the function doesn't say, so null: show no warning.
       return { password: res.password, loggedOut: res.loggedOut === 'yes' ? true : res.loggedOut === 'no' ? false : null }
+    },
+    async listPointAccounts() {
+      // Admins can read every row (policy "read own points or admin" in 009_points_transfers.sql).
+      const res = await sb.from('point_accounts').select('member_id, balance, frozen')
+      // Table missing: database step 009 hasn't been run yet.
+      if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
+      const out: Record<string, PointAccount> = {}
+      for (const r of check(res) as { member_id: string; balance: number | string; frozen: boolean }[]) {
+        out[r.member_id] = { balance: Number(r.balance), frozen: r.frozen }
+      }
+      return out
     },
     async listChanges() {
       const res = await sb.from('member_changes').select('*').order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(50)

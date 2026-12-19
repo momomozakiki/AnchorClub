@@ -99,6 +99,20 @@ The first admin is set once with the SQL command above. After that, open **Admin
 The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, membership type,
 tier, admin and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
 
+The Clients page shows members as a **Table** (one row each) or as **Cards**. In the table, **Columns** (or pressing and
+holding any heading) picks what to show, such as Points balance, Membership points, Phone or Email; the name always stays
+on the left while a phone slides the table sideways. Tap a heading to sort. The layout and columns are kept on each phone
+or computer. Points balance is the QR transfers balance, read with the admin read right from `009_points_transfers.sql`
+(no database change). Tap a member's name or row for a pop-up with all their details and every admin action.
+Tests for the column, sort, phone and nationality rules: `bun test tests/`.
+
+**Sign-up** asks for nationality and the phone as a country code plus the number. Singapore and its neighbours
+(Singapore, Malaysia, Indonesia, Vietnam, Thailand, Philippines, Brunei, Cambodia, Laos, Myanmar, Timor-Leste) come
+first in both lists, then every country A to Z; the phone code starts at Singapore and follows the nationality chosen.
+The phone is saved as, for example, `+65 8316 6156`. Nationality is a two-letter code (`SG`), shown as the country name
+and kept for membership statistics; admins can change it, and each change is in Recent changes. Database rule tests:
+`supabase/tests/run_nationality_tests.sh` on a throwaway local Postgres (never the live project).
+
 ## Database updates
 If you ran `schema.sql` before a new feature was added, run the matching file from `supabase/migrations/` once
 in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_settings.sql` for the editable WhatsApp number,
@@ -108,7 +122,8 @@ Reset password button, which also needs the Edge Function described above, `007_
 also logs the member out everywhere, `008_earth_card_and_membership.sql` for Earth Card ID numbers and
 membership types; members who already exist are numbered in the order they joined and start as Fire),
 `009_points_transfers.sql` for point transfers in the phone app (see `docs/points-transfers.md`),
-`010_news.sql` for the News & Affairs page.
+`010_news.sql` for the News & Affairs page, `011_security_hardening.sql` for the security fixes,
+`012_nationality.sql` for members' nationality (members who already exist start empty; admins set it on the Clients page).
 
 ## Earth Card ID No. and membership types
 - Every member has an **Earth Card ID No.**, shown on their Profile page as `[ Earth Card ID No. 00000001 ]`

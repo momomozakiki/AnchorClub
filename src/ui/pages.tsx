@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { config, isDemoMode } from '../config'
 import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
-import { MSG, type MemberChange, type MembershipPoints, type MemberStatus, type Profile, type Promo, type Redemption } from '../data/types'
+import { MSG, type MemberChange, type MembershipPoints, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
 import { DEFAULT_POINTS, earthCardLabel, earthCardNo, formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
+import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, Field, MembershipBadge, PasswordField, TierBadge } from './kit'
+import { ColumnsDialog, HeadCell, Modal } from './memberTable'
+import { CountrySelect } from './country'
+import { countryName, DEFAULT_COUNTRY, joinPhone } from '../domain/countries'
 import skyPhone from '../assets/sky-phone.webp'
 import skyWide from '../assets/sky-wide.webp'
 
@@ -95,12 +99,15 @@ function YouTubeChannel() {
 }
 
 export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile) => void; waNumber: string }) {
-  const [f, setF] = useState<RegistrationForm>({ name: '', email: '', phone: '', password: '', confirm: '', consent: false })
+  const [f, setF] = useState<RegistrationForm>({ name: '', email: '', phoneCountry: DEFAULT_COUNTRY, phoneLocal: '', nationality: '', password: '', confirm: '', consent: false })
+  // Until the member picks a phone country code, it follows the nationality they choose.
+  const [codeTouched, setCodeTouched] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const set = (k: keyof RegistrationForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  const selectCls = (bad: boolean) => `rounded-lg border bg-white px-3 py-2 text-base outline-none focus:ring-2 focus:ring-brand-600/40 sm:text-sm ${bad ? 'border-red-400' : 'border-slate-300'}`
 
   const [waLink, setWaLink] = useState<string | null>(null)
 
@@ -117,7 +124,7 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
     if (waWindow) waWindow.opener = null
     try {
       // The second copy of the password stays in the form; only the saved fields go on.
-      const input: RegistrationInput = { name: f.name, email: f.email, phone: f.phone, password: f.password, consent: f.consent }
+      const input: RegistrationInput = { name: f.name, email: f.email, phone: joinPhone(f.phoneCountry, f.phoneLocal)!, nationality: f.nationality, password: f.password, consent: f.consent }
       const res = await backend.register(input)
       void notifyNewRegistration(input, 'basic') // never blocks or fails the signup
       const link = whatsappLink(waNumber, registrationMessage(input))
@@ -142,13 +149,31 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
         <Field id="name" label="Full name" value={f.name} onChange={set('name')} error={errors.name} autoComplete="name" />
         <Field id="email" label="Email" type="email" value={f.email} onChange={set('email')} error={errors.email} autoComplete="email" />
-        <Field id="phone" label="Phone (with country code)" type="tel" placeholder="+60 12 345 6789" value={f.phone} onChange={set('phone')} error={errors.phone} autoComplete="tel" />
+        <div className="space-y-1">
+          <label htmlFor="nationality" className="block text-sm font-medium text-slate-700">Nationality</label>
+          <CountrySelect id="nationality" placeholder="Choose your nationality" value={f.nationality}
+            onChange={(e) => setF({ ...f, nationality: e.target.value, phoneCountry: codeTouched || !e.target.value ? f.phoneCountry : e.target.value })}
+            aria-invalid={!!errors.nationality} aria-describedby={errors.nationality ? 'nationality-err' : undefined} className={`w-full ${selectCls(!!errors.nationality)}`} />
+          {errors.nationality && <p id="nationality-err" className="text-xs text-red-600">{errors.nationality}</p>}
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="phone" className="block text-sm font-medium text-slate-700">Phone</label>
+          <div className="flex gap-2">
+            <CountrySelect withDial aria-label="Country code" value={f.phoneCountry}
+              onChange={(e) => { setCodeTouched(true); setF({ ...f, phoneCountry: e.target.value }) }}
+              className={`w-28 shrink-0 ${selectCls(false)}`} />
+            <input id="phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="8123 4567" value={f.phoneLocal} onChange={set('phoneLocal')}
+              aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'phone-err' : undefined}
+              className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand-600/40 ${errors.phone ? 'border-red-400' : 'border-slate-300'}`} />
+          </div>
+          {errors.phone && <p id="phone-err" className="text-xs text-red-600">{errors.phone}</p>}
+        </div>
         <PasswordField id="password" label="Password" hint="At least 8 characters." value={f.password} onChange={set('password')} error={errors.password} autoComplete="new-password" />
         <PasswordField id="confirm-password" label="Confirm password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
         <div>
           <label className="flex items-start gap-2 text-sm">
             <input id="consent" type="checkbox" checked={f.consent} onChange={set('consent')} className="mt-0.5 size-4 accent-brand-600" />
-            <span>I agree that my name, email and phone are stored to manage my membership, as described in the{' '}
+            <span>I agree that my name, email, phone and nationality are stored to manage my membership, as described in the{' '}
               <a href="#privacy" className="text-brand-600 underline">privacy notice</a>.</span>
           </label>
           {errors.consent && <p className="mt-1 text-xs text-red-600">{errors.consent}</p>}
@@ -269,7 +294,7 @@ export function ProfilePage({ me }: { me: Profile }) {
       </Card>
       <Card>
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
-          {[['Name', me.name], ['Email', me.email], ['Phone', me.phone]].map(([label, value]) => (
+          {[['Name', me.name], ['Email', me.email], ['Phone', me.phone], ['Nationality', countryName(me.nationality) || 'Not set']].map(([label, value]) => (
             <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-0.5 break-all font-medium">{value}</dd></div>
           ))}
           <div><dt className="text-slate-500">Tier</dt><dd className="mt-1"><TierBadge tier={me.tier} /></dd></div>
@@ -383,15 +408,49 @@ function AdminHeading({ title, sub }: { title: string; sub: string }) {
   )
 }
 
+const columnLabel = Object.fromEntries(MEMBER_COLUMNS.map((c) => [c.id, c.label])) as Record<MemberColumn, string>
+const VIEW_KEY = 'anchorclub-clients-view'
+const COLUMNS_KEY = 'anchorclub-clients-columns'
+// This device's choice of layout and columns. Private browsing may block storage: then it's just not kept.
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* not kept */ } },
+}
+
 export function AdminClients({ me }: { me: Profile }) {
   const { clients, promos, reds, changes, err, act } = useAdminData()
   const [q, setQ] = useState('')
   // The reset in progress or its result, shown in a pop-up. The temporary password is kept only until Done: never stored.
   const [reset, setReset] = useState<ResetState | null>(null)
-  // Members waiting for approval come first, then newest first.
-  const shown = clients
-    .filter((c) => `${c.name} ${c.email} ${c.phone} ${c.memberNo === null ? '' : earthCardNo(c.memberNo)}`.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.registeredAt.localeCompare(a.registeredAt))
+  // Points balances (QR transfers) and points per membership type. Null: not loaded, or the database step isn't run.
+  const [accounts, setAccounts] = useState<Record<string, PointAccount> | null>(null)
+  const [typePoints, setTypePoints] = useState<MembershipPoints | null>(null)
+  const [pointsNote, setPointsNote] = useState('')
+  useEffect(() => {
+    backend.listPointAccounts()
+      .then((a) => { setAccounts(a); if (!a) setPointsNote('Points balances show after database step 009 is run (see docs/points-transfers.md).') })
+      .catch((e) => setPointsNote(`Couldn't load points balances: ${(e as Error).message}`))
+    backend.getMembershipPoints().then(setTypePoints).catch(() => setTypePoints(null))
+  }, [])
+  // Table or cards, and which columns: kept on this device.
+  const [view, setView] = useState<TableView>(() => readView(store.get(VIEW_KEY)))
+  const [cols, setCols] = useState<MemberColumn[]>(() => readColumns(store.get(COLUMNS_KEY)))
+  const [picker, setPicker] = useState<{ highlight: MemberColumn | 'name' | null } | null>(null)
+  const [sort, setSort] = useState<Sort>(null)
+  // The member whose full details are open (by id, so the pop-up shows fresh data after each change).
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const detail = detailId ? clients.find((c) => c.id === detailId) ?? null : null
+  const chooseView = (v: TableView) => { setView(v); store.set(VIEW_KEY, v) }
+  const saveCols = (next: MemberColumn[]) => { setCols(next); store.set(COLUMNS_KEY, JSON.stringify(next)) }
+  const balanceOf = (c: Profile) => accounts?.[c.id]?.balance ?? null
+  const typePointsOf = (c: Profile) => typePoints?.[c.membershipType] ?? null
+  // No sort chosen: members waiting for approval come first, then newest first.
+  const shown = sortRows(
+    clients
+      .filter((c) => `${c.name} ${c.email} ${c.phone} ${c.memberNo === null ? '' : earthCardNo(c.memberNo)} ${countryName(c.nationality)}`.toLowerCase().includes(q.toLowerCase()))
+      .map((c) => ({ c, name: c.name, memberNo: c.memberNo, balance: balanceOf(c), typePoints: typePointsOf(c), nationality: c.nationality ? countryName(c.nationality) : null, registeredAt: c.registeredAt, pending: c.status === 'pending' })),
+    sort,
+  ).map((r) => r.c)
   const waiting = clients.filter((c) => c.status === 'pending').length
   const activeCount = promos.filter((p) => p.isActive).length
 
@@ -401,7 +460,8 @@ export function AdminClients({ me }: { me: Profile }) {
     // the file is opened in Excel or Google Sheets. A leading ' makes it plain text. Phone is left as is:
     // the database only accepts digits, spaces, ( ) - and a leading +.
     const asText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
-    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'status', 'membership_type', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.status, c.membershipType, c.tier, c.registeredAt, c.consentAt])]
+    const num = (n: number | null) => (n === null ? '' : String(n))
+    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'tier', 'points_balance', 'membership_points', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.membershipType, c.tier, num(balanceOf(c)), num(typePointsOf(c)), c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
@@ -417,6 +477,11 @@ export function AdminClients({ me }: { me: Profile }) {
     <select aria-label={`Membership type for ${c.name}`} value={c.membershipType} onChange={(e) => act(() => backend.setMembershipType(c.id, e.target.value as MembershipType))} className="rounded border border-slate-300 bg-white px-2 py-1 text-sm">
       {MEMBERSHIP_TYPES.map((t) => <option key={t} value={t}>{membershipLabel[t]}</option>)}
     </select>
+  )
+  const nationalitySelect = (c: Profile) => (
+    <CountrySelect aria-label={`Nationality for ${c.name}`} placeholder="Not set" value={c.nationality ?? ''}
+      onChange={(e) => act(() => backend.setNationality(c.id, e.target.value || null))}
+      className="max-w-[11rem] rounded border border-slate-300 bg-white px-2 py-1 text-sm" />
   )
   const idNo = (c: Profile) => (c.memberNo === null ? '—' : earthCardNo(c.memberNo))
   const adminSwitch = (c: Profile) => (
@@ -473,10 +538,30 @@ export function AdminClients({ me }: { me: Profile }) {
     )
   }
   const nameOf = (id: string | null, email: string | null) => clients.find((c) => c.id === id)?.name ?? email
+  const balanceCell = (c: Profile) => {
+    const a = accounts?.[c.id]
+    if (!a) return '—'
+    return <>{formatPoints(a.balance)}{a.frozen && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Frozen</span>}</>
+  }
+  // What each chosen column shows. Name is always first and isn't listed here.
+  const cell: Record<MemberColumn, (c: Profile) => ReactNode> = {
+    idNo: (c) => <span className="font-mono text-xs">{idNo(c)}</span>,
+    balance: balanceCell,
+    typePoints: (c) => { const n = typePointsOf(c); return n === null ? '—' : formatPoints(n) },
+    nationality: nationalitySelect,
+    status: statusCell,
+    type: typeSelect,
+    tier: tierSelect,
+    phone: (c) => c.phone,
+    email: (c) => c.email,
+    joined: (c) => new Date(c.registeredAt).toLocaleDateString(),
+    admin: adminSwitch,
+    password: (c) => resetBtn(c) || <span className="text-slate-400">—</span>,
+  }
 
   return (
     <div className="space-y-6">
-      <AdminHeading title="Clients" sub="Approve new members, search, change membership types, tiers and admin access, reset passwords, and export a CSV." />
+      <AdminHeading title="Clients" sub="Approve new members, search, see points balances, change membership types, nationality, tiers and admin access, reset passwords, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
       {reset && <ResetDialog state={reset} onClose={() => setReset(null)} />}
       {waiting > 0 && <Alert kind="info">{waiting === 1 ? '1 member is' : `${waiting} members are`} waiting for approval. They're at the top of the list.</Alert>}
@@ -496,7 +581,7 @@ export function AdminClients({ me }: { me: Profile }) {
       </div>
 
       <Card className="!p-4 md:!p-6">
-        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="mb-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <h2 className="text-lg font-semibold">All clients</h2>
           <div className="flex flex-col gap-2 md:flex-row">
             <input aria-label="Search clients" placeholder="Search name, email, phone or ID…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
@@ -504,56 +589,128 @@ export function AdminClients({ me }: { me: Profile }) {
           </div>
         </div>
 
-        {/* Phone: one card per member */}
-        <ul className="space-y-3 md:hidden">
-          {shown.map((c) => (
-            <li key={c.id} className="rounded-xl border border-slate-200 p-3">
-              <div className="flex items-center gap-3">
-                <p className="min-w-0 flex-1 truncate font-medium">{c.name}{you(c)}</p>
-                {tierSelect(c)}
-              </div>
-              <div className="mt-1 space-y-0.5 text-sm text-slate-600">
-                <p className="font-mono text-xs text-slate-500">Earth Card ID No. {idNo(c)}</p>
-                <p className="break-all">{c.email}</p>
-                <p>{c.phone}</p>
-              </div>
-              <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">Membership {typeSelect(c)}</div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(c)}{resetBtn(c)}</div>
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
-                <span className="flex items-center gap-2">Admin {adminSwitch(c)}</span>
-              </div>
-            </li>
-          ))}
-          {!shown.length && <li className="text-sm text-slate-500">No clients match.</li>}
-        </ul>
-
-        {/* PC: table */}
-        <div className="hidden overflow-x-auto md:block">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">ID No.</th><th>Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Membership</th><th>Tier</th><th>Admin</th><th><span className="sr-only">Password</span></th></tr></thead>
-            <tbody>
-              {shown.map((c) => (
-                <tr key={c.id} className="border-t border-slate-100">
-                  <td className="py-2 pr-3 font-mono text-xs">{idNo(c)}</td>
-                  <td className="font-medium">{c.name}{you(c)}</td>
-                  <td>{c.email}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
-                  <td>{statusCell(c)}</td>
-                  <td>{typeSelect(c)}</td>
-                  <td>{tierSelect(c)}</td>
-                  <td>{adminSwitch(c)}</td>
-                  <td className="whitespace-nowrap">{resetBtn(c)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* Table or cards, and the columns button */}
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Layout" className="inline-flex rounded-lg border border-slate-300 p-0.5">
+            {(['table', 'cards'] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => chooseView(v)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${view === v ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+                {v === 'table' ? 'Table' : 'Cards'}
+              </button>
+            ))}
+          </div>
+          {view === 'table' && (
+            <Button variant="ghost" onClick={() => setPicker({ highlight: null })} className="!px-3 !py-1.5">
+              Columns <span className="text-slate-500">({cols.length + 1})</span>
+            </Button>
+          )}
         </div>
+        {view === 'table' && <p className="mb-3 text-xs text-slate-500">Tap a member for their full details. Tap a heading to sort; press and hold a heading to show or hide columns. On a phone, slide the table sideways to see more.</p>}
+        {detail && (
+          <Modal onClose={() => setDetailId(null)} title={<>{detail.name}{you(detail)}</>}>
+            <p className="font-mono text-xs text-slate-500">Earth Card ID No. {idNo(detail)}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(detail)}{resetBtn(detail)}</div>
+            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+              <div><dt className="text-slate-500">Points balance</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums">{balanceCell(detail)}</dd></div>
+              <div><dt className="text-slate-500">Membership points</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums">{cell.typePoints(detail)}</dd></div>
+              <div><dt className="text-slate-500">Membership</dt><dd className="mt-1">{typeSelect(detail)}</dd></div>
+              <div><dt className="text-slate-500">Tier</dt><dd className="mt-1">{tierSelect(detail)}</dd></div>
+              <div className="col-span-2"><dt className="text-slate-500">Nationality</dt><dd className="mt-1">{nationalitySelect(detail)}</dd></div>
+              <div className="col-span-2"><dt className="text-slate-500">Email</dt><dd className="mt-0.5 break-all">{detail.email}</dd></div>
+              <div><dt className="text-slate-500">Phone</dt><dd className="mt-0.5">{detail.phone}</dd></div>
+              <div><dt className="text-slate-500">Joined</dt><dd className="mt-0.5">{new Date(detail.registeredAt).toLocaleDateString()}</dd></div>
+              <div><dt className="text-slate-500">Consent given</dt><dd className="mt-0.5">{new Date(detail.consentAt).toLocaleDateString()}</dd></div>
+              <div className="flex flex-col"><dt className="text-slate-500">Admin</dt><dd className="mt-1">{adminSwitch(detail)}</dd></div>
+              <div className="col-span-2"><dt className="text-slate-500">Member UUID</dt><dd className="mt-0.5 break-all font-mono text-xs text-slate-700">{detail.id}</dd></div>
+            </dl>
+          </Modal>
+        )}
+        {pointsNote && <p className="mb-3 text-xs text-amber-800">{pointsNote}</p>}
+        {picker && (
+          <ColumnsDialog shown={cols} highlight={picker.highlight} onClose={() => setPicker(null)}
+            onToggle={(id) => saveCols(toggleColumn(cols, id))} onDefault={() => saveCols([...DEFAULT_COLUMNS])} />
+        )}
+
+        {view === 'cards' && (
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {shown.map((c) => (
+              <li key={c.id} className="rounded-xl border border-slate-200 p-3">
+                <div className="flex items-center gap-3">
+                  <p className="min-w-0 flex-1 truncate font-medium">{c.name}{you(c)}</p>
+                  {tierSelect(c)}
+                </div>
+                <div className="mt-1 space-y-0.5 text-sm text-slate-600">
+                  <p className="font-mono text-xs text-slate-500">Earth Card ID No. {idNo(c)}</p>
+                  <p className="break-all">{c.email}</p>
+                  <p>{c.phone}</p>
+                  <p>Points balance <span className="font-semibold text-slate-900">{balanceCell(c)}</span></p>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
+                  <span className="flex items-center gap-2">Membership {typeSelect(c)}</span>
+                  <span className="flex items-center gap-2">Nationality {nationalitySelect(c)}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(c)}{resetBtn(c)}</div>
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                  <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
+                  <span className="flex items-center gap-2">Admin {adminSwitch(c)}</span>
+                </div>
+                <button type="button" onClick={() => setDetailId(c.id)} className="mt-2 text-sm font-medium text-brand-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-600">Full details</button>
+              </li>
+            ))}
+            {!shown.length && <li className="text-sm text-slate-500">No clients match.</li>}
+          </ul>
+        )}
+
+        {view === 'table' && <>
+          {/* One table on phone and PC. On a phone it slides sideways; the name stays in view on the left. */}
+          <div className="-mx-4 overflow-x-auto md:mx-0">
+            <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
+              <thead>
+                <tr>
+                  <HeadCell label="Name" sortKey="name" sort={sort} onSort={(k) => setSort(nextSort(sort, k))}
+                    onLongPress={() => setPicker({ highlight: 'name' })} className="sticky left-0 z-20 border-r" />
+                  {cols.map((id) => (
+                    <HeadCell key={id} label={columnLabel[id]} sortKey={isSortable(id) ? id : undefined} sort={sort}
+                      onSort={(k) => setSort(nextSort(sort, k))} onLongPress={() => setPicker({ highlight: id })}
+                      align={id === 'balance' || id === 'typePoints' ? 'right' : 'left'} />
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((c) => {
+                  const bg = c.status === 'pending' ? 'bg-amber-50' : 'bg-white'
+                  return (
+                    // Tapping a row (not one of its buttons or lists) opens the member's full details.
+                    <tr key={c.id} className="cursor-pointer" onClick={(e) => { if (!(e.target as HTMLElement).closest('button, select, input, a, label')) setDetailId(c.id) }}>
+                      <th scope="row" className={`sticky left-0 z-10 max-w-[9.5rem] border-r border-b border-slate-200 px-3 py-2 text-left font-medium md:max-w-xs ${bg}`}>
+                        <button type="button" onClick={() => setDetailId(c.id)} title={`${c.name}: full details`}
+                          className="block max-w-full truncate text-left text-brand-700 underline decoration-brand-100 underline-offset-4 hover:decoration-brand-600 focus-visible:outline-2 focus-visible:outline-brand-600">
+                          {c.name}{you(c)}
+                        </button>
+                      </th>
+                      {cols.map((id) => (
+                        <td key={id} className={`whitespace-nowrap border-b border-slate-100 px-3 py-2 ${bg} ${id === 'balance' || id === 'typePoints' ? 'text-right tabular-nums' : ''}`}>
+                          {cell[id](c)}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
+                {!shown.length && <tr><td colSpan={cols.length + 1} className="px-3 py-3 text-slate-500">No clients match.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">
+            {shown.length === clients.length ? `${clients.length} members` : `Showing ${shown.length} of ${clients.length} members`}
+            {accounts && ` · Total points balance ${formatPoints(shown.reduce((sum, c) => sum + (balanceOf(c) ?? 0), 0))}`}
+          </p>
+        </>}
       </Card>
 
       {changes && (
         <Card className="!p-4 md:!p-6">
           <h2 className="text-lg font-semibold">Recent changes</h2>
-          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, membership type, tier, admin and password changes.</p>
+          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, membership type, nationality, tier, admin and password changes.</p>
           <ul className="mt-4 divide-y divide-slate-100 text-sm">
             {changes.map((ch) => (
               <li key={ch.id} className="py-2">
@@ -652,6 +809,7 @@ function changeText(ch: MemberChange, who: string) {
   if (ch.field === 'admin') return ch.newValue === 'true' ? `${who} was made an admin` : `${who} lost admin access`
   if (ch.field === 'status') return `${who}: ${label(ch.oldValue)} → ${label(ch.newValue)}`
   if (ch.field === 'type') return `${who}: membership ${label(ch.oldValue)} → ${label(ch.newValue)}`
+  if (ch.field === 'nationality') return `${who}: nationality ${countryName(ch.oldValue) || 'not set'} → ${countryName(ch.newValue) || 'not set'}`
   return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`
 }
 
@@ -845,9 +1003,9 @@ export function Privacy() {
       <h1 className="text-2xl font-bold">Privacy notice</h1>
       <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
       <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
-      <p><b>What we collect.</b> Your name, email address, phone number, Earth Card ID number, membership type and tier, the promotions you redeem, and the time you gave consent.</p>
-      <p><b>Why.</b> To create and manage your membership, show you the offers for your tier, and contact you about your membership. Our lawful basis is your consent, given when you register.</p>
-      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email and phone filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
+      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership type and tier, the promotions you redeem, and the time you gave consent.</p>
+      <p><b>Why.</b> To create and manage your membership, show you the offers for your tier, and contact you about your membership. We use nationality only to count members by country (membership statistics). Our lawful basis is your consent, given when you register.</p>
+      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
       <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
       <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
     </Card>
