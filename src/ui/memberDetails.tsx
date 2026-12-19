@@ -329,7 +329,7 @@ function TopUpForm({ kind, member, me, account, myAccount, onCancel, onDone }: {
         onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} className={input} /></label>
       {err && <Alert kind="error">{err}</Alert>}
       <div className="flex gap-2 pt-1">
-        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : take ? 'Take back' : stockMode ? 'Give stock' : 'Top up'}</Button>
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : take ? 'Confirm take back' : stockMode ? 'Give stock' : 'Confirm top-up'}</Button>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
       </div>
       <p className="text-xs text-slate-500">Each top-up is saved in the points history with your name, and nobody can change it.</p>
