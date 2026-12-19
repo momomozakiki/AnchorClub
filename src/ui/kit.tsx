@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type InputHTMLAttributes, type ButtonHTMLAttributes } from 'react'
-import { ALL_ELEMENTS, membershipLabel, type MembershipType } from '../domain/membership'
+import { ALL_ELEMENTS, elementName, membershipLabel, type MembershipType } from '../domain/membership'
 import goldCoin from '../assets/elements/gold.webp'
 import woodCoin from '../assets/elements/wood.webp'
 import waterCoin from '../assets/elements/water.webp'
@@ -79,7 +79,7 @@ const membershipStyle: Record<MembershipType, string> = {
 export function MembershipBadge({ type }: { type: MembershipType }) {
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs font-semibold ${membershipStyle[type]}`}>
-      <ElementCoin type={type} size={20} decorative />{membershipLabel[type]}
+      <ElementCoin type={type} size={20} decorative />{elementName[type]}
     </span>
   )
 }
@@ -92,8 +92,8 @@ export function ElementCoin({ type, size = 24, decorative = false }: { type: Mem
   return <img src={elementCoin[type]} width={size} height={size} alt={decorative ? '' : membershipLabel[type]} className="inline-block shrink-0 select-none" draggable={false} />
 }
 
-/** A member's element: its coin and name, or "All elements (Super Admin)" for a Super Admin, who has no element. */
+/** A member's element: its coin and English name (the coin shows the character), or "All elements (Super Admin)" for a Super Admin, who has no element. */
 export function MemberElement({ p, size = 20 }: { p: { membershipType: MembershipType; isSuperAdmin?: boolean }; size?: number }) {
   if (p.isSuperAdmin) return <span>{ALL_ELEMENTS}</span>
-  return <span className="inline-flex items-center gap-1.5"><ElementCoin type={p.membershipType} size={size} decorative />{membershipLabel[p.membershipType] ?? p.membershipType}</span>
+  return <span className="inline-flex items-center gap-1.5"><ElementCoin type={p.membershipType} size={size} decorative />{elementName[p.membershipType] ?? p.membershipType}</span>
 }

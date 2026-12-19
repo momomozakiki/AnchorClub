@@ -8,6 +8,9 @@ export type MembershipType = (typeof MEMBERSHIP_TYPES)[number]
 
 export const membershipLabel: Record<MembershipType, string> = { gold: '金 Gold', wood: '木 Wood', water: '水 Water', fire: '火 Fire', earth: '土 Earth' }
 
+/** The element's name without its character, for beside its coin, which already shows the character. */
+export const elementName: Record<MembershipType, string> = { gold: 'Gold', wood: 'Wood', water: 'Water', fire: 'Fire', earth: 'Earth' }
+
 /** A Super Admin (or the Developer) has no element: they create any element's points (database step 014). */
 export const ALL_ELEMENTS = 'All elements (Super Admin)'
 
