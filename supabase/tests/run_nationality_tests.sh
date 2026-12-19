@@ -9,7 +9,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 DB="${NATIONALITY_TEST_DB:-nattest}"
-BASE="${1:-supabase/schema.sql}"
+# Today's schema.sql already has 015 (the element is the tier), which came after 011 and 012 on the
+# live project, so by default install schema.sql as it was before 015 and run 015 at the end.
+PRE015="$(mktemp)"; trap 'rm -f "$PRE015"' EXIT
+sed '/^-- The element is the membership tier; promo codes by element/,$d' supabase/schema.sql > "$PRE015"
+BASE="${1:-$PRE015}"
 export PGOPTIONS="-c client_min_messages=notice"
 PSQL="psql -q -X -v ON_ERROR_STOP=1 -d $DB"
 
@@ -37,4 +41,7 @@ SQL
 # The migration must be safe to run twice.
 PGOPTIONS="-c client_min_messages=warning" $PSQL -f supabase/migrations/012_nationality.sql > /dev/null
 PGOPTIONS="-c client_min_messages=warning" $PSQL -f supabase/migrations/012_nationality.sql > /dev/null
+if [ -z "${1:-}" ]; then
+  PGOPTIONS="-c client_min_messages=warning" $PSQL -f supabase/migrations/015_elements_as_tier.sql > /dev/null
+fi
 $PSQL -f supabase/tests/test_nationality.sql 2>&1 | sed "s/^psql:[^ ]* NOTICE:  //" | grep -v -e "^$" -e "^0000"
