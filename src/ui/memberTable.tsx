@@ -115,14 +115,33 @@ export function ColumnsDialog({ shown, highlight, onToggle, onDefault, onClose }
   )
 }
 
-/** A pop-up over the page with a title and a Close button. Esc or a tap outside also closes it. */
-export function Modal({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
+/** A pop-up over the page with a title and a Close button. Esc or a tap outside also closes it.
+ *  page: fills the whole screen like a page of its own, with a Back button at the top. */
+export function Modal({ title, onClose, children, page = false, backLabel = 'Back' }: { title: ReactNode; onClose: () => void; children: ReactNode; page?: boolean; backLabel?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
     if (d && !d.open) d.showModal()
     return () => d?.close()
   }, [])
+  if (page) return (
+    <dialog ref={ref} aria-labelledby="modal-title" onCancel={(e) => { e.preventDefault(); onClose() }}
+      className="m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto bg-slate-50 p-0 text-slate-900 backdrop:bg-slate-900/50">
+      <div className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-2xl items-center gap-2 px-2 py-1.5">
+          <button type="button" onClick={onClose}
+            className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-600">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-5"><path d="M15 18l-6-6 6-6" /></svg>
+            {backLabel}
+          </button>
+        </div>
+      </div>
+      <div className="mx-auto max-w-2xl px-4 pb-6 pt-3">
+        <h2 id="modal-title" className="text-xl font-bold">{title}</h2>
+        {children}
+      </div>
+    </dialog>
+  )
   return (
     <dialog ref={ref} aria-labelledby="modal-title" onCancel={(e) => { e.preventDefault(); onClose() }}
       onClick={(e) => { if (e.target === ref.current) onClose() }}
