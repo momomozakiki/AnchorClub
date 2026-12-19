@@ -2,13 +2,13 @@ import { useState, type ReactNode } from 'react'
 import { backend } from '../data/backend'
 import type { MemberStatus, PointAccount, Profile } from '../data/types'
 import { countryName } from '../domain/countries'
-import { formatPoints, MEMBERSHIP_TYPES, membershipLabel, membershipText, parsePoints, type MembershipType } from '../domain/membership'
+import { formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
 import { can } from '../domain/permissions'
 import { cardIdOf, changedMeanwhile, draftChanges, draftOf, EARTH_CARD_TIP, statusLabel, type Draft } from '../domain/memberEdit'
 import { TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { stockError, topUpError } from '../domain/topups'
 import { CountrySelect } from './country'
-import { Alert, Button } from './kit'
+import { Alert, Button, MemberElement } from './kit'
 import { Modal, TipLabel } from './memberTable'
 
 export function StatusTag({ status }: { status: MemberStatus }) {
@@ -147,7 +147,7 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
         ? <select aria-label="Membership" value={draft.membershipType} onChange={(e) => setDraft({ ...draft, membershipType: e.target.value as MembershipType })} className={select}>
             {MEMBERSHIP_TYPES.map((t) => <option key={t} value={t}>{membershipLabel[t]}</option>)}
           </select>
-        : membershipText(c) },
+        : <MemberElement p={c} size={28} /> },
       { label: 'Tier', edit: editing && mayEdit.tier, value: editing && mayEdit.tier
         ? <select aria-label="Tier" value={draft.tier} onChange={(e) => setDraft({ ...draft, tier: e.target.value as Tier })} className={select}>
             {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
