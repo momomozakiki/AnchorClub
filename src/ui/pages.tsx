@@ -558,6 +558,36 @@ export function AdminClients({ me }: { me: Profile }) {
     admin: adminSwitch,
     password: (c) => resetBtn(c) || <span className="text-slate-400">—</span>,
   }
+  // A member's details as labelled lines ("Card ID : 00000002"), the same in the cards and the details pop-up.
+  // full: also the member UUID and when they gave consent (pop-up only).
+  const memberLines = (c: Profile, full: boolean) => {
+    const rows: { label: string; value: ReactNode }[] = [
+      { label: 'Card ID', value: <span className="font-mono">{idNo(c)}</span> },
+      { label: 'Email', value: <span className="break-all">{c.email}</span> },
+      { label: 'Phone No', value: c.phone },
+      { label: 'Nationality', value: nationalitySelect(c) },
+      { label: 'Points balance', value: <span className="font-semibold tabular-nums">{balanceCell(c)}</span> },
+      { label: 'Membership points', value: <span className="tabular-nums">{cell.typePoints(c)}</span> },
+      { label: 'Membership', value: typeSelect(c) },
+      { label: 'Tier', value: tierSelect(c) },
+      { label: 'Status', value: statusCell(c) },
+      { label: 'Joined', value: new Date(c.registeredAt).toLocaleDateString() },
+      { label: 'Admin', value: adminSwitch(c) },
+    ]
+    if (canReset(c)) rows.push({ label: 'Password', value: resetBtn(c) })
+    if (full) rows.push({ label: 'Consent given', value: new Date(c.consentAt).toLocaleDateString() }, { label: 'Member UUID', value: <span className="break-all font-mono text-xs">{c.id}</span> })
+    return (
+      <dl className="mt-3 divide-y divide-slate-100 text-sm">
+        {rows.map(({ label, value }) => (
+          <div key={label} className="flex min-h-10 items-center gap-2 py-1.5">
+            <dt className="w-32 shrink-0 text-slate-500">{label}</dt>
+            <span aria-hidden="true" className="text-slate-400">:</span>
+            <dd className="min-w-0 flex-1 text-slate-900">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -608,21 +638,7 @@ export function AdminClients({ me }: { me: Profile }) {
         {view === 'table' && <p className="mb-3 text-xs text-slate-500">Tap a member for their full details. Tap a heading to sort; press and hold a heading to show or hide columns. On a phone, slide the table sideways to see more.</p>}
         {detail && (
           <Modal onClose={() => setDetailId(null)} title={<>{detail.name}{you(detail)}</>}>
-            <p className="font-mono text-xs text-slate-500">Earth Card ID No. {idNo(detail)}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(detail)}{resetBtn(detail)}</div>
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-              <div><dt className="text-slate-500">Points balance</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums">{balanceCell(detail)}</dd></div>
-              <div><dt className="text-slate-500">Membership points</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums">{cell.typePoints(detail)}</dd></div>
-              <div><dt className="text-slate-500">Membership</dt><dd className="mt-1">{typeSelect(detail)}</dd></div>
-              <div><dt className="text-slate-500">Tier</dt><dd className="mt-1">{tierSelect(detail)}</dd></div>
-              <div className="col-span-2"><dt className="text-slate-500">Nationality</dt><dd className="mt-1">{nationalitySelect(detail)}</dd></div>
-              <div className="col-span-2"><dt className="text-slate-500">Email</dt><dd className="mt-0.5 break-all">{detail.email}</dd></div>
-              <div><dt className="text-slate-500">Phone</dt><dd className="mt-0.5">{detail.phone}</dd></div>
-              <div><dt className="text-slate-500">Joined</dt><dd className="mt-0.5">{new Date(detail.registeredAt).toLocaleDateString()}</dd></div>
-              <div><dt className="text-slate-500">Consent given</dt><dd className="mt-0.5">{new Date(detail.consentAt).toLocaleDateString()}</dd></div>
-              <div className="flex flex-col"><dt className="text-slate-500">Admin</dt><dd className="mt-1">{adminSwitch(detail)}</dd></div>
-              <div className="col-span-2"><dt className="text-slate-500">Member UUID</dt><dd className="mt-0.5 break-all font-mono text-xs text-slate-700">{detail.id}</dd></div>
-            </dl>
+            {memberLines(detail, true)}
           </Modal>
         )}
         {pointsNote && <p className="mb-3 text-xs text-amber-800">{pointsNote}</p>}
@@ -634,27 +650,10 @@ export function AdminClients({ me }: { me: Profile }) {
         {view === 'cards' && (
           <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {shown.map((c) => (
-              <li key={c.id} className="rounded-xl border border-slate-200 p-3">
-                <div className="flex items-center gap-3">
-                  <p className="min-w-0 flex-1 truncate font-medium">{c.name}{you(c)}</p>
-                  {tierSelect(c)}
-                </div>
-                <div className="mt-1 space-y-0.5 text-sm text-slate-600">
-                  <p className="font-mono text-xs text-slate-500">Earth Card ID No. {idNo(c)}</p>
-                  <p className="break-all">{c.email}</p>
-                  <p>{c.phone}</p>
-                  <p>Points balance <span className="font-semibold text-slate-900">{balanceCell(c)}</span></p>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
-                  <span className="flex items-center gap-2">Membership {typeSelect(c)}</span>
-                  <span className="flex items-center gap-2">Nationality {nationalitySelect(c)}</span>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(c)}{resetBtn(c)}</div>
-                <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                  <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
-                  <span className="flex items-center gap-2">Admin {adminSwitch(c)}</span>
-                </div>
-                <button type="button" onClick={() => setDetailId(c.id)} className="mt-2 text-sm font-medium text-brand-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-600">Full details</button>
+              <li key={c.id} className="rounded-xl border border-slate-200 p-4">
+                <p className="truncate text-lg font-semibold">{c.name}{you(c)}</p>
+                {memberLines(c, false)}
+                <button type="button" onClick={() => setDetailId(c.id)} className="mt-3 text-sm font-medium text-brand-700 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-600">Full details</button>
               </li>
             ))}
             {!shown.length && <li className="text-sm text-slate-500">No clients match.</li>}
