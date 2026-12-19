@@ -16,6 +16,34 @@ class PointsResult {
   dynamic operator [](String key) => data[key];
 }
 
+/// What the signed-in person may do, from points_my (database step 014, Settings > Permissions on the
+/// website). The server checks every action again; this only hides what they can't use.
+/// Before step 014 the server sends no list: admins then get the admin defaults, members the member ones.
+class Perms {
+  const Perms(this._keys, {this.admin = false, this.superAdmin = false});
+
+  factory Perms.of(PointsResult me) {
+    final list = me['permissions'];
+    return Perms(list is List ? list.map((e) => '$e').toSet() : null,
+        admin: me['is_admin'] == true, superAdmin: me['is_super_admin'] == true);
+  }
+
+  final Set<String>? _keys;
+  final bool admin;
+  final bool superAdmin;
+
+  static const _adminNever = {'points.create', 'points.limits', 'settings.membership_points', 'permissions.manage', 'members.admin'};
+  static const _member = {'points.send', 'news.read', 'offers.use'};
+
+  bool can(String key) {
+    final keys = _keys;
+    if (keys != null) return keys.contains(key);
+    if (superAdmin) return key != 'points.request_stock';
+    if (admin) return !_adminNever.contains(key);
+    return _member.contains(key);
+  }
+}
+
 class LedgerEntry {
   LedgerEntry({
     required this.createdAt,

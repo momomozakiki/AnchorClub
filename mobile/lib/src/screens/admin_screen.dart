@@ -7,16 +7,21 @@ import '../points_api.dart';
 /// Admin tools. The server checks admin rights on every call; this screen
 /// only collects input and shows the answers.
 class AdminScreen extends StatefulWidget {
-  const AdminScreen({super.key, this.superAdmin = false});
+  const AdminScreen({super.key, this.superAdmin = false, this.perms});
 
-  /// The Super Admin also gives and takes back admins' top-up stock.
+  /// A Super Admin also gives and takes back admins' top-up stock.
   final bool superAdmin;
+
+  /// What this person may do (Settings > Permissions on the website). Null: the defaults for their role.
+  final Perms? perms;
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
 }
 
 class _AdminScreenState extends State<AdminScreen> {
+  bool _can(String key) => (widget.perms ?? Perms(null, admin: true, superAdmin: widget.superAdmin)).can(key);
+
   List<AdminAccount>? _accounts;
   Map<String, dynamic>? _settings;
   PointsResult? _audit;
@@ -33,7 +38,9 @@ class _AdminScreenState extends State<AdminScreen> {
     try {
       final accounts = await api.adminAccounts();
       final settings = await api.settings();
-      final audit = await api.adminAudit();
+      final audit = _can('points.audit')
+          ? await api.adminAudit()
+          : PointsResult.failure('not_admin', 'You don\'t have permission to run the points check.');
       if (!mounted) return;
       setState(() {
         _accounts = accounts;
@@ -97,27 +104,30 @@ class _AdminScreenState extends State<AdminScreen> {
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(title: Text(a.name), subtitle: Text('Balance ${formatPoints(a.balance)}')),
-          ListTile(
-            leading: const Icon(Icons.add),
-            title: Text(widget.superAdmin ? 'Top up or remove points' : 'Top up from my stock, or take back'),
-            onTap: () => Navigator.pop(ctx, 'adjust'),
-          ),
-          if (widget.superAdmin && a.isAdmin && !a.isSuperAdmin)
+          if (widget.superAdmin || _can('points.topup') || _can('points.take_back'))
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: Text(widget.superAdmin ? 'Top up or remove points' : 'Top up from my stock, or take back'),
+              onTap: () => Navigator.pop(ctx, 'adjust'),
+            ),
+          if (_can('points.create') && a.isAdmin && !a.isSuperAdmin)
             ListTile(
               leading: const Icon(Icons.inventory_2),
               title: Text('Give or take back top-up stock (now ${formatPoints(a.stock)})'),
               onTap: () => Navigator.pop(ctx, 'stock'),
             ),
-          ListTile(
-            leading: Icon(a.frozen ? Icons.lock_open : Icons.lock),
-            title: Text(a.frozen ? 'Take points off hold' : 'Put points on hold'),
-            onTap: () => Navigator.pop(ctx, 'freeze'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.password),
-            title: const Text('Clear PIN (member sets a new one)'),
-            onTap: () => Navigator.pop(ctx, 'clear_pin'),
-          ),
+          if (_can('points.freeze'))
+            ListTile(
+              leading: Icon(a.frozen ? Icons.lock_open : Icons.lock),
+              title: Text(a.frozen ? 'Take points off hold' : 'Put points on hold'),
+              onTap: () => Navigator.pop(ctx, 'freeze'),
+            ),
+          if (_can('points.clear_pin'))
+            ListTile(
+              leading: const Icon(Icons.password),
+              title: const Text('Clear PIN (member sets a new one)'),
+              onTap: () => Navigator.pop(ctx, 'clear_pin'),
+            ),
         ]),
       ),
     );
@@ -234,10 +244,12 @@ class _AdminScreenState extends State<AdminScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (!widget.superAdmin)
-          const ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('Only the Super Admin changes these. You can switch transfers off in an emergency.'),
+        if (!_can('points.limits'))
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: Text(_can('points.pause')
+                ? 'You don\'t have permission to change these. You can switch transfers off in an emergency.'
+                : 'You don\'t have permission to change these.'),
           ),
         SwitchListTile(
           title: const Text('Members can transfer points'),
@@ -276,7 +288,9 @@ class _AdminScreenState extends State<AdminScreen> {
           leading: Icon(balanced ? Icons.verified : Icons.warning),
           title: Text(balanced ? 'All points add up.' : 'Points don\'t add up. Check the members listed below.'),
         ),
-        ListTile(title: const Text('Created by the Super Admin, less removed'), trailing: Text(formatPoints(a['issued'] as num))),
+        ListTile(title: const Text('Created by Super Admins, less removed'), trailing: Text(formatPoints(a['issued'] as num))),
+        for (final c in (a['created_by'] as List? ?? const []))
+          ListTile(dense: true, title: Text('  ${(c as Map)['who']}'), trailing: Text(formatPoints(c['amount'] as num))),
         ListTile(title: const Text('In member balances'), trailing: Text(formatPoints(a['balances'] as num))),
         ListTile(title: const Text('In admins\' top-up stock'), trailing: Text(formatPoints((a['stock'] as num?) ?? 0))),
         ListTile(title: const Text('Held in open Send codes'), trailing: Text(formatPoints(a['held_in_codes'] as num))),
@@ -287,6 +301,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 'stock ${m['stock'] ?? 0}, stock history ${m['stock_history'] ?? 0}'),
           ),
         const SizedBox(height: 12),
+        if (_can('points.sweep'))
         OutlinedButton(
           onPressed: () async {
             final r = await AppScope.apiOf(context).adminSweep();
