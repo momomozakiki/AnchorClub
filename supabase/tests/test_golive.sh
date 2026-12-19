@@ -45,8 +45,9 @@ check "the 6 removed accounts are in the backup, logins too" "select (select cou
 check "their logins are gone" "select count(*) = 2 from auth.identities"
 check "the change log keeps only lines about the two of you" "select bool_and(member_id in ('$before_dev', '$before_sa')) from public.member_changes"
 check "the ID moves are in the change log" "select count(*) = 2 from public.member_changes where field = 'card_id'"
-check "each Fire member got 10,000,000 points once" "select count(*) = 2 and bool_and(balance = 10000000 and type_credited = 10000000) from public.point_accounts"
-check "the history says Membership: 火 Fire" "select count(*) = 2 and bool_and(note = 'Membership: 火 Fire') from public.point_ledger where kind = 'type_issue'"
+check "you and the second Super Admin start at Gold" "select count(*) = 2 and bool_and(membership_type = 'gold') from public.profiles where is_super_admin"
+check "each got 1,000,000 points once" "select count(*) = 2 and bool_and(balance = 1000000 and type_credited = 1000000) from public.point_accounts"
+check "the history says Membership: 金 Gold" "select count(*) = 2 and bool_and(note = 'Membership: 金 Gold') from public.point_ledger where kind = 'type_issue'"
 check "history matches every balance" "select bool_and(a.balance = coalesce((select sum(amount) from public.point_ledger l where l.member_id = a.member_id and l.account = 'points'), 0)) from public.point_accounts a"
 $PSQL > /dev/null <<'SQL'
 insert into auth.users (email, encrypted_password, raw_user_meta_data)
@@ -62,5 +63,5 @@ check "all 8 accounts stay" "select count(*) = 8 from public.profiles"
 check "IDs 0 and 1, and number 4 left empty" "select array_agg(member_no order by member_no) = '{0,1,2,3,5,6,7,8}' from public.profiles"
 $PSQL > /dev/null -c "insert into auth.users (email, encrypted_password, raw_user_meta_data) values ('new@test.local', 'h', '{\"name\": \"New Member\", \"phone\": \"+6511111111\", \"consent\": true}')"
 check "the next sign-up is 00000009" "select member_no = 9 from public.profiles where email = 'new@test.local'"
-check "each of the 8 Fire members got 10,000,000 once" "select count(*) filter (where balance = 10000000) = 8 from public.point_accounts"
+check "the two of you got 1,000,000 each, the 6 others (Fire) 10,000,000 each" "select count(*) filter (where balance = 1000000) = 2 and count(*) filter (where balance = 10000000) = 6 from public.point_accounts"
 exit $fail
