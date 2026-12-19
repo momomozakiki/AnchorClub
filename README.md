@@ -105,7 +105,7 @@ Points balance, Nationality, Phone or Email; the name always stays on the left w
 Tap a heading to sort. The layout and columns are kept on each phone or computer. Points balance is the QR transfer
 balance, read with the admin read right from `009_points_transfers.sql`.
 
-Tap a member to open their **full details**, grouped into Member details, Points, Membership and Account. It opens
+Tap a member to open their **full details** on a page of its own (Back returns to Clients), grouped into Member details, Points, Membership and Account. It opens
 read-only. **Edit details** turns Nationality, Membership and Tier into lists and shows what will change ("Tier: Basic →
 Silver"); nothing is saved until **Save changes**, and **Cancel** or closing (which asks first) drops the changes. Save
 writes only what changed, refuses if another admin changed the same field meanwhile, and says what was saved or what

@@ -119,7 +119,7 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
   const groups: { title: string; lines: { label: string; tip?: string; value: ReactNode; edit?: boolean }[] }[] = [
     { title: 'Member details', lines: [
       { label: 'Card ID', tip: EARTH_CARD_TIP, value: <span className="font-mono">{cardIdOf(c)}</span> },
-      { label: 'Email', value: <span className="break-all">{c.email}</span> },
+      { label: 'Email', value: c.email },
       { label: 'Phone No', value: c.phone },
       { label: 'Nationality', edit: editing, value: editing
         ? <CountrySelect aria-label="Nationality" placeholder="Not set" value={draft.nationality} onChange={(e) => setDraft({ ...draft, nationality: e.target.value })} className={select} />
@@ -152,20 +152,20 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
 
   const ask = asking && asking !== 'discard' ? actionText[asking] : null
   return (
-    <Modal onClose={close} title={<>{c.name}{isMe && <span className="ml-1 text-xs font-normal text-slate-500">(you)</span>}</>}>
+    <Modal page backLabel="Clients" onClose={close} title={<>{c.name}{isMe && <span className="ml-1 text-xs font-normal text-slate-500">(you)</span>}</>}>
       {editing && <p className="mt-1 text-sm text-slate-600">Editing. Nothing changes until you press Save.</p>}
       {msg && <div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
 
-      <div className="mt-2 space-y-4">
+      <div className="mt-3 space-y-3">
         {groups.map((g) => (
-          <section key={g.title} aria-label={g.title}>
-            <h3 className="mb-1 border-b border-slate-200 pb-1 text-xs font-semibold text-brand-700">{g.title}</h3>
-            <dl className="divide-y divide-slate-100 text-sm">
+          <section key={g.title} aria-label={g.title} className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+            <h3 className="mb-0.5 text-xs font-semibold text-brand-700">{g.title}</h3>
+            <dl className="text-sm leading-6">
               {g.lines.map(({ label, tip, value, edit }) => (
-                <div key={label} className={`flex min-h-9 items-center gap-2 py-1 ${edit ? 'rounded bg-brand-50 px-1' : ''}`}>
-                  <dt className="w-32 shrink-0 text-slate-500">{tip ? <TipLabel label={label} tip={tip} /> : label}</dt>
+                <div key={label} className={`flex items-center gap-1.5 py-0.5 ${edit ? '-mx-1 rounded bg-brand-50 px-1' : ''}`}>
+                  <dt className="w-[7.25rem] shrink-0 text-[13px] text-slate-500">{tip ? <TipLabel label={label} tip={tip} /> : label}</dt>
                   <span aria-hidden="true" className="text-slate-400">:</span>
-                  <dd className="min-w-0 flex-1 text-slate-900">{value}</dd>
+                  <dd className="min-w-0 flex-1 break-words text-slate-900">{value}</dd>
                 </div>
               ))}
             </dl>
@@ -174,7 +174,7 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
       </div>
 
       {editing ? (
-        <div className="sticky bottom-0 -mx-5 mt-4 border-t border-slate-200 bg-white px-5 pb-1 pt-3">
+        <div className="sticky bottom-0 -mx-4 mt-4 border-t border-slate-200 bg-white px-4 pb-3 pt-3">
           {changes.length ? (
             <div className="text-sm">
               <p className="font-medium">You're changing:</p>
@@ -199,7 +199,7 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
           )}
         </div>
       ) : (
-        <div className="mt-4 border-t border-slate-200 pt-3">
+        <div className="mt-4">
           <Button onClick={startEdit} disabled={busy}>Edit details</Button>
           {actions.length > 0 && (
             <section aria-label="Actions" className="mt-4">
