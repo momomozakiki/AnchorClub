@@ -1,4 +1,5 @@
 import type { MembershipType } from '../domain/membership'
+import type { PermissionChange, PermissionGrid, PermissionKey } from '../domain/permissions'
 import type { NewsDraft } from '../domain/news'
 import type { Tier } from '../domain/tiers'
 import type { RegistrationInput } from '../domain/validation'
@@ -10,6 +11,12 @@ export interface Profile {
   phone: string
   tier: Tier
   isAdmin: boolean
+  /** A Super Admin creates points and gives admins top-up stock. Set only in the Supabase SQL Editor (database steps 013, 014). */
+  isSuperAdmin: boolean
+  /** The Developer: a Super Admin who always has every permission. One at most (database step 014). */
+  isDeveloper: boolean
+  /** What the signed-in person may do (database step 014). Empty for anyone else's profile. */
+  permissions: PermissionKey[]
   consentAt: string
   registeredAt: string
   /** New members wait for an admin to approve them. */
@@ -18,7 +25,7 @@ export interface Profile {
   mustChangePassword: boolean
   /** Earth Card ID No., given by the database at sign-up, never changed or reused. Null until database step 008 is run. */
   memberNo: number | null
-  /** Fire, Wind, Wood, Water or Earth. Separate from tier (tier decides promos). */
+  /** 金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth. Separate from tier (tier decides promos). */
   membershipType: MembershipType
   /** Two-letter country code (e.g. SG), chosen at sign-up or set by an admin. Null: not set (members from before database step 012). */
   nationality: string | null
@@ -29,6 +36,8 @@ export interface PointAccount {
   balance: number
   /** An admin froze this member's points: they can't send or receive. */
   frozen: boolean
+  /** Admins only: points they hold to top up members (given by the Super Admin). 0 before database step 013. */
+  stock: number
 }
 
 /** Points for each membership type, set by admins on the Settings page. */
@@ -46,7 +55,7 @@ export interface MemberChange {
   memberId: string | null
   memberEmail: string
   /** For 'password', newValue is 'reset' (by an admin) or 'changed' (the member replaced the temporary one). */
-  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality'
+  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality' | 'super_admin' | 'developer' | 'card_id'
   oldValue: string | null
   newValue: string | null
 }
@@ -98,6 +107,7 @@ export const MSG = {
   samePassword: 'Choose a new password that is different from your current one.',
   newsNotSetUp: 'Database update needed: run supabase/migrations/010_news.sql in the Supabase SQL Editor.',
   resetNotSetUp: "Couldn't reach the password reset service. If it isn't set up yet, see \"Admin password reset\" in the README.",
+  topupNotSetUp: 'Database update needed: run supabase/migrations/013_super_admin_topups.sql in the Supabase SQL Editor.',
 }
 
 /** Thrown when a member who isn't approved tries to log in; the message is one of MSG. */
@@ -127,10 +137,12 @@ export interface Backend {
   redeem(promoId: string): Promise<void>
   // admin
   listClients(): Promise<Profile[]>
+  /** The logged-in member's own points balance. Null when database step 009 hasn't been run yet. */
+  myPointsBalance(): Promise<number | null>
   /** Admins only: every member's points balance, by member id. Null when database step 009 hasn't been run yet. */
   listPointAccounts(): Promise<Record<string, PointAccount> | null>
   setTier(userId: string, tier: Tier): Promise<void>
-  /** Change a member's membership type (Fire to Earth). Logged in the change log. */
+  /** Change a member's membership type (金 Gold to 土 Earth). Logged in the change log. */
   setMembershipType(userId: string, type: MembershipType): Promise<void>
   /** Admins only. Set (two-letter code) or clear (null) a member's nationality. Logged in the change log. */
   setNationality(userId: string, nationality: string | null): Promise<void>
@@ -138,6 +150,11 @@ export interface Backend {
   setAdmin(userId: string, makeAdmin: boolean): Promise<void>
   /** Approve, reject or set back to waiting. Approving also lets them log in. */
   setStatus(userId: string, status: MemberStatus): Promise<void>
+  /** Admins: top up (positive) or take back (negative) a member's points, with a reason and the admin's 6-digit points PIN.
+   *  An admin uses their top-up stock and can take back only what they topped up; the Super Admin creates and deletes points. */
+  topUpPoints(userId: string, amount: number, reason: string, pin: string): Promise<{ balance: number; stock: number | null }>
+  /** Super Admin only: give (positive) or take back (negative) an admin's top-up stock. */
+  setAdminStock(userId: string, amount: number, reason: string, pin: string): Promise<{ stock: number }>
   /** Gives a member who isn't an admin a temporary password and returns it (shown once, never stored).
    *  They must choose a new password at their next login, and are logged out everywhere. Refuses yourself and other admins.
    *  loggedOut is false when the log-out step failed (database step 007 not run), null when the function didn't say. */
@@ -155,4 +172,11 @@ export interface Backend {
   listAllPromos(): Promise<Promo[]>
   savePromo(p: Omit<Promo, 'id'> & { id?: string }): Promise<void>
   allRedemptions(): Promise<Redemption[]>
+  // permissions (database step 014)
+  /** The Permissions page grid, for the Developer and Super Admins. Null when database step 014 hasn't been run yet. */
+  permissionsGrid(): Promise<PermissionGrid | null>
+  /** Saves changed cells with a reason (3 to 200 characters); all or nothing. Returns how many changed. */
+  savePermissions(changes: PermissionChange[], reason: string): Promise<number>
+  /** Puts the columns this person may change back to their defaults. Returns how many changed. */
+  resetPermissions(reason: string): Promise<number>
 }

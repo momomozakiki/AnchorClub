@@ -22,7 +22,7 @@ describe('edit then save', () => {
   })
   test('someone else changed a field I am not changing: not in the way', () => {
     const mine = { ...base, tier: 'silver' as const }
-    const now = { ...base, membershipType: 'wind' as const }
+    const now = { ...base, membershipType: 'wood' as const }
     expect(changedMeanwhile(base, now, mine)).toEqual([])
   })
   test('Card ID is 8 digits, or a dash before database step 008', () => {

@@ -5,6 +5,8 @@ class FakePointsApi implements PointsApi {
   int balance = 1000;
   bool pinSet = true;
   bool isAdmin = false;
+  bool isSuperAdmin = false;
+  int stock = 0;
   String pin = '135790';
   final calls = <String>[];
   final keys = <String>[];
@@ -23,6 +25,8 @@ class FakePointsApi implements PointsApi {
         'member_no': 7,
         'name': 'Alice',
         'is_admin': isAdmin,
+        'is_super_admin': isSuperAdmin,
+        'stock': stock,
         'pin_set': pinSet,
         'transfers_enabled': true,
         'max_per_transfer': 5000000,
@@ -72,6 +76,25 @@ class FakePointsApi implements PointsApi {
     keys.removeLast();
     balance -= amount;
     return _create('gift', amount, key);
+  }
+
+  @override
+  Future<PointsResult> createStockRequest(int amount, String? note, String key) async {
+    calls.add('createStockRequest');
+    return _create('stock_request', amount, key);
+  }
+
+  @override
+  Future<PointsResult> topupPay(String qr, String pin, String key) async {
+    calls.add('topupPay');
+    keys.add(key);
+    if (pin != this.pin) return _err('wrong_pin', 'Wrong PIN. 4 tries left.');
+    final amount = scanned!['amount'] as int;
+    if (!isSuperAdmin) {
+      if (amount > stock) return _err('not_enough_stock', 'Your top-up stock is $stock points.');
+      stock -= amount;
+    }
+    return PointsResult({'ok': true, 'amount': amount, 'created': isSuperAdmin, 'stock': stock});
   }
 
   @override
@@ -136,10 +159,17 @@ class FakePointsApi implements PointsApi {
       ];
 
   @override
-  Future<PointsResult> adminAdjust(String memberId, int amount, String reason, String key) async {
+  Future<PointsResult> adminAdjust(String memberId, int amount, String reason, String pin, String key) async {
     calls.add('adjust:$amount:$reason');
+    if (pin != this.pin) return _err('wrong_pin', 'Wrong PIN. 4 tries left.');
     balance += amount;
     return PointsResult({'ok': true});
+  }
+
+  @override
+  Future<PointsResult> saStock(String memberId, int amount, String reason, String pin, String key) async {
+    calls.add('stock:$amount:$reason');
+    return PointsResult({'ok': true, 'stock': amount});
   }
 
   @override

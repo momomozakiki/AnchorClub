@@ -196,14 +196,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Alice (00000007)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add or remove points'));
+    await tester.tap(find.text('Top up from my stock, or take back'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Give or take back top-up stock'), findsNothing, reason: 'Super Admin only');
     final fields = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
     await tester.enterText(fields.at(0), '5,000');
     await tester.tap(find.text('Save'));
     await tester.pump();
     expect(api.calls, isEmpty, reason: 'a reason is required');
     await tester.enterText(fields.at(1), 'Welcome gift');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    expect(api.calls, isEmpty, reason: 'the PIN is required');
+    await tester.enterText(find.byKey(const Key('adjust-pin')), '135790');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(api.calls, ['adjust:5000:Welcome gift']);
@@ -220,5 +225,80 @@ void main() {
     await tester.tap(find.text('Check'));
     await tester.pumpAndSettle();
     expect(find.text('All points add up.'), findsOneWidget);
+  });
+
+  testWidgets('Admin tops up a scanned Receive code from stock, or pays from own points', (tester) async {
+    final api = FakePointsApi()
+      ..isAdmin = true
+      ..stock = 1000
+      ..scanned = {
+        'ok': true, 'action': 'pay', 'amount': 400, 'other': 'Bob (Earth Card ID No. 00000002)',
+        'needs_pin': true, 'can_top_up': true, 'stock': 1000, 'is_super_admin': false,
+      };
+    await tester.pumpWidget(wrap(api, const ConfirmScreen(code: code)));
+    await tester.pumpAndSettle();
+    expect(find.text('Top up 400 points'), findsWidgets);
+    expect(find.textContaining('from your top-up stock (1,000 points)'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('pin')), '135790');
+    await tester.tap(find.byKey(const Key('confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Topped up 400 points to Bob (Earth Card ID No. 00000002).'), findsOneWidget);
+    expect(find.text('Your top-up stock now: 600 points'), findsOneWidget);
+    expect(api.calls, ['preview', 'topupPay']);
+    expect(api.balance, 1000, reason: 'own points untouched');
+
+    final api2 = FakePointsApi()
+      ..isAdmin = true
+      ..scanned = Map.of(api.scanned!);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(wrap(api2, const ConfirmScreen(code: code)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pay from my points'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pin')), '135790');
+    await tester.tap(find.byKey(const Key('confirm')));
+    await tester.pumpAndSettle();
+    expect(api2.calls, ['preview', 'pay']);
+    expect(api2.balance, 600);
+  });
+
+  testWidgets('Super Admin gives stock to an admin by QR', (tester) async {
+    final api = FakePointsApi()
+      ..isAdmin = true
+      ..isSuperAdmin = true
+      ..scanned = {
+        'ok': true, 'action': 'give_stock', 'amount': 50000, 'other': 'Gallen (Earth Card ID No. 00000004)',
+        'needs_pin': true, 'can_top_up': false, 'stock': 0, 'is_super_admin': true,
+      };
+    await tester.pumpWidget(wrap(api, const ConfirmScreen(code: code)));
+    await tester.pumpAndSettle();
+    expect(find.text('Give 50,000 points of top-up stock'), findsWidgets);
+    expect(find.byKey(const Key('topup-or-pay')), findsNothing);
+    await tester.enterText(find.byKey(const Key('pin')), '135790');
+    await tester.tap(find.byKey(const Key('confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Gave 50,000 points of top-up stock to Gallen (Earth Card ID No. 00000004).'), findsOneWidget);
+  });
+
+  testWidgets('Admin asks for top-up stock with a code', (tester) async {
+    final api = FakePointsApi()..isAdmin = true;
+    await tester.pumpWidget(wrap(api, const ReceiveScreen(stock: true)));
+    await tester.enterText(find.byKey(const Key('amount')), '50,000');
+    await tester.tap(find.byKey(const Key('make')));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(api.calls, ['createStockRequest']);
+    expect(find.text('Top-up stock: 50,000 points'), findsOneWidget);
+  });
+
+  testWidgets('Home shows an admin their stock and the stock button', (tester) async {
+    final api = FakePointsApi()
+      ..isAdmin = true
+      ..stock = 2500;
+    final auth = FakeAuth();
+    await auth.signIn('a', 'secret');
+    await tester.pumpWidget(AnchorClubApp(api: api, auth: auth));
+    await tester.pumpAndSettle();
+    expect(find.text('Top-up stock: 2,500 points'), findsOneWidget);
+    expect(find.byKey(const Key('ask-stock')), findsOneWidget);
   });
 }

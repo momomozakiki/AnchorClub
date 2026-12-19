@@ -3,7 +3,8 @@ import { config, isDemoMode } from '../config'
 import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
 import { MSG, type MemberChange, type MembershipPoints, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
-import { DEFAULT_POINTS, earthCardLabel, earthCardNo, formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
+import { ALL_ELEMENTS, DEFAULT_POINTS, earthCardLabel, membershipText, earthCardNo, formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
+import { can, isStaff } from '../domain/permissions'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
@@ -198,7 +199,7 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
   const [busy, setBusy] = useState(false)
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('')
-    try { const p = await backend.login(email, password); onAuth(p, password); go(p.isAdmin ? '/admin' : '/account') }
+    try { const p = await backend.login(email, password); onAuth(p, password); go(isStaff(p) ? '/admin' : '/account') }
     catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
@@ -275,9 +276,9 @@ export function Account({ me }: { me: Profile }) {
 
 /** #profile: the member's details and Change password. */
 export function ProfilePage({ me }: { me: Profile }) {
-  // Points for each membership type, set by admins. Undefined while loading, null if the database step isn't run yet.
-  const [points, setPoints] = useState<MembershipPoints | null | undefined>(undefined)
-  useEffect(() => { backend.getMembershipPoints().then(setPoints).catch(() => setPoints(null)) }, [])
+  // The member's one points balance (their membership type's points go into it). Undefined while loading, null if not available.
+  const [points, setPoints] = useState<number | null | undefined>(undefined)
+  useEffect(() => { backend.myPointsBalance().then(setPoints).catch(() => setPoints(null)) }, [])
   return (
     <div className="space-y-6">
       <div>
@@ -289,8 +290,8 @@ export function ProfilePage({ me }: { me: Profile }) {
           <p className="font-mono text-lg font-bold tracking-wider text-brand-900">{earthCardLabel(me.memberNo)}</p>
         )}
         <dl className={`grid gap-4 text-sm sm:grid-cols-2 ${me.memberNo !== null ? 'mt-4' : ''}`}>
-          <div><dt className="text-slate-500">Membership</dt><dd className="mt-1"><MembershipBadge type={me.membershipType} /></dd></div>
-          <div><dt className="text-slate-500">Membership points</dt><dd className="mt-0.5 font-medium">{points ? formatPoints(points[me.membershipType]) : points === undefined ? '…' : '—'}</dd></div>
+          <div><dt className="text-slate-500">Membership</dt><dd className="mt-1">{me.isSuperAdmin ? <span className="text-sm font-semibold">{ALL_ELEMENTS}</span> : <MembershipBadge type={me.membershipType} />}</dd></div>
+          <div><dt className="text-slate-500">Points balance</dt><dd className="mt-0.5 font-medium">{typeof points === 'number' ? formatPoints(points) : points === undefined ? '…' : '—'}</dd></div>
           <div className="sm:col-span-2"><dt className="text-slate-500">Member UUID</dt><dd className="mt-0.5 break-all font-mono text-xs text-slate-700">{me.id}</dd></div>
         </dl>
       </Card>
@@ -387,19 +388,28 @@ export function SetNewPassword({ me, knownPassword, onDone }: { me: Profile; kno
 }
 
 // Admin is split into three pages (#admin/clients, #admin/promos, #admin/settings), each loading what it shows.
-function useAdminData() {
+// Each list is loaded only when the signed-in person may see it (database step 014 checks again).
+function useAdminData(me: Profile) {
   const [clients, setClients] = useState<Profile[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
   const [reds, setReds] = useState<Redemption[]>([])
   const [changes, setChanges] = useState<MemberChange[] | null>(null)
   const [err, setErr] = useState('')
-  const load = () => Promise.all([backend.listClients(), backend.listAllPromos(), backend.allRedemptions(), backend.listChanges()])
+  const fetchAll = () => Promise.all([
+    can(me, 'clients.view') ? backend.listClients() : Promise.resolve([] as Profile[]),
+    can(me, 'promos.manage') ? backend.listAllPromos() : Promise.resolve([] as Promo[]),
+    can(me, 'promos.manage') ? backend.allRedemptions() : Promise.resolve([] as Redemption[]),
+    can(me, 'changelog.view') ? backend.listChanges() : Promise.resolve(null),
+  ] as const)
+  const load = () => fetchAll()
     .then(([c, p, r, ch]) => { setClients(c); setPromos(p); setReds(r); setChanges(ch) }).catch((e) => setErr(e.message))
+  // Loaded once when the page opens; the permissions come with the signed-in profile and don't change here.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [])
   const act = (fn: () => Promise<void>) => { setErr(''); fn().then(load).catch((e) => setErr(e.message)) }
   // Reload the list (and change log) and hand back the fresh members.
   const reload = async () => {
-    const [c, p, r, ch] = await Promise.all([backend.listClients(), backend.listAllPromos(), backend.allRedemptions(), backend.listChanges()])
+    const [c, p, r, ch] = await fetchAll()
     setClients(c); setPromos(p); setReds(r); setChanges(ch)
     return c
   }
@@ -426,20 +436,22 @@ const store = {
 }
 
 export function AdminClients({ me }: { me: Profile }) {
-  const { clients, promos, reds, changes, err, reload } = useAdminData()
+  const { clients, promos, reds, changes, err, reload } = useAdminData(me)
   const [q, setQ] = useState('')
   // The reset in progress or its result, shown in a pop-up. The temporary password is kept only until Done: never stored.
   const [reset, setReset] = useState<ResetState | null>(null)
   // Points balances (QR transfers) and points per membership type. Null: not loaded, or the database step isn't run.
   const [accounts, setAccounts] = useState<Record<string, PointAccount> | null>(null)
-  const [typePoints, setTypePoints] = useState<MembershipPoints | null>(null)
   const [pointsNote, setPointsNote] = useState('')
-  useEffect(() => {
+  const loadAccounts = () => {
+    if (!can(me, 'points.view_all')) return
     backend.listPointAccounts()
-      .then((a) => { setAccounts(a); if (!a) setPointsNote('Points balances show after database step 009 is run (see docs/points-transfers.md).') })
+      .then((a) => { setAccounts(a); setPointsNote(a ? '' : 'Points balances show after database step 009 is run (see docs/points-transfers.md).') })
       .catch((e) => setPointsNote(`Couldn't load points balances: ${(e as Error).message}`))
-    backend.getMembershipPoints().then(setTypePoints).catch(() => setTypePoints(null))
-  }, [])
+  }
+  // Loaded once when the page opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { loadAccounts() }, [])
   // Table or cards, and which columns: kept on this device.
   const [view, setView] = useState<TableView>(() => readView(store.get(VIEW_KEY)))
   const [cols, setCols] = useState<MemberColumn[]>(() => readColumns(store.get(COLUMNS_KEY)))
@@ -451,12 +463,11 @@ export function AdminClients({ me }: { me: Profile }) {
   const chooseView = (v: TableView) => { setView(v); store.set(VIEW_KEY, v) }
   const saveCols = (next: MemberColumn[]) => { setCols(next); store.set(COLUMNS_KEY, JSON.stringify(next)) }
   const balanceOf = (c: Profile) => accounts?.[c.id]?.balance ?? null
-  const typePointsOf = (c: Profile) => typePoints?.[c.membershipType] ?? null
   // No sort chosen: members waiting for approval come first, then newest first.
   const shown = sortRows(
     clients
       .filter((c) => `${c.name} ${c.email} ${c.phone} ${c.memberNo === null ? '' : earthCardNo(c.memberNo)} ${countryName(c.nationality)}`.toLowerCase().includes(q.toLowerCase()))
-      .map((c) => ({ c, name: c.name, memberNo: c.memberNo, balance: balanceOf(c), typePoints: typePointsOf(c), nationality: c.nationality ? countryName(c.nationality) : null, registeredAt: c.registeredAt, pending: c.status === 'pending' })),
+      .map((c) => ({ c, name: c.name, memberNo: c.memberNo, balance: balanceOf(c), nationality: c.nationality ? countryName(c.nationality) : null, registeredAt: c.registeredAt, pending: c.status === 'pending' })),
     sort,
   ).map((r) => r.c)
   const waiting = clients.filter((c) => c.status === 'pending').length
@@ -469,7 +480,7 @@ export function AdminClients({ me }: { me: Profile }) {
     // the database only accepts digits, spaces, ( ) - and a leading +.
     const asText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
     const num = (n: number | null) => (n === null ? '' : String(n))
-    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'tier', 'points_balance', 'membership_points', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.membershipType, c.tier, num(balanceOf(c)), num(typePointsOf(c)), c.registeredAt, c.consentAt])]
+    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'tier', 'points_balance', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.isSuperAdmin ? 'all_elements' : c.membershipType, c.tier, num(balanceOf(c)), c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
@@ -496,15 +507,14 @@ export function AdminClients({ me }: { me: Profile }) {
   const cell: Record<MemberColumn, (c: Profile) => ReactNode> = {
     idNo: (c) => <span className="font-mono">{idNo(c)}</span>,
     balance: balanceCell,
-    typePoints: (c) => { const n = typePointsOf(c); return n === null ? '—' : formatPoints(n) },
     nationality: (c) => countryName(c.nationality) || <span className="text-slate-400">Not set</span>,
     status: (c) => <StatusTag status={c.status} />,
-    type: (c) => membershipLabel[c.membershipType],
+    type: (c) => membershipText(c),
     tier: (c) => tierLabel[c.tier],
     phone: (c) => c.phone,
     email: (c) => <span className="break-all">{c.email}</span>,
     joined: (c) => new Date(c.registeredAt).toLocaleDateString(),
-    admin: (c) => (c.isAdmin ? 'Yes' : 'No'),
+    admin: (c) => (c.isDeveloper ? 'Developer' : c.isSuperAdmin ? 'Super Admin' : c.isAdmin ? 'Yes' : 'No'),
   }
   // On a card, long values (email, phone) take the whole line; the rest sit two to a line.
   const wide: MemberColumn[] = ['email', 'phone']
@@ -535,7 +545,7 @@ export function AdminClients({ me }: { me: Profile }) {
           <h2 className="text-lg font-semibold">All clients</h2>
           <div className="flex flex-col gap-2 md:flex-row">
             <input aria-label="Search clients" placeholder="Search name, email, phone or Card ID…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
-            <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
+            {can(me, 'clients.export') && <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>}
           </div>
         </div>
 
@@ -559,10 +569,17 @@ export function AdminClients({ me }: { me: Profile }) {
             : 'Tap a member to see and edit their full details. Columns chooses what each card shows.'}
         </p>
         {detail && (
-          <MemberDetails key={detail.id} member={detail} me={me} account={accounts?.[detail.id]} typePoints={typePointsOf(detail)}
-            onClose={() => setDetailId(null)} onChanged={reload} onReset={resetPassword} resetBusy={reset?.step === 'working'} />
+          <MemberDetails key={detail.id} member={detail} me={me} account={accounts?.[detail.id]} myAccount={accounts?.[me.id]}
+            onClose={() => setDetailId(null)} onChanged={reload} onPoints={loadAccounts} onReset={resetPassword} resetBusy={reset?.step === 'working'} />
         )}
         {pointsNote && <p className="mb-3 text-xs text-amber-800">{pointsNote}</p>}
+        {accounts && (
+          <p className="mb-3 text-xs text-slate-600" aria-label="Your top-ups">
+            {me.isSuperAdmin
+              ? `You're ${me.isDeveloper ? 'the Developer' : 'a Super Admin'}: your top-ups create new points. Open an admin to give them top-up stock.`
+              : `Your top-up stock: ${formatPoints(accounts[me.id]?.stock ?? 0)} points. Open a member to top them up.`}
+          </p>
+        )}
         {picker && (
           <ColumnsDialog shown={cols} highlight={picker.highlight} onClose={() => setPicker(null)}
             onToggle={(id) => saveCols(toggleColumn(cols, id))} onDefault={() => saveCols([...DEFAULT_COLUMNS])} />
@@ -606,7 +623,7 @@ export function AdminClients({ me }: { me: Profile }) {
                   {cols.map((id) => (
                     <HeadCell key={id} label={columnLabel[id]} tip={id === 'idNo' ? EARTH_CARD_TIP : undefined} sortKey={isSortable(id) ? id : undefined} sort={sort}
                       onSort={(k) => setSort(nextSort(sort, k))} onLongPress={() => setPicker({ highlight: id })}
-                      align={id === 'balance' || id === 'typePoints' ? 'right' : 'left'} />
+                      align={id === 'balance' ? 'right' : 'left'} />
                   ))}
                 </tr>
               </thead>
@@ -623,7 +640,7 @@ export function AdminClients({ me }: { me: Profile }) {
                         </button>
                       </th>
                       {cols.map((id) => (
-                        <td key={id} className={`whitespace-nowrap border-b border-slate-100 px-3 py-2 ${bg} ${id === 'balance' || id === 'typePoints' ? 'text-right tabular-nums' : ''}`}>
+                        <td key={id} className={`whitespace-nowrap border-b border-slate-100 px-3 py-2 ${bg} ${id === 'balance' ? 'text-right tabular-nums' : ''}`}>
                           {cell[id](c)}
                         </td>
                       ))}
@@ -737,12 +754,15 @@ function changeText(ch: MemberChange, who: string) {
   if (ch.field === 'admin') return ch.newValue === 'true' ? `${who} was made an admin` : `${who} lost admin access`
   if (ch.field === 'status') return `${who}: ${label(ch.oldValue)} → ${label(ch.newValue)}`
   if (ch.field === 'type') return `${who}: membership ${label(ch.oldValue)} → ${label(ch.newValue)}`
+  if (ch.field === 'super_admin') return ch.newValue === 'true' ? `${who} was made a Super Admin` : `${who} is no longer a Super Admin`
+  if (ch.field === 'developer') return ch.newValue === 'true' ? `${who} was made the Developer` : `${who} is no longer the Developer`
+  if (ch.field === 'card_id') return `${who}: Earth Card ID No. ${ch.oldValue ?? ''} → ${ch.newValue ?? ''}`
   if (ch.field === 'nationality') return `${who}: nationality ${countryName(ch.oldValue) || 'not set'} → ${countryName(ch.newValue) || 'not set'}`
   return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`
 }
 
-export function AdminPromos() {
-  const { promos, reds, err, act } = useAdminData()
+export function AdminPromos({ me }: { me: Profile }) {
+  const { promos, reds, err, act } = useAdminData(me)
   const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, minTier: 'basic' as Tier })
   const toggle = (p: Promo) => act(() => backend.savePromo({ ...p, isActive: !p.isActive }))
   const used = (p: Promo) => reds.filter((r) => r.promoId === p.id).length
@@ -812,12 +832,19 @@ export function AdminPromos() {
   )
 }
 
-export function AdminSettings({ waNumber, onWaNumberSaved }: { waNumber: string; onWaNumberSaved: (n: string) => void }) {
+export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber: string; onWaNumberSaved: (n: string) => void }) {
   return (
     <div className="space-y-6">
       <AdminHeading title="Settings" sub="Business details used across the site." />
-      <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />
-      <MembershipPointsSetting />
+      {can(me, 'settings.whatsapp') && <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />}
+      {can(me, 'permissions.manage') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Permissions</h2>
+          <p className="mt-1 text-sm text-slate-600">Choose what each role can see and do.</p>
+          <a href="#admin/permissions" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Permissions</a>
+        </Card>
+      )}
+      <MembershipPointsSetting canSave={can(me, 'settings.membership_points')} />
     </div>
   )
 }
@@ -856,8 +883,8 @@ function WhatsappSetting({ current, onSaved }: { current: string; onSaved: (n: s
   )
 }
 
-// Points for each membership type. Members see their type's points on their Profile page.
-function MembershipPointsSetting() {
+// What each membership type is worth. A member's type adds its points to their one points balance (database step 013).
+function MembershipPointsSetting({ canSave }: { canSave: boolean }) {
   const [saved, setSaved] = useState<MembershipPoints | null>(null)
   const [text, setText] = useState<Record<MembershipType, string> | null>(null)
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(null)
@@ -882,7 +909,7 @@ function MembershipPointsSetting() {
     if (invalid.length) { setMsg({ kind: 'error', text: `Enter whole points for ${invalid.map((t) => membershipLabel[t]).join(', ')}, like 1,000,000.` }); return }
     const next = parsed as MembershipPoints
     const list = changed.map((t) => `${membershipLabel[t]}: ${formatPoints(saved![t])} → ${formatPoints(next[t])}`).join('\n')
-    if (!window.confirm(`Change membership points?\n\n${list}\n\nMembers see the new points on their Profile page straight away.`)) return
+    if (!window.confirm(`Change membership points?\n\n${list}\n\nThis changes what members get from now on. Points already in members' balances stay as they are.`)) return
     setBusy(true)
     try { await backend.saveMembershipPoints(next); setSaved(next); setText(show(next)); setMsg({ kind: 'success', text: 'Saved.' }) }
     catch (err) { setMsg({ kind: 'error', text: (err as Error).message }) }
@@ -892,7 +919,7 @@ function MembershipPointsSetting() {
   return (
     <Card>
       <h2 className="text-lg font-semibold">Membership points</h2>
-      <p className="mt-1 text-sm text-slate-600">The points each membership type comes with. Members see their type's points on their Profile page.</p>
+      <p className="mt-1 text-sm text-slate-600">What each membership type is worth. When a member is approved, or moved up to a type worth more, the difference goes into their points balance once (from the admin's top-up stock; the Super Admin's change creates it). Moving down takes nothing away.{canSave ? '' : " You don't have permission to change these."}</p>
       <form onSubmit={save} className="mt-4 space-y-3">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {MEMBERSHIP_TYPES.map((t) => (
@@ -902,7 +929,7 @@ function MembershipPointsSetting() {
           ))}
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={busy || !changed.length}>{busy ? 'Saving…' : 'Save'}</Button>
+          <Button type="submit" disabled={busy || !changed.length || !canSave}>{busy ? 'Saving…' : 'Save'}</Button>
           <Button type="button" variant="ghost" disabled={busy || MEMBERSHIP_TYPES.every((t) => parsed[t] === DEFAULT_POINTS[t])}
             onClick={() => setText(show(DEFAULT_POINTS))}>Fill in the starting points</Button>
         </div>

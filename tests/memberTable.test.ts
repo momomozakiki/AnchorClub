@@ -24,7 +24,7 @@ describe('columns kept on this device', () => {
 
 describe('sorting', () => {
   const r = (name: string, memberNo: number | null, balance: number | null, registeredAt: string, pending = false, nationality: string | null = null): SortRow =>
-    ({ name, memberNo, balance, typePoints: null, nationality, registeredAt, pending })
+    ({ name, memberNo, balance, nationality, registeredAt, pending })
   const rows = [
     r('bob', 2, 500, '2026-12-02', false, 'Singapore'),
     r('Amy', 1, null, '2026-12-01', false, 'Malaysia'),

@@ -14,7 +14,8 @@ Full research and plan: the Claude Doc "AnchorClub QR point transfers: research,
 - **History** shows every movement with the balance after it.
 
 ## Points balance and membership points
-The transferable balance is its own number. It starts at 0 for every member. Admins add or remove points with a reason.
+The transferable balance is its own number. It starts at 0 for every member. From database step 013 only the Super Admin
+creates points, and admins top up members from a top-up stock the Super Admin gives them: see [topups.md](topups.md).
 The membership points per type (Fire 1,000,000 and so on) stay as they are and are not moved by transfers.
 This is the first thing for the owner to confirm before going live.
 
@@ -28,7 +29,7 @@ This is the first thing for the owner to confirm before going live.
   Setting a PIN needs the login password.
 - Limits: most per transfer, most sent per 24 hours, open codes per member, actions per minute. Admins change them in the app.
 - Each request has a one-time key, so a retry on a bad connection never pays twice.
-- Admins can freeze a member's points, clear a PIN, add or remove points (never their own), and run a check that
+- Admins can freeze a member's points, clear a PIN, top up from their stock (never their own points; see topups.md), and run a check that
   all points add up. Every admin action is logged.
 - Transfers can be switched off for everyone with one setting.
 

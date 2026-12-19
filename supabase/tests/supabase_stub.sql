@@ -34,6 +34,13 @@ create table if not exists auth.sessions (
   user_id uuid
 );
 
+-- Logins by provider, as in Supabase (removed with the user).
+create table if not exists auth.identities (
+  id      uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  provider text not null default 'email'
+);
+
 create table if not exists auth.refresh_tokens (
   id      bigserial primary key,
   user_id text

@@ -1,3 +1,4 @@
+import { can, settingsKeys } from '../domain/permissions'
 import type { ReactNode } from 'react'
 import { config } from '../config'
 import type { Profile } from '../data/types'
@@ -15,13 +16,12 @@ function navItems(me: Profile, newsDot = false): { main: NavItem[]; admin: NavIt
     { href: '#news', label: 'News & Affairs', short: 'News', icon: 'news', active: (p) => p === '/news', dot: newsDot },
     { href: '#account', label: 'My offers', short: 'Offers', icon: 'offers', active: (p) => p === '/account' },
   ]
-  const admin: NavItem[] = me.isAdmin
-    ? [
-        { href: '#admin/clients', label: 'Clients', short: 'Clients', icon: 'clients', active: (p) => p === '/admin' || p === '/admin/clients' },
-        { href: '#admin/promos', label: 'Promo codes', short: 'Promos', icon: 'promos', active: (p) => p === '/admin/promos' },
-        { href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p) => p === '/admin/settings' },
-      ]
-    : []
+  // Each admin page shows only for those who may use it (Settings > Permissions).
+  const admin: NavItem[] = [
+    ...(can(me, 'clients.view') ? [{ href: '#admin/clients', label: 'Clients', short: 'Clients', icon: 'clients', active: (p: string) => p === '/admin' || p === '/admin/clients' } as NavItem] : []),
+    ...(can(me, 'promos.manage') ? [{ href: '#admin/promos', label: 'Promo codes', short: 'Promos', icon: 'promos', active: (p: string) => p === '/admin/promos' } as NavItem] : []),
+    ...(settingsKeys.some((k) => can(me, k)) ? [{ href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p: string) => p === '/admin/settings' || p === '/admin/permissions' } as NavItem] : []),
+  ]
   return { main, admin }
 }
 

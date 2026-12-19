@@ -65,8 +65,8 @@ export function Alert({ kind, children }: { kind: 'error' | 'success' | 'info'; 
 
 // All membership types are on the same level, so each has its own colour, not a ranking.
 const membershipStyle: Record<MembershipType, string> = {
+  gold: 'bg-yellow-100 text-yellow-900',
   fire: 'bg-red-100 text-red-800',
-  wind: 'bg-sky-100 text-sky-800',
   wood: 'bg-emerald-100 text-emerald-800',
   water: 'bg-blue-100 text-blue-800',
   earth: 'bg-amber-100 text-amber-900',

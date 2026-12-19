@@ -2,9 +2,11 @@ import { useState, type ReactNode } from 'react'
 import { backend } from '../data/backend'
 import type { MemberStatus, PointAccount, Profile } from '../data/types'
 import { countryName } from '../domain/countries'
-import { formatPoints, MEMBERSHIP_TYPES, membershipLabel, type MembershipType } from '../domain/membership'
+import { formatPoints, MEMBERSHIP_TYPES, membershipLabel, membershipText, parsePoints, type MembershipType } from '../domain/membership'
+import { can } from '../domain/permissions'
 import { cardIdOf, changedMeanwhile, draftChanges, draftOf, EARTH_CARD_TIP, statusLabel, type Draft } from '../domain/memberEdit'
 import { TIERS, tierLabel, type Tier } from '../domain/tiers'
+import { stockError, topUpError } from '../domain/topups'
 import { CountrySelect } from './country'
 import { Alert, Button } from './kit'
 import { Modal, TipLabel } from './memberTable'
@@ -21,12 +23,15 @@ type Action = 'approve' | 'reject' | 'makeAdmin' | 'removeAdmin' | 'reset'
  * change; Save writes only the fields that changed, after checking nobody else changed them meanwhile. Each action
  * asks once, in the pop-up, before it runs. Results and errors show inside the pop-up.
  */
-export function MemberDetails({ member, me, account, typePoints, onClose, onChanged, onReset, resetBusy }: {
+export function MemberDetails({ member, me, account, myAccount, onClose, onChanged, onPoints, onReset, resetBusy }: {
   member: Profile
   me: Profile
   /** undefined: balances not available (database step 009 not run). */
   account: PointAccount | undefined
-  typePoints: number | null
+  /** The logged-in admin's own account (for their top-up stock). */
+  myAccount: PointAccount | undefined
+  /** Reload the points balances after a top-up. */
+  onPoints: () => void
   onClose: () => void
   /** Reload the list after a change; resolves with the fresh list. */
   onChanged: () => Promise<Profile[]>
@@ -41,6 +46,8 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(null)
   const [asking, setAsking] = useState<Action | 'discard' | null>(null)
+  // The top-up form that is open, if any.
+  const [points, setPoints] = useState<'topUp' | 'stock' | null>(null)
   const changes = draftChanges(opened, draft)
   const isMe = c.id === me.id
 
@@ -106,13 +113,19 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
     } finally { setBusy(false) }
   }
 
-  // Which actions this admin may take on this member (the database checks the same).
+  // Which actions this person may take on this member: their permissions (Settings > Permissions) and the
+  // member rules. The database checks the same. A Super Admin's status and admin access change only in Supabase.
   const actions: Action[] = []
-  if (!isMe && c.status !== 'approved') actions.push('approve')
-  if (!isMe && c.status === 'pending') actions.push('reject')
-  if (!isMe && !c.isAdmin && c.status === 'approved') actions.push('makeAdmin')
-  if (!isMe && c.isAdmin) actions.push('removeAdmin')
-  if (!isMe && !c.isAdmin && c.status === 'approved') actions.push('reset')
+  if (can(me, 'members.approve') && !isMe && !c.isSuperAdmin && c.status !== 'approved') actions.push('approve')
+  if (can(me, 'members.approve') && !isMe && !c.isSuperAdmin && c.status === 'pending') actions.push('reject')
+  if (can(me, 'members.admin') && !isMe && !c.isAdmin && c.status === 'approved') actions.push('makeAdmin')
+  if (can(me, 'members.admin') && !isMe && c.isAdmin && !c.isSuperAdmin) actions.push('removeAdmin')
+  const mayTopUp = me.isSuperAdmin || can(me, 'points.topup') || can(me, 'points.take_back')
+  const canTopUp = mayTopUp && !isMe && c.status === 'approved' && !!account
+  const canStock = can(me, 'points.create') && !isMe && c.isAdmin && !c.isSuperAdmin && c.status === 'approved' && !!account
+  if (can(me, 'members.reset_password') && !isMe && !c.isAdmin && c.status === 'approved') actions.push('reset')
+  // A Super Admin has no element (they create any element's points), so theirs isn't set.
+  const mayEdit = { nationality: can(me, 'members.edit_details'), membershipType: can(me, 'members.set_type') && !c.isSuperAdmin, tier: can(me, 'members.set_tier') }
 
   const select = 'w-full max-w-[13rem] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-base sm:text-sm'
   const editing = mode === 'edit'
@@ -121,21 +134,21 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
       { label: 'Card ID', tip: EARTH_CARD_TIP, value: <span className="font-mono">{cardIdOf(c)}</span> },
       { label: 'Email', value: c.email },
       { label: 'Phone No', value: c.phone },
-      { label: 'Nationality', edit: editing, value: editing
+      { label: 'Nationality', edit: editing && mayEdit.nationality, value: editing && mayEdit.nationality
         ? <CountrySelect aria-label="Nationality" placeholder="Not set" value={draft.nationality} onChange={(e) => setDraft({ ...draft, nationality: e.target.value })} className={select} />
         : countryName(c.nationality) || <span className="text-slate-400">Not set</span> },
     ] },
     { title: 'Points', lines: [
       { label: 'Points balance', value: <span className="font-semibold tabular-nums">{account ? formatPoints(account.balance) : '—'}{account?.frozen && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Frozen</span>}</span> },
-      { label: 'Membership points', value: <span className="tabular-nums">{typePoints === null ? '—' : formatPoints(typePoints)}</span> },
+      ...(c.isAdmin && !c.isSuperAdmin && account ? [{ label: 'Top-up stock', value: <span className="tabular-nums">{formatPoints(account.stock)}</span> }] : []),
     ] },
     { title: 'Membership', lines: [
-      { label: 'Membership', edit: editing, value: editing
+      { label: 'Membership', edit: editing && mayEdit.membershipType, value: editing && mayEdit.membershipType
         ? <select aria-label="Membership" value={draft.membershipType} onChange={(e) => setDraft({ ...draft, membershipType: e.target.value as MembershipType })} className={select}>
             {MEMBERSHIP_TYPES.map((t) => <option key={t} value={t}>{membershipLabel[t]}</option>)}
           </select>
-        : membershipLabel[c.membershipType] },
-      { label: 'Tier', edit: editing, value: editing
+        : membershipText(c) },
+      { label: 'Tier', edit: editing && mayEdit.tier, value: editing && mayEdit.tier
         ? <select aria-label="Tier" value={draft.tier} onChange={(e) => setDraft({ ...draft, tier: e.target.value as Tier })} className={select}>
             {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
           </select>
@@ -143,7 +156,7 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
     ] },
     { title: 'Account', lines: [
       { label: 'Status', value: <StatusTag status={c.status} /> },
-      { label: 'Admin', value: c.isAdmin ? 'Yes' : 'No' },
+      { label: 'Admin', value: c.isDeveloper ? 'Yes, Developer' : c.isSuperAdmin ? 'Yes, Super Admin' : c.isAdmin ? 'Yes' : 'No' },
       { label: 'Joined', value: new Date(c.registeredAt).toLocaleDateString() },
       { label: 'Consent given', value: new Date(c.consentAt).toLocaleDateString() },
       { label: 'Member UUID', value: <span className="break-all font-mono text-xs">{c.id}</span> },
@@ -153,7 +166,7 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
   const ask = asking && asking !== 'discard' ? actionText[asking] : null
   return (
     <Modal page backLabel="Clients" onClose={close} title={<>{c.name}{isMe && <span className="ml-1 text-xs font-normal text-slate-500">(you)</span>}</>}>
-      {editing && <p className="mt-1 text-sm text-slate-600">Editing. Nothing changes until you press Save.</p>}
+      {editing && <p className="mt-1 text-sm text-slate-600">Editing. Nothing changes until you press Save. Moving a member up a type adds the difference to their points balance{me.isSuperAdmin ? '' : ', from your top-up stock'}.</p>}
       {msg && <div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
 
       <div className="mt-3 space-y-3">
@@ -200,7 +213,22 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
         </div>
       ) : (
         <div className="mt-4">
-          <Button onClick={startEdit} disabled={busy}>Edit details</Button>
+          {(mayEdit.nationality || mayEdit.membershipType || mayEdit.tier) && <Button onClick={startEdit} disabled={busy}>Edit details</Button>}
+          {(canTopUp || canStock) && (
+            <section aria-label="Points actions" className="mt-4">
+              <h3 className="mb-2 text-xs font-semibold text-brand-700">Points</h3>
+              {points ? (
+                <TopUpForm kind={points} member={c} me={me} account={account!} myAccount={myAccount}
+                  onCancel={() => setPoints(null)}
+                  onDone={(text) => { setPoints(null); setMsg({ kind: 'success', text }); onPoints() }} />
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {canTopUp && <Button variant="ghost" onClick={() => { setMsg(null); setAsking(null); setPoints('topUp') }} disabled={busy}>Top up points</Button>}
+                  {canStock && <Button variant="ghost" onClick={() => { setMsg(null); setAsking(null); setPoints('stock') }} disabled={busy}>Give top-up stock</Button>}
+                </div>
+              )}
+            </section>
+          )}
           {actions.length > 0 && (
             <section aria-label="Actions" className="mt-4">
               <h3 className="mb-2 text-xs font-semibold text-brand-700">Actions</h3>
@@ -228,5 +256,85 @@ export function MemberDetails({ member, me, account, typePoints, onClose, onChan
         </div>
       )}
     </Modal>
+  )
+}
+
+/**
+ * Top up a member's points, or (Super Admin) give an admin top-up stock. Shows where the points come from
+ * and asks for the admin's points PIN, like the phone app. The database checks everything again.
+ */
+function TopUpForm({ kind, member, me, account, myAccount, onCancel, onDone }: {
+  kind: 'topUp' | 'stock'
+  member: Profile
+  me: Profile
+  account: PointAccount
+  myAccount: PointAccount | undefined
+  onCancel: () => void
+  onDone: (text: string) => void
+}) {
+  const [take, setTake] = useState(false)
+  const [amountText, setAmountText] = useState('')
+  const [reason, setReason] = useState('')
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const sa = me.isSuperAdmin
+  const myStock = myAccount?.stock ?? 0
+  const stockMode = kind === 'stock'
+
+  const source = stockMode
+    ? `Top-up stock for ${member.name}. They hold ${formatPoints(account.stock)} now and can only use it to top up members.`
+    : sa
+      ? 'As Super Admin, a top-up creates new points and taking back deletes them.'
+      : `Comes from your top-up stock: ${formatPoints(myStock)} points. You can take back only what you topped up to this member.`
+
+  async function submit() {
+    setErr('')
+    const n = parsePoints(amountText)
+    if (n === null || n < 1) { setErr('Enter the number of points.'); return }
+    const amount = take ? -n : n
+    // given isn't known here: the database checks it; 0 would wrongly block taking back.
+    const problem = stockMode
+      ? stockError({ superAdmin: sa, self: false, targetIsAdmin: true, targetStock: account.stock, amount, reason, pin })
+      : topUpError({ superAdmin: sa, myStock, given: Number.MAX_SAFE_INTEGER, balance: account.balance, self: false, amount, reason, pin })
+    if (problem) { setErr(problem); return }
+    setBusy(true)
+    try {
+      if (stockMode) {
+        const r = await backend.setAdminStock(member.id, amount, reason.trim(), pin)
+        onDone(`${take ? 'Took back' : 'Gave'} ${formatPoints(n)} points of top-up stock. ${member.name} now holds ${formatPoints(r.stock)}.`)
+      } else {
+        const r = await backend.topUpPoints(member.id, amount, reason.trim(), pin)
+        onDone(`${take ? 'Took back' : 'Topped up'} ${formatPoints(n)} points. ${member.name}'s balance is now ${formatPoints(r.balance)}.`
+          + (r.stock === null ? '' : ` Your top-up stock: ${formatPoints(r.stock)}.`))
+      }
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally { setBusy(false); setPin('') }
+  }
+
+  const input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-base outline-none focus:ring-2 focus:ring-brand-600/40 sm:text-sm'
+  return (
+    <form className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm" onSubmit={(e) => { e.preventDefault(); submit() }}>
+      <p className="text-slate-700">{source}</p>
+      <div role="radiogroup" aria-label="Top up or take back" className="flex gap-2">
+        {[false, true].map((t) => (
+          <button key={String(t)} type="button" role="radio" aria-checked={take === t} onClick={() => setTake(t)}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold ${take === t ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>
+            {t ? 'Take back' : stockMode ? 'Give' : 'Top up'}
+          </button>
+        ))}
+      </div>
+      <label className="block">Points<input aria-label="Points" inputMode="numeric" value={amountText} onChange={(e) => setAmountText(e.target.value)} className={input} /></label>
+      <label className="block">Reason<input aria-label="Reason" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={input} /></label>
+      <label className="block">Your points PIN<input aria-label="Your points PIN" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin}
+        onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} className={input} /></label>
+      {err && <Alert kind="error">{err}</Alert>}
+      <div className="flex gap-2 pt-1">
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : take ? 'Confirm take back' : stockMode ? 'Give stock' : 'Confirm top-up'}</Button>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Button>
+      </div>
+      <p className="text-xs text-slate-500">Each top-up is saved in the points history with your name, and nobody can change it.</p>
+    </form>
   )
 }

@@ -5,7 +5,6 @@
 export const MEMBER_COLUMNS = [
   { id: 'idNo', label: 'Card ID' },
   { id: 'balance', label: 'Points balance' },
-  { id: 'typePoints', label: 'Membership points' },
   { id: 'nationality', label: 'Nationality' },
   { id: 'status', label: 'Status' },
   { id: 'type', label: 'Membership' },
@@ -50,14 +49,14 @@ export type TableView = 'table' | 'cards'
 export const readView = (saved: string | null): TableView => (saved === 'cards' ? 'cards' : 'table')
 
 /** Columns the admin can sort by tapping the heading. */
-export type SortKey = 'name' | 'idNo' | 'balance' | 'typePoints' | 'nationality' | 'joined'
+export type SortKey = 'name' | 'idNo' | 'balance' | 'nationality' | 'joined'
 export type Sort = { key: SortKey; dir: 'asc' | 'desc' } | null
 
-export const isSortable = (id: string): id is SortKey => ['name', 'idNo', 'balance', 'typePoints', 'nationality', 'joined'].includes(id)
+export const isSortable = (id: string): id is SortKey => ['name', 'idNo', 'balance', 'nationality', 'joined'].includes(id)
 
 /** Tapping a heading: first tap sorts (numbers biggest first, names A to Z), the second flips it, the third goes back to the usual order. */
 export function nextSort(current: Sort, key: SortKey): Sort {
-  const first: 'asc' | 'desc' = key === 'balance' || key === 'typePoints' || key === 'joined' ? 'desc' : 'asc'
+  const first: 'asc' | 'desc' = key === 'balance' || key === 'joined' ? 'desc' : 'asc'
   if (!current || current.key !== key) return { key, dir: first }
   if (current.dir === first) return { key, dir: first === 'asc' ? 'desc' : 'asc' }
   return null
@@ -68,7 +67,6 @@ export interface SortRow {
   name: string
   memberNo: number | null
   balance: number | null
-  typePoints: number | null
   /** The country's name, so it sorts A to Z by name; null when not set. */
   nationality: string | null
   registeredAt: string
@@ -88,7 +86,6 @@ export function sortRows<T extends SortRow>(rows: T[], sort: Sort): T[] {
     if (sort.key === 'name') r = sign * a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
     else if (sort.key === 'idNo') r = num(a.memberNo, b.memberNo)
     else if (sort.key === 'balance') r = num(a.balance, b.balance)
-    else if (sort.key === 'typePoints') r = num(a.typePoints, b.typePoints)
     else if (sort.key === 'nationality') {
       // Not set always goes last.
       r = a.nationality === null ? (b.nationality === null ? 0 : 1) : b.nationality === null ? -1 : sign * a.nationality.localeCompare(b.nationality)
