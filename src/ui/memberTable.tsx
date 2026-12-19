@@ -3,7 +3,7 @@ import { MEMBER_COLUMNS, type MemberColumn, type Sort, type SortKey } from '../d
 import { Button } from './kit'
 
 /** Press and hold (or right-click on a PC) calls onLong. Moving the finger, e.g. to scroll the table, cancels it.
- *  After a long press, the click that follows is ignored (check wasLong() in onClick). */
+ *  After a long press, the tap that follows is ignored (check wasLong() in onClick). The next press clears it. */
 function useLongPress(onLong: () => void, ms = 500) {
   const timer = useRef<number | null>(null)
   const fired = useRef(false)
@@ -56,7 +56,9 @@ export function HeadCell({ label, sortKey, sort, onSort, onLongPress, className 
     <th scope="col" aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : undefined}
       className={`border-b border-slate-200 bg-white px-3 py-2 text-xs font-semibold uppercase text-slate-500 ${align === 'right' ? 'text-right' : ''} ${className}`}>
       {sortKey ? (
-        <button type="button" {...handlers} onClick={() => { if (!wasLong()) onSort(sortKey) }}
+        <button type="button" {...handlers}
+          // A click from the keyboard (detail 0) always sorts; a tap that ends a press and hold doesn't.
+          onClick={(e) => { if (e.detail !== 0 && wasLong()) return; onSort(sortKey) }}
           title="Tap to sort. Press and hold to show or hide columns."
           className={`${inner} rounded uppercase hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${active ? 'text-brand-700' : ''}`}>
           {label}<span aria-hidden="true" className={`text-[0.6rem] ${active ? '' : 'opacity-0'}`}>{arrow(active ?? 'asc')}</span>
