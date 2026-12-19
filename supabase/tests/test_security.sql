@@ -31,6 +31,8 @@ insert into auth.users (id, email, encrypted_password, raw_user_meta_data) value
   ('00000000-0000-0000-0000-00000000000b', 'bob@test.local',   'hash-temp',  '{"name":"Bob Member","phone":"+6522222222","consent":true}');
 update public.profiles set status = 'approved' where email in ('admin@test.local', 'bob@test.local');
 update public.profiles set is_admin = true where email = 'admin@test.local';
+-- From 013 a type change adds the type's points; as Super Admin, Ada creates them.
+update public.profiles set is_super_admin = true where email = 'admin@test.local';
 insert into public.promo_codes (id, code, description, discount_type, discount_value, min_tier, is_active)
 values ('00000000-0000-0000-0000-0000000000c1', 'SECTEST10', 'Welcome', 'percentage', 10, 'basic', true);
 

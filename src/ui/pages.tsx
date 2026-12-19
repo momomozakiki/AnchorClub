@@ -275,9 +275,9 @@ export function Account({ me }: { me: Profile }) {
 
 /** #profile: the member's details and Change password. */
 export function ProfilePage({ me }: { me: Profile }) {
-  // Points for each membership type, set by admins. Undefined while loading, null if the database step isn't run yet.
-  const [points, setPoints] = useState<MembershipPoints | null | undefined>(undefined)
-  useEffect(() => { backend.getMembershipPoints().then(setPoints).catch(() => setPoints(null)) }, [])
+  // The member's one points balance (their membership type's points go into it). Undefined while loading, null if not available.
+  const [points, setPoints] = useState<number | null | undefined>(undefined)
+  useEffect(() => { backend.myPointsBalance().then(setPoints).catch(() => setPoints(null)) }, [])
   return (
     <div className="space-y-6">
       <div>
@@ -290,7 +290,7 @@ export function ProfilePage({ me }: { me: Profile }) {
         )}
         <dl className={`grid gap-4 text-sm sm:grid-cols-2 ${me.memberNo !== null ? 'mt-4' : ''}`}>
           <div><dt className="text-slate-500">Membership</dt><dd className="mt-1"><MembershipBadge type={me.membershipType} /></dd></div>
-          <div><dt className="text-slate-500">Membership points</dt><dd className="mt-0.5 font-medium">{points ? formatPoints(points[me.membershipType]) : points === undefined ? '…' : '—'}</dd></div>
+          <div><dt className="text-slate-500">Points balance</dt><dd className="mt-0.5 font-medium">{typeof points === 'number' ? formatPoints(points) : points === undefined ? '…' : '—'}</dd></div>
           <div className="sm:col-span-2"><dt className="text-slate-500">Member UUID</dt><dd className="mt-0.5 break-all font-mono text-xs text-slate-700">{me.id}</dd></div>
         </dl>
       </Card>
@@ -432,7 +432,6 @@ export function AdminClients({ me }: { me: Profile }) {
   const [reset, setReset] = useState<ResetState | null>(null)
   // Points balances (QR transfers) and points per membership type. Null: not loaded, or the database step isn't run.
   const [accounts, setAccounts] = useState<Record<string, PointAccount> | null>(null)
-  const [typePoints, setTypePoints] = useState<MembershipPoints | null>(null)
   const [pointsNote, setPointsNote] = useState('')
   const loadAccounts = () => {
     backend.listPointAccounts()
@@ -441,7 +440,6 @@ export function AdminClients({ me }: { me: Profile }) {
   }
   useEffect(() => {
     loadAccounts()
-    backend.getMembershipPoints().then(setTypePoints).catch(() => setTypePoints(null))
   }, [])
   // Table or cards, and which columns: kept on this device.
   const [view, setView] = useState<TableView>(() => readView(store.get(VIEW_KEY)))
@@ -454,12 +452,11 @@ export function AdminClients({ me }: { me: Profile }) {
   const chooseView = (v: TableView) => { setView(v); store.set(VIEW_KEY, v) }
   const saveCols = (next: MemberColumn[]) => { setCols(next); store.set(COLUMNS_KEY, JSON.stringify(next)) }
   const balanceOf = (c: Profile) => accounts?.[c.id]?.balance ?? null
-  const typePointsOf = (c: Profile) => typePoints?.[c.membershipType] ?? null
   // No sort chosen: members waiting for approval come first, then newest first.
   const shown = sortRows(
     clients
       .filter((c) => `${c.name} ${c.email} ${c.phone} ${c.memberNo === null ? '' : earthCardNo(c.memberNo)} ${countryName(c.nationality)}`.toLowerCase().includes(q.toLowerCase()))
-      .map((c) => ({ c, name: c.name, memberNo: c.memberNo, balance: balanceOf(c), typePoints: typePointsOf(c), nationality: c.nationality ? countryName(c.nationality) : null, registeredAt: c.registeredAt, pending: c.status === 'pending' })),
+      .map((c) => ({ c, name: c.name, memberNo: c.memberNo, balance: balanceOf(c), nationality: c.nationality ? countryName(c.nationality) : null, registeredAt: c.registeredAt, pending: c.status === 'pending' })),
     sort,
   ).map((r) => r.c)
   const waiting = clients.filter((c) => c.status === 'pending').length
@@ -472,7 +469,7 @@ export function AdminClients({ me }: { me: Profile }) {
     // the database only accepts digits, spaces, ( ) - and a leading +.
     const asText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
     const num = (n: number | null) => (n === null ? '' : String(n))
-    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'tier', 'points_balance', 'membership_points', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.membershipType, c.tier, num(balanceOf(c)), num(typePointsOf(c)), c.registeredAt, c.consentAt])]
+    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'tier', 'points_balance', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.membershipType, c.tier, num(balanceOf(c)), c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
@@ -499,7 +496,6 @@ export function AdminClients({ me }: { me: Profile }) {
   const cell: Record<MemberColumn, (c: Profile) => ReactNode> = {
     idNo: (c) => <span className="font-mono">{idNo(c)}</span>,
     balance: balanceCell,
-    typePoints: (c) => { const n = typePointsOf(c); return n === null ? '—' : formatPoints(n) },
     nationality: (c) => countryName(c.nationality) || <span className="text-slate-400">Not set</span>,
     status: (c) => <StatusTag status={c.status} />,
     type: (c) => membershipLabel[c.membershipType],
@@ -562,7 +558,7 @@ export function AdminClients({ me }: { me: Profile }) {
             : 'Tap a member to see and edit their full details. Columns chooses what each card shows.'}
         </p>
         {detail && (
-          <MemberDetails key={detail.id} member={detail} me={me} account={accounts?.[detail.id]} myAccount={accounts?.[me.id]} typePoints={typePointsOf(detail)}
+          <MemberDetails key={detail.id} member={detail} me={me} account={accounts?.[detail.id]} myAccount={accounts?.[me.id]}
             onClose={() => setDetailId(null)} onChanged={reload} onPoints={loadAccounts} onReset={resetPassword} resetBusy={reset?.step === 'working'} />
         )}
         {pointsNote && <p className="mb-3 text-xs text-amber-800">{pointsNote}</p>}
@@ -616,7 +612,7 @@ export function AdminClients({ me }: { me: Profile }) {
                   {cols.map((id) => (
                     <HeadCell key={id} label={columnLabel[id]} tip={id === 'idNo' ? EARTH_CARD_TIP : undefined} sortKey={isSortable(id) ? id : undefined} sort={sort}
                       onSort={(k) => setSort(nextSort(sort, k))} onLongPress={() => setPicker({ highlight: id })}
-                      align={id === 'balance' || id === 'typePoints' ? 'right' : 'left'} />
+                      align={id === 'balance' ? 'right' : 'left'} />
                   ))}
                 </tr>
               </thead>
@@ -633,7 +629,7 @@ export function AdminClients({ me }: { me: Profile }) {
                         </button>
                       </th>
                       {cols.map((id) => (
-                        <td key={id} className={`whitespace-nowrap border-b border-slate-100 px-3 py-2 ${bg} ${id === 'balance' || id === 'typePoints' ? 'text-right tabular-nums' : ''}`}>
+                        <td key={id} className={`whitespace-nowrap border-b border-slate-100 px-3 py-2 ${bg} ${id === 'balance' ? 'text-right tabular-nums' : ''}`}>
                           {cell[id](c)}
                         </td>
                       ))}
@@ -823,12 +819,12 @@ export function AdminPromos() {
   )
 }
 
-export function AdminSettings({ waNumber, onWaNumberSaved }: { waNumber: string; onWaNumberSaved: (n: string) => void }) {
+export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber: string; onWaNumberSaved: (n: string) => void }) {
   return (
     <div className="space-y-6">
       <AdminHeading title="Settings" sub="Business details used across the site." />
       <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />
-      <MembershipPointsSetting />
+      <MembershipPointsSetting superAdmin={me.isSuperAdmin} />
     </div>
   )
 }
@@ -867,8 +863,8 @@ function WhatsappSetting({ current, onSaved }: { current: string; onSaved: (n: s
   )
 }
 
-// Points for each membership type. Members see their type's points on their Profile page.
-function MembershipPointsSetting() {
+// What each membership type is worth. A member's type adds its points to their one points balance (database step 013).
+function MembershipPointsSetting({ superAdmin }: { superAdmin: boolean }) {
   const [saved, setSaved] = useState<MembershipPoints | null>(null)
   const [text, setText] = useState<Record<MembershipType, string> | null>(null)
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(null)
@@ -893,7 +889,7 @@ function MembershipPointsSetting() {
     if (invalid.length) { setMsg({ kind: 'error', text: `Enter whole points for ${invalid.map((t) => membershipLabel[t]).join(', ')}, like 1,000,000.` }); return }
     const next = parsed as MembershipPoints
     const list = changed.map((t) => `${membershipLabel[t]}: ${formatPoints(saved![t])} → ${formatPoints(next[t])}`).join('\n')
-    if (!window.confirm(`Change membership points?\n\n${list}\n\nMembers see the new points on their Profile page straight away.`)) return
+    if (!window.confirm(`Change membership points?\n\n${list}\n\nThis changes what members get from now on. Points already in members' balances stay as they are.`)) return
     setBusy(true)
     try { await backend.saveMembershipPoints(next); setSaved(next); setText(show(next)); setMsg({ kind: 'success', text: 'Saved.' }) }
     catch (err) { setMsg({ kind: 'error', text: (err as Error).message }) }
@@ -903,7 +899,7 @@ function MembershipPointsSetting() {
   return (
     <Card>
       <h2 className="text-lg font-semibold">Membership points</h2>
-      <p className="mt-1 text-sm text-slate-600">The points each membership type comes with. Members see their type's points on their Profile page.</p>
+      <p className="mt-1 text-sm text-slate-600">What each membership type is worth. When a member is approved, or moved up to a type worth more, the difference goes into their points balance once (from the admin's top-up stock; the Super Admin's change creates it). Moving down takes nothing away.{superAdmin ? '' : ' Only the Super Admin can change these.'}</p>
       <form onSubmit={save} className="mt-4 space-y-3">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {MEMBERSHIP_TYPES.map((t) => (
@@ -913,7 +909,7 @@ function MembershipPointsSetting() {
           ))}
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={busy || !changed.length}>{busy ? 'Saving…' : 'Save'}</Button>
+          <Button type="submit" disabled={busy || !changed.length || !superAdmin}>{busy ? 'Saving…' : 'Save'}</Button>
           <Button type="button" variant="ghost" disabled={busy || MEMBERSHIP_TYPES.every((t) => parsed[t] === DEFAULT_POINTS[t])}
             onClick={() => setText(show(DEFAULT_POINTS))}>Fill in the starting points</Button>
         </div>

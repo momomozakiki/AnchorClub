@@ -57,6 +57,8 @@ class LedgerEntry {
         'gift_claim' => 'Collected from ${counterparty ?? ''}',
         'gift_refund' => 'Send code returned',
         'topup_in' => 'Top-up from ${counterparty ?? ''}',
+        'type_issue' => 'Membership points',
+        'type_in' => 'Membership points from ${counterparty ?? ''}',
         'topup_reverse' => 'Top-up taken back by ${counterparty ?? ''}',
         'stock_issue' => 'Top-up stock from ${counterparty ?? ''}',
         'stock_remove' => 'Top-up stock taken back by ${counterparty ?? ''}',

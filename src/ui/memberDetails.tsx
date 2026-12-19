@@ -22,7 +22,7 @@ type Action = 'approve' | 'reject' | 'makeAdmin' | 'removeAdmin' | 'reset'
  * change; Save writes only the fields that changed, after checking nobody else changed them meanwhile. Each action
  * asks once, in the pop-up, before it runs. Results and errors show inside the pop-up.
  */
-export function MemberDetails({ member, me, account, myAccount, typePoints, onClose, onChanged, onPoints, onReset, resetBusy }: {
+export function MemberDetails({ member, me, account, myAccount, onClose, onChanged, onPoints, onReset, resetBusy }: {
   member: Profile
   me: Profile
   /** undefined: balances not available (database step 009 not run). */
@@ -31,7 +31,6 @@ export function MemberDetails({ member, me, account, myAccount, typePoints, onCl
   myAccount: PointAccount | undefined
   /** Reload the points balances after a top-up. */
   onPoints: () => void
-  typePoints: number | null
   onClose: () => void
   /** Reload the list after a change; resolves with the fresh list. */
   onChanged: () => Promise<Profile[]>
@@ -137,7 +136,6 @@ export function MemberDetails({ member, me, account, myAccount, typePoints, onCl
     ] },
     { title: 'Points', lines: [
       { label: 'Points balance', value: <span className="font-semibold tabular-nums">{account ? formatPoints(account.balance) : '—'}{account?.frozen && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Frozen</span>}</span> },
-      { label: 'Membership points', value: <span className="tabular-nums">{typePoints === null ? '—' : formatPoints(typePoints)}</span> },
       ...(c.isAdmin && !c.isSuperAdmin && account ? [{ label: 'Top-up stock', value: <span className="tabular-nums">{formatPoints(account.stock)}</span> }] : []),
     ] },
     { title: 'Membership', lines: [
@@ -164,7 +162,7 @@ export function MemberDetails({ member, me, account, myAccount, typePoints, onCl
   const ask = asking && asking !== 'discard' ? actionText[asking] : null
   return (
     <Modal page backLabel="Clients" onClose={close} title={<>{c.name}{isMe && <span className="ml-1 text-xs font-normal text-slate-500">(you)</span>}</>}>
-      {editing && <p className="mt-1 text-sm text-slate-600">Editing. Nothing changes until you press Save.</p>}
+      {editing && <p className="mt-1 text-sm text-slate-600">Editing. Nothing changes until you press Save. Moving a member up a type adds the difference to their points balance{me.isSuperAdmin ? '' : ', from your top-up stock'}.</p>}
       {msg && <div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
 
       <div className="mt-3 space-y-3">

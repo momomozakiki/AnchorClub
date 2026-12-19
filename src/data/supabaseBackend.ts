@@ -200,6 +200,15 @@ export function makeSupabaseBackend(): Backend {
       // An older copy of the function doesn't say, so null: show no warning.
       return { password: res.password, loggedOut: res.loggedOut === 'yes' ? true : res.loggedOut === 'no' ? false : null }
     },
+    async myPointsBalance() {
+      const { data: auth } = await sb.auth.getUser()
+      if (!auth.user) return null
+      // A member reads only their own row (policy "read own points or admin").
+      const res = await sb.from('point_accounts').select('balance').eq('member_id', auth.user.id).maybeSingle()
+      if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
+      const row = check(res) as { balance: number | string } | null
+      return row ? Number(row.balance) : 0
+    },
     async listPointAccounts() {
       // Admins can read every row (policy "read own points or admin" in 009_points_transfers.sql).
       const withStock = await sb.from('point_accounts').select('member_id, balance, frozen, stock')

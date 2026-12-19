@@ -132,6 +132,8 @@ export interface Backend {
   redeem(promoId: string): Promise<void>
   // admin
   listClients(): Promise<Profile[]>
+  /** The logged-in member's own points balance. Null when database step 009 hasn't been run yet. */
+  myPointsBalance(): Promise<number | null>
   /** Admins only: every member's points balance, by member id. Null when database step 009 hasn't been run yet. */
   listPointAccounts(): Promise<Record<string, PointAccount> | null>
   setTier(userId: string, tier: Tier): Promise<void>

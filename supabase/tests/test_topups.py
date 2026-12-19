@@ -306,6 +306,51 @@ def main():
     check("8 top-ups of all the stock at once: exactly one goes through",
           sum(1 for x in out if x["ok"]) == 1 and got == 1000 and stock(z_id) == 0, [x.get("error") for x in out])
 
+    # --- One balance: membership type points go into the balance -------------------------
+    worth = dict(o.execute("select type::text, points from public.membership_types").fetchall())
+    def credited(u):
+        return o.execute("select type_credited from public.point_accounts where member_id = %s", (u,)).fetchone()[0]
+    n_id = make_member(o, "newbie@test.local", "Nina New", approved=False)
+    SA.rpc("points_sa_stock", x_id, 20_000_000, "Type stock", PIN, k())
+    st0 = stock(x_id)
+    X.rpc("set_member_status", n_id, "approved")
+    check("approving a member adds their type's points, from the admin's stock",
+          bal(n_id) == worth["fire"] and stock(x_id) == st0 - worth["fire"] and credited(n_id) == worth["fire"])
+    line = o.execute("select kind, amount, counterparty_id::text, note from public.point_ledger where member_id = %s "
+                     "order by id desc limit 1", (n_id,)).fetchone()
+    check("the history says it was membership points from that admin", line == ("type_in", worth["fire"], x_id, "Membership: Fire"), line)
+    X.rpc("set_member_type", n_id, "wood")
+    check("moving up adds only the difference", bal(n_id) == worth["wood"] and credited(n_id) == worth["wood"], bal(n_id))
+    X.rpc("set_member_type", n_id, "fire")
+    check("moving down takes nothing away", bal(n_id) == worth["wood"])
+    X.rpc("set_member_type", n_id, "wood")
+    check("moving back up adds nothing twice (no loop to make points)", bal(n_id) == worth["wood"] and credited(n_id) == worth["wood"])
+    st1 = stock(x_id)
+    SA.rpc("set_member_type", n_id, "earth")
+    check("the SA's upgrade creates the difference (no stock used)",
+          bal(n_id) == worth["earth"] and stock(x_id) == st1, bal(n_id))
+    poor_id = make_member(o, "poor@test.local", "Pete Poor", approved=False)
+    err = expect_error(lambda: Z.rpc("set_member_status", poor_id, "approved"))
+    check("an admin without enough stock can't approve (it would make points)",
+          err and "top-up stock" in err and bal(poor_id) == 0, err)
+    check("and the refused approval changed nothing",
+          o.execute("select status::text from public.profiles where id = %s", (poor_id,)).fetchone()[0] == "pending")
+    err = expect_error(lambda: X.rpc("set_member_type", x_id, "earth"))
+    check("nobody changes their own type", err and "your own membership type" in err, err)
+    err = expect_error(lambda: X.rpc("set_membership_points", "fire", 999999999))
+    check("only the SA changes what a type is worth", err and "Super Admin" in err, err)
+    SA.rpc("set_membership_points", "fire", 1_500_000)
+    check("the SA changes what a type is worth",
+          o.execute("select points from public.membership_types where type = 'fire'").fetchone()[0] == 1_500_000)
+    err = expect_error(lambda: o.execute("update public.point_accounts set type_credited = 0 where member_id = %s", (n_id,)))
+    check("the record of points added can't be reset outside the functions", err and "only change" in err, err)
+    o.execute("update public.profiles set status = 'pending' where id = %s", (poor_id,))
+    o.execute("update public.profiles set status = 'approved' where id = %s", (poor_id,))
+    check("an approval made in the SQL Editor adds nothing by itself", bal(poor_id) == 0)
+    o.execute("select public._pt_credit_type(%s)", (poor_id,))
+    check("the owner can credit an existing member's type points (go-live option)",
+          bal(poor_id) == 1_500_000 and credited(poor_id) == 1_500_000, bal(poor_id))
+
     # --- Reading and the balance check -------------------------------------------------------
     me = X.rpc("points_my")
     check("an admin sees their stock", me["stock"] == stock(x_id) and me["is_super_admin"] is False, me)
@@ -318,7 +363,8 @@ def main():
     audit = SA.rpc("points_admin_audit")
     check("balance check: created = balances + stock + held", audit["balanced"]
           and audit["issued"] == audit["balances"] + audit["stock"] + audit["held_in_codes"]
-          and audit["created_by_super_admin"] == audit["issued"], audit)
+          # everything was created by the SA, except 1,500,000 credited from the SQL Editor above
+          and audit["created_by_super_admin"] == audit["issued"] - 1_500_000, audit)
     o.execute("select set_config('anchorclub.pt_post', '1', false)")
     o.execute("update public.point_accounts set stock = stock + 1 where member_id = %s", (x_id,))
     o.execute("select set_config('anchorclub.pt_post', '', false)")

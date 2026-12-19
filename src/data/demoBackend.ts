@@ -9,6 +9,25 @@ import { sortNews, validateNews } from '../domain/news'
 import { stockError, topUpError } from '../domain/topups'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
+// Mirrors _pt_credit_type in 013: a member's type adds its points to their balance, once. The Super Admin creates
+// them; an admin gives them from their top-up stock and is refused when it is too small.
+function creditType(db: Db, by: Db['users'][number], u: Db['users'][number]) {
+  if (statusOf(u) !== 'approved') return
+  const worth = ({ ...DEFAULT_POINTS, ...db.points })[u.membershipType ?? STARTING_TYPE]
+  const credited = db.typeCredited ??= {}
+  const due = Math.max(0, worth - (credited[u.id] ?? 0))
+  if (!due) return
+  const stock = db.pointStock ??= {}
+  if (!by.isSuperAdmin) {
+    if ((stock[by.id] ?? 0) < due) throw new Error(`${membershipName(u)} membership adds ${due} points to this member's balance, from your top-up stock. You hold ${stock[by.id] ?? 0} points. Ask the Super Admin for more, or ask the Super Admin to make this change.`)
+    stock[by.id] -= due
+  }
+  const bal = db.pointBalances ??= {}
+  bal[u.id] = (bal[u.id] ?? 0) + due
+  credited[u.id] = (credited[u.id] ?? 0) + due
+}
+const membershipName = (u: Db['users'][number]) => { const t = u.membershipType ?? STARTING_TYPE; return t[0].toUpperCase() + t.slice(1) }
+
 interface Db {
   users: (Profile & { passwordHash: string })[]
   promos: Promo[]
@@ -23,6 +42,8 @@ interface Db {
   pointBalances?: Record<string, number>
   /** Admins' top-up stock by member id (database step 013). */
   pointStock?: Record<string, number>
+  /** The most membership-type points ever added to each member's balance (database step 013, section 8). */
+  typeCredited?: Record<string, number>
   /** Points each admin topped up to each member and hasn't taken back: given[adminId][memberId]. */
   topupGiven?: Record<string, Record<string, number>>
   news?: NewsPost[] // optional: older demo data in a browser may not have it
@@ -189,7 +210,8 @@ export const demoBackend: Backend = {
   },
   async saveMembershipPoints(points) {
     const db = await load()
-    await admin(db)
+    const by = await admin(db)
+    if (!by.isSuperAdmin) throw new Error('Only the Super Admin can change membership points')
     // Mirrors the check on public.membership_types.points.
     for (const t of MEMBERSHIP_TYPES) if (parsePoints(String(points[t])) !== points[t]) throw new Error('That value is not valid.')
     db.points = { ...points }
@@ -231,8 +253,10 @@ export const demoBackend: Backend = {
     const by = await admin(db)
     const u = db.users.find((x) => x.id === userId)
     if (!u) throw new Error('Member not found')
+    if (u.id === by.id) throw new Error('Another admin must change your own membership type')
     const old = u.membershipType ?? STARTING_TYPE
     if (old !== type) { log(db, by, u, 'type', old, type); u.membershipType = type }
+    creditType(db, by, u) // throws before saving when the admin's stock is too small
     save(db)
   },
   async setNationality(userId, nationality) {
@@ -271,6 +295,7 @@ export const demoBackend: Backend = {
     if (u.isSuperAdmin) throw new Error("The Super Admin's status can only be changed in Supabase")
     if (statusOf(u) !== status) log(db, by, u, 'status', statusOf(u), status)
     u.status = status
+    if (status === 'approved') creditType(db, by, u) // throws before saving when the admin's stock is too small
     save(db)
   },
   async resetPassword(userId) {
@@ -288,6 +313,11 @@ export const demoBackend: Backend = {
     log(db, by, u, 'password', null, 'reset')
     save(db)
     return { password, loggedOut: true } // the demo keeps no other logins
+  },
+  async myPointsBalance() {
+    const db = await load()
+    const u = await me(db)
+    return db.pointBalances?.[u.id] ?? 0
   },
   async listPointAccounts() {
     const db = await load()

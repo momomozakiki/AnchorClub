@@ -57,7 +57,7 @@ export default function App() {
   else if (path === '/profile') page = me ? <ProfilePage me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = adminOnly(me && <AdminClients me={me} />)
   else if (path === '/admin/promos') page = adminOnly(<AdminPromos />)
-  else if (path === '/admin/settings') page = adminOnly(<AdminSettings waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
+  else if (path === '/admin/settings') page = adminOnly(<AdminSettings me={me!} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
   else page = <Home go={go} me={me} />
 
   const demoBanner = isDemoMode && (

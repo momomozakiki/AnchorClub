@@ -28,6 +28,12 @@
 --   transfers OFF in an emergency.
 -- * The balance check adds stock: points created = balances + stock +
 --   points held in open Send codes.
+-- * One balance (section 8): a membership type's points go into the member's
+--   points balance. When a member is approved, or moved up to a type worth
+--   more, the difference is added, once: moving down takes nothing away and
+--   moving back up adds only what was never added before. An admin's change
+--   takes those points from their top-up stock; the SA's change creates them.
+--   Only the SA changes how many points each type is worth.
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -139,6 +145,8 @@ begin
     -- Approval is the gate, so let them log in even if "Confirm email" is on.
     update auth.users set email_confirmed_at = now()
     where id = target and email_confirmed_at is null;
+    -- One balance: their membership type's points go into their balance (section 8).
+    perform public._pt_credit_type(target);
   end if;
 end;
 $$;
@@ -189,6 +197,8 @@ grant execute on function public.set_member_admin(uuid, boolean) to authenticate
 -- 2. Top-up stock, new history kinds, new QR code kind
 -- ---------------------------------------------------------------------
 alter table public.point_accounts add column if not exists stock bigint not null default 0;
+-- The most membership-type points ever added to this member's balance (section 8).
+alter table public.point_accounts add column if not exists type_credited bigint not null default 0;
 alter table public.point_accounts drop constraint if exists point_accounts_stock_range;
 alter table public.point_accounts add constraint point_accounts_stock_range
   check (stock between 0 and 999999999999999);
@@ -206,7 +216,8 @@ alter table public.point_ledger add constraint point_ledger_kind_check check (ki
   'gift_hold', 'gift_claim', 'gift_refund',
   'stock_issue', 'stock_remove',               -- stock created / deleted by the SA
   'topup_out', 'topup_in',                     -- admin's stock -> member's points
-  'topup_reverse', 'topup_return'));           -- member's points -> back to that admin's stock
+  'topup_reverse', 'topup_return',             -- member's points -> back to that admin's stock
+  'type_issue', 'type_in'));                   -- membership type points: created by the SA / from an admin's stock
 
 alter table public.point_codes drop constraint if exists point_codes_kind_check;
 alter table public.point_codes add constraint point_codes_kind_check
@@ -217,12 +228,13 @@ create or replace function public._pt_guard_balance() returns trigger
 language plpgsql set search_path = public, pg_temp as $$
 begin
   if tg_op = 'INSERT' then
-    if new.balance <> 0 or new.stock <> 0 then
+    if new.balance <> 0 or new.stock <> 0 or new.type_credited <> 0 then
       raise exception 'A new points account starts at 0';
     end if;
     return new;
   end if;
-  if (new.balance is distinct from old.balance or new.stock is distinct from old.stock)
+  if (new.balance is distinct from old.balance or new.stock is distinct from old.stock
+      or new.type_credited is distinct from old.type_credited)
      and coalesce(current_setting('anchorclub.pt_post', true), '') <> '1' then
     raise exception 'Points balances can only change through the points functions';
   end if;
@@ -722,10 +734,10 @@ begin
     return public._pt_err('not_admin', 'Only admins can run the balance check.');
   end if;
   select coalesce(sum(amount), 0) into issued from public.point_ledger
-  where kind in ('admin_issue', 'admin_remove', 'stock_issue', 'stock_remove');
+  where kind in ('admin_issue', 'admin_remove', 'stock_issue', 'stock_remove', 'type_issue');
   select coalesce(sum(l.amount), 0) into by_sa from public.point_ledger l
   join public.profiles p on p.id = l.actor_id and p.is_super_admin
-  where l.kind in ('admin_issue', 'admin_remove', 'stock_issue', 'stock_remove');
+  where l.kind in ('admin_issue', 'admin_remove', 'stock_issue', 'stock_remove', 'type_issue');
   select coalesce(sum(balance), 0), coalesce(sum(stock), 0) into balances, stocks from public.point_accounts;
   select coalesce(sum(amount), 0) into held from public.point_codes where kind = 'gift' and status = 'open';
   select coalesce(jsonb_agg(jsonb_build_object('member', public._pt_label(x.member_id),
@@ -751,6 +763,103 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------
+-- 8. One balance: membership type points go into the points balance
+-- ---------------------------------------------------------------------
+
+-- Adds what the member's current type is worth above what was ever added
+-- before. The SA (or the SQL Editor, with nobody logged in) creates those
+-- points; an admin gives them from their top-up stock, and the change is
+-- refused when the stock is too small. Returns the points added.
+create or replace function public._pt_credit_type(member uuid) returns bigint
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  p public.profiles;
+  worth bigint;
+  done bigint;
+  due bigint;
+  st bigint;
+  note text;
+begin
+  select * into p from public.profiles where id = member;
+  if not found or p.status <> 'approved' then
+    return 0;
+  end if;
+  select points into worth from public.membership_types where type = p.membership_type;
+  perform 1 from public.point_accounts where member_id in (member, me) order by member_id for update;
+  select type_credited into done from public.point_accounts where member_id = member;
+  if worth is null or done is null then
+    return 0;
+  end if;
+  due := greatest(0, worth - done);
+  if due = 0 then
+    return 0;
+  end if;
+  note := 'Membership: ' || initcap(p.membership_type::text);
+  if me is null or public.is_super_admin() then
+    perform public._pt_post(member, due, 'type_issue', null, null, note);
+  elsif public.is_admin() then
+    select stock into st from public.point_accounts where member_id = me;
+    if coalesce(st, 0) < due then
+      raise exception '% membership adds % points to this member''s balance, from your top-up stock. You hold % points. Ask the Super Admin for more, or ask the Super Admin to make this change.',
+        initcap(p.membership_type::text), due, coalesce(st, 0);
+    end if;
+    perform public._pt_post_stock(me, -due, 'topup_out', member, null, note);
+    perform public._pt_post(member, due, 'type_in', me, null, note);
+  else
+    raise exception 'Only admins can change membership types';
+  end if;
+  perform set_config('anchorclub.pt_post', '1', true);
+  update public.point_accounts set type_credited = done + due where member_id = member;
+  perform set_config('anchorclub.pt_post', '', true);
+  return due;
+end;
+$$;
+
+-- Changing a member's type adds its points (above what was added before).
+-- Nobody changes their own type: it would move points to themselves.
+create or replace function public.set_member_type(target uuid, new_type public.membership_type)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can change membership types';
+  end if;
+  if new_type is null then
+    raise exception 'Membership type is required';
+  end if;
+  if not exists (select 1 from public.profiles where id = target) then
+    raise exception 'Member not found';
+  end if;
+  if target = auth.uid() then
+    raise exception 'Another admin must change your own membership type';
+  end if;
+  update public.profiles set membership_type = new_type where id = target;
+  perform public._pt_credit_type(target);
+end;
+$$;
+revoke execute on function public.set_member_type(uuid, public.membership_type) from public, anon;
+grant execute on function public.set_member_type(uuid, public.membership_type) to authenticated;
+
+-- What each type is worth decides how many points are added, so only the SA changes it.
+create or replace function public.set_membership_points(target_type public.membership_type, new_points bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_super_admin() then
+    raise exception 'Only the Super Admin can change membership points';
+  end if;
+  if target_type is null or new_points is null then
+    raise exception 'Type and points are required';
+  end if;
+  update public.membership_types
+  set points = new_points, updated_at = now(),
+      updated_by_email = (select email from public.profiles where id = auth.uid())
+  where type = target_type and points is distinct from new_points;
+end;
+$$;
+revoke execute on function public.set_membership_points(public.membership_type, bigint) from public, anon;
+grant execute on function public.set_membership_points(public.membership_type, bigint) to authenticated;
+
+-- ---------------------------------------------------------------------
 -- 7. Access
 -- ---------------------------------------------------------------------
 do $$
@@ -758,6 +867,7 @@ declare f text;
 begin
   foreach f in array array[
     'public._pt_post_stock(uuid, bigint, text, uuid, uuid, text)', 'public._pt_stock_holder_ok(uuid)',
+    'public._pt_credit_type(uuid)',
     'public._pt_guard_balance()', 'public._pt_guard_delete()']
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f);

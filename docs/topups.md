@@ -33,6 +33,18 @@ admin's stock), so removing points can't fill an admin's stock from other member
 (they are deleted) and take stock back from an admin. An admin holding stock can't lose admin access or be deleted
 until the SA takes it back.
 
+## One balance (membership type points)
+Members have one points figure: their **points balance**. A membership type is worth a number of points
+(Admin Settings; only the SA changes them), and those points go into the balance:
+- When a member is approved, their type's points are added.
+- When they move up to a type worth more, the difference is added. Moving down takes nothing away, and moving back
+  up adds only what was never added before, so changing types back and forth can't make points.
+- An admin's approval or type change takes those points from their top-up stock, and is refused when the stock is
+  too small. The SA's creates them. Nobody changes their own type.
+- Members who were approved before this (the 8 live members) get nothing by themselves. Their type's points can be
+  added once at go-live from the SQL Editor (`select public._pt_credit_type(id) from public.profiles where status = 'approved';`),
+  if the owner wants that.
+
 ## Settings
 Only the SA changes point limits or switches transfers back on. Any admin can switch transfers off in an emergency.
 
