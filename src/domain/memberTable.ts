@@ -3,7 +3,7 @@
 // No React, no Supabase. The name column is always shown, so it isn't in this list.
 
 export const MEMBER_COLUMNS = [
-  { id: 'idNo', label: 'ID No.' },
+  { id: 'idNo', label: 'Card ID' },
   { id: 'balance', label: 'Points balance' },
   { id: 'typePoints', label: 'Membership points' },
   { id: 'nationality', label: 'Nationality' },
