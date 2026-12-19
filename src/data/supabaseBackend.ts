@@ -2,7 +2,7 @@ import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { config } from '../config'
 import { DEFAULT_POINTS, MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import type { Tier } from '../domain/tiers'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
 // status is missing until supabase/migrations/005_approval_and_change_log.sql is run; everyone counts as approved then.
@@ -183,6 +183,17 @@ export function makeSupabaseBackend(): Backend {
       if (!res?.password) throw new Error('Could not reset the password. Please try again.')
       // An older copy of the function doesn't say, so null: show no warning.
       return { password: res.password, loggedOut: res.loggedOut === 'yes' ? true : res.loggedOut === 'no' ? false : null }
+    },
+    async listPointAccounts() {
+      // Admins can read every row (policy "read own points or admin" in 009_points_transfers.sql).
+      const res = await sb.from('point_accounts').select('member_id, balance, frozen')
+      // Table missing: database step 009 hasn't been run yet.
+      if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
+      const out: Record<string, PointAccount> = {}
+      for (const r of check(res) as { member_id: string; balance: number | string; frozen: boolean }[]) {
+        out[r.member_id] = { balance: Number(r.balance), frozen: r.frozen }
+      }
+      return out
     },
     async listChanges() {
       const res = await sb.from('member_changes').select('*').order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(50)

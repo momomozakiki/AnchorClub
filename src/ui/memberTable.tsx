@@ -1,0 +1,112 @@
+import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { MEMBER_COLUMNS, type MemberColumn, type Sort, type SortKey } from '../domain/memberTable'
+import { Button } from './kit'
+
+/** Press and hold (or right-click on a PC) calls onLong. Moving the finger, e.g. to scroll the table, cancels it.
+ *  After a long press, the click that follows is ignored (check wasLong() in onClick). */
+function useLongPress(onLong: () => void, ms = 500) {
+  const timer = useRef<number | null>(null)
+  const fired = useRef(false)
+  const from = useRef<{ x: number; y: number } | null>(null)
+  const clear = () => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null } }
+  useEffect(() => clear, [])
+  return {
+    wasLong: () => { const f = fired.current; fired.current = false; return f },
+    handlers: {
+      onPointerDown: (e: PointerEvent) => {
+        if (e.button !== 0) return
+        fired.current = false
+        from.current = { x: e.clientX, y: e.clientY }
+        clear()
+        timer.current = window.setTimeout(() => { timer.current = null; fired.current = true; onLong() }, ms)
+      },
+      onPointerMove: (e: PointerEvent) => {
+        const f = from.current
+        if (f && Math.hypot(e.clientX - f.x, e.clientY - f.y) > 10) clear()
+      },
+      onPointerUp: clear,
+      onPointerLeave: clear,
+      onPointerCancel: clear,
+      // Android also sends this on a long press, and a PC on right-click: open once, and no browser menu.
+      onContextMenu: (e: { preventDefault: () => void }) => {
+        e.preventDefault()
+        clear()
+        if (!fired.current) { fired.current = true; onLong() }
+      },
+    },
+  }
+}
+
+const arrow = (dir: 'asc' | 'desc') => (dir === 'asc' ? '▲' : '▼')
+
+/** A table heading: tap to sort (when sortable), press and hold to choose columns. */
+export function HeadCell({ label, sortKey, sort, onSort, onLongPress, className = '', align = 'left' }: {
+  label: string
+  sortKey?: SortKey
+  sort: Sort
+  onSort: (k: SortKey) => void
+  onLongPress: () => void
+  className?: string
+  align?: 'left' | 'right'
+}) {
+  const { wasLong, handlers } = useLongPress(onLongPress)
+  const active = sortKey && sort?.key === sortKey ? sort.dir : null
+  const inner = 'inline-flex select-none items-center gap-1 whitespace-nowrap [-webkit-touch-callout:none]'
+  return (
+    <th scope="col" aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : undefined}
+      className={`border-b border-slate-200 bg-white px-3 py-2 text-xs font-semibold uppercase text-slate-500 ${align === 'right' ? 'text-right' : ''} ${className}`}>
+      {sortKey ? (
+        <button type="button" {...handlers} onClick={() => { if (!wasLong()) onSort(sortKey) }}
+          title="Tap to sort. Press and hold to show or hide columns."
+          className={`${inner} rounded uppercase hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${active ? 'text-brand-700' : ''}`}>
+          {label}<span aria-hidden="true" className={`text-[0.6rem] ${active ? '' : 'opacity-0'}`}>{arrow(active ?? 'asc')}</span>
+        </button>
+      ) : (
+        <span {...handlers} title="Press and hold to show or hide columns." className={inner}>{label}</span>
+      )}
+    </th>
+  )
+}
+
+/** The list of columns with a tick each. Name is always shown. Opened from the Columns button or by holding a heading. */
+export function ColumnsDialog({ shown, highlight, onToggle, onDefault, onClose }: {
+  shown: MemberColumn[]
+  /** The heading that was held, marked so the admin sees where they are. */
+  highlight: MemberColumn | 'name' | null
+  onToggle: (id: MemberColumn) => void
+  onDefault: () => void
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+    return () => d?.close()
+  }, [])
+  const row = (key: string, label: ReactNode, control: ReactNode, marked: boolean) => (
+    <li key={key}>
+      <label className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${marked ? 'bg-brand-50 ring-1 ring-brand-100' : 'hover:bg-slate-50'}`}>
+        {control}{label}
+      </label>
+    </li>
+  )
+  return (
+    <dialog ref={ref} aria-labelledby="columns-title" onCancel={(e) => { e.preventDefault(); onClose() }}
+      onClick={(e) => { if (e.target === ref.current) onClose() }} // tap outside closes
+      className="m-auto w-[min(22rem,calc(100%-2rem))] rounded-2xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-900/50">
+      <h2 id="columns-title" className="text-lg font-semibold">Columns to show</h2>
+      <p className="mt-1 text-sm text-slate-600">Your choice is kept on this phone or computer.</p>
+      <ul className="mt-3 max-h-[60vh] space-y-0.5 overflow-y-auto">
+        {row('name', <span>Name <span className="text-slate-500">(always shown)</span></span>,
+          <input type="checkbox" checked disabled className="size-4 accent-brand-600" />, highlight === 'name')}
+        {MEMBER_COLUMNS.map((c) => row(c.id, c.label,
+          <input type="checkbox" checked={shown.includes(c.id)} onChange={() => onToggle(c.id)} className="size-4 accent-brand-600" />,
+          highlight === c.id))}
+      </ul>
+      <div className="mt-4 flex justify-between gap-2">
+        <Button variant="ghost" onClick={onDefault}>Reset to default</Button>
+        <Button onClick={onClose}>Done</Button>
+      </div>
+    </dialog>
+  )
+}

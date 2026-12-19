@@ -99,6 +99,12 @@ The first admin is set once with the SQL command above. After that, open **Admin
 The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, membership type,
 tier, admin and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
 
+The Clients page shows members as a **Table** (one row each) or as **Cards**. In the table, **Columns** (or pressing and
+holding any heading) picks what to show, such as Points balance, Membership points, Phone or Email; the name always stays
+on the left while a phone slides the table sideways. Tap a heading to sort. The layout and columns are kept on each phone
+or computer. Points balance is the QR transfers balance, read with the admin read right from `009_points_transfers.sql`
+(no database change). Tests for the column and sort rules: `bun test tests/`.
+
 ## Database updates
 If you ran `schema.sql` before a new feature was added, run the matching file from `supabase/migrations/` once
 in the SQL Editor (e.g. `002_admin_switch.sql` for the admin switch, `003_site_settings.sql` for the editable WhatsApp number,

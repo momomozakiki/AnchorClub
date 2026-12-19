@@ -22,6 +22,13 @@ export interface Profile {
   membershipType: MembershipType
 }
 
+/** A member's transferable points balance (the QR transfers balance, separate from membership points). */
+export interface PointAccount {
+  balance: number
+  /** An admin froze this member's points: they can't send or receive. */
+  frozen: boolean
+}
+
 /** Points for each membership type, set by admins on the Settings page. */
 export type MembershipPoints = Record<MembershipType, number>
 
@@ -118,6 +125,8 @@ export interface Backend {
   redeem(promoId: string): Promise<void>
   // admin
   listClients(): Promise<Profile[]>
+  /** Admins only: every member's points balance, by member id. Null when database step 009 hasn't been run yet. */
+  listPointAccounts(): Promise<Record<string, PointAccount> | null>
   setTier(userId: string, tier: Tier): Promise<void>
   /** Change a member's membership type (Fire to Earth). Logged in the change log. */
   setMembershipType(userId: string, type: MembershipType): Promise<void>

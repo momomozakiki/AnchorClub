@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { config, isDemoMode } from '../config'
 import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
-import { MSG, type MemberChange, type MembershipPoints, type MemberStatus, type Profile, type Promo, type Redemption } from '../data/types'
+import { MSG, type MemberChange, type MembershipPoints, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
 import { DEFAULT_POINTS, earthCardLabel, earthCardNo, formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
+import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
 import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, Field, MembershipBadge, PasswordField, TierBadge } from './kit'
+import { ColumnsDialog, HeadCell } from './memberTable'
 import skyPhone from '../assets/sky-phone.webp'
 import skyWide from '../assets/sky-wide.webp'
 
@@ -383,15 +385,46 @@ function AdminHeading({ title, sub }: { title: string; sub: string }) {
   )
 }
 
+const columnLabel = Object.fromEntries(MEMBER_COLUMNS.map((c) => [c.id, c.label])) as Record<MemberColumn, string>
+const VIEW_KEY = 'anchorclub-clients-view'
+const COLUMNS_KEY = 'anchorclub-clients-columns'
+// This device's choice of layout and columns. Private browsing may block storage: then it's just not kept.
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* not kept */ } },
+}
+
 export function AdminClients({ me }: { me: Profile }) {
   const { clients, promos, reds, changes, err, act } = useAdminData()
   const [q, setQ] = useState('')
   // The reset in progress or its result, shown in a pop-up. The temporary password is kept only until Done: never stored.
   const [reset, setReset] = useState<ResetState | null>(null)
-  // Members waiting for approval come first, then newest first.
-  const shown = clients
-    .filter((c) => `${c.name} ${c.email} ${c.phone} ${c.memberNo === null ? '' : earthCardNo(c.memberNo)}`.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.registeredAt.localeCompare(a.registeredAt))
+  // Points balances (QR transfers) and points per membership type. Null: not loaded, or the database step isn't run.
+  const [accounts, setAccounts] = useState<Record<string, PointAccount> | null>(null)
+  const [typePoints, setTypePoints] = useState<MembershipPoints | null>(null)
+  const [pointsNote, setPointsNote] = useState('')
+  useEffect(() => {
+    backend.listPointAccounts()
+      .then((a) => { setAccounts(a); if (!a) setPointsNote('Points balances show after database step 009 is run (see docs/points-transfers.md).') })
+      .catch((e) => setPointsNote(`Couldn't load points balances: ${(e as Error).message}`))
+    backend.getMembershipPoints().then(setTypePoints).catch(() => setTypePoints(null))
+  }, [])
+  // Table or cards, and which columns: kept on this device.
+  const [view, setView] = useState<TableView>(() => readView(store.get(VIEW_KEY)))
+  const [cols, setCols] = useState<MemberColumn[]>(() => readColumns(store.get(COLUMNS_KEY)))
+  const [picker, setPicker] = useState<{ highlight: MemberColumn | 'name' | null } | null>(null)
+  const [sort, setSort] = useState<Sort>(null)
+  const chooseView = (v: TableView) => { setView(v); store.set(VIEW_KEY, v) }
+  const saveCols = (next: MemberColumn[]) => { setCols(next); store.set(COLUMNS_KEY, JSON.stringify(next)) }
+  const balanceOf = (c: Profile) => accounts?.[c.id]?.balance ?? null
+  const typePointsOf = (c: Profile) => typePoints?.[c.membershipType] ?? null
+  // No sort chosen: members waiting for approval come first, then newest first.
+  const shown = sortRows(
+    clients
+      .filter((c) => `${c.name} ${c.email} ${c.phone} ${c.memberNo === null ? '' : earthCardNo(c.memberNo)}`.toLowerCase().includes(q.toLowerCase()))
+      .map((c) => ({ c, name: c.name, memberNo: c.memberNo, balance: balanceOf(c), typePoints: typePointsOf(c), registeredAt: c.registeredAt, pending: c.status === 'pending' })),
+    sort,
+  ).map((r) => r.c)
   const waiting = clients.filter((c) => c.status === 'pending').length
   const activeCount = promos.filter((p) => p.isActive).length
 
@@ -401,7 +434,8 @@ export function AdminClients({ me }: { me: Profile }) {
     // the file is opened in Excel or Google Sheets. A leading ' makes it plain text. Phone is left as is:
     // the database only accepts digits, spaces, ( ) - and a leading +.
     const asText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
-    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'status', 'membership_type', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.status, c.membershipType, c.tier, c.registeredAt, c.consentAt])]
+    const num = (n: number | null) => (n === null ? '' : String(n))
+    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'status', 'membership_type', 'tier', 'points_balance', 'membership_points', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.status, c.membershipType, c.tier, num(balanceOf(c)), num(typePointsOf(c)), c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
@@ -473,6 +507,25 @@ export function AdminClients({ me }: { me: Profile }) {
     )
   }
   const nameOf = (id: string | null, email: string | null) => clients.find((c) => c.id === id)?.name ?? email
+  const balanceCell = (c: Profile) => {
+    const a = accounts?.[c.id]
+    if (!a) return '—'
+    return <>{formatPoints(a.balance)}{a.frozen && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Frozen</span>}</>
+  }
+  // What each chosen column shows. Name is always first and isn't listed here.
+  const cell: Record<MemberColumn, (c: Profile) => ReactNode> = {
+    idNo: (c) => <span className="font-mono text-xs">{idNo(c)}</span>,
+    balance: balanceCell,
+    typePoints: (c) => { const n = typePointsOf(c); return n === null ? '—' : formatPoints(n) },
+    status: statusCell,
+    type: typeSelect,
+    tier: tierSelect,
+    phone: (c) => c.phone,
+    email: (c) => c.email,
+    joined: (c) => new Date(c.registeredAt).toLocaleDateString(),
+    admin: adminSwitch,
+    password: (c) => resetBtn(c) || <span className="text-slate-400">—</span>,
+  }
 
   return (
     <div className="space-y-6">
@@ -496,7 +549,7 @@ export function AdminClients({ me }: { me: Profile }) {
       </div>
 
       <Card className="!p-4 md:!p-6">
-        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="mb-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <h2 className="text-lg font-semibold">All clients</h2>
           <div className="flex flex-col gap-2 md:flex-row">
             <input aria-label="Search clients" placeholder="Search name, email, phone or ID…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
@@ -504,50 +557,95 @@ export function AdminClients({ me }: { me: Profile }) {
           </div>
         </div>
 
-        {/* Phone: one card per member */}
-        <ul className="space-y-3 md:hidden">
-          {shown.map((c) => (
-            <li key={c.id} className="rounded-xl border border-slate-200 p-3">
-              <div className="flex items-center gap-3">
-                <p className="min-w-0 flex-1 truncate font-medium">{c.name}{you(c)}</p>
-                {tierSelect(c)}
-              </div>
-              <div className="mt-1 space-y-0.5 text-sm text-slate-600">
-                <p className="font-mono text-xs text-slate-500">Earth Card ID No. {idNo(c)}</p>
-                <p className="break-all">{c.email}</p>
-                <p>{c.phone}</p>
-              </div>
-              <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">Membership {typeSelect(c)}</div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(c)}{resetBtn(c)}</div>
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
-                <span className="flex items-center gap-2">Admin {adminSwitch(c)}</span>
-              </div>
-            </li>
-          ))}
-          {!shown.length && <li className="text-sm text-slate-500">No clients match.</li>}
-        </ul>
-
-        {/* PC: table */}
-        <div className="hidden overflow-x-auto md:block">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">ID No.</th><th>Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Membership</th><th>Tier</th><th>Admin</th><th><span className="sr-only">Password</span></th></tr></thead>
-            <tbody>
-              {shown.map((c) => (
-                <tr key={c.id} className="border-t border-slate-100">
-                  <td className="py-2 pr-3 font-mono text-xs">{idNo(c)}</td>
-                  <td className="font-medium">{c.name}{you(c)}</td>
-                  <td>{c.email}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
-                  <td>{statusCell(c)}</td>
-                  <td>{typeSelect(c)}</td>
-                  <td>{tierSelect(c)}</td>
-                  <td>{adminSwitch(c)}</td>
-                  <td className="whitespace-nowrap">{resetBtn(c)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* Table or cards, and the columns button */}
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Layout" className="inline-flex rounded-lg border border-slate-300 p-0.5">
+            {(['table', 'cards'] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => chooseView(v)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${view === v ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+                {v === 'table' ? 'Table' : 'Cards'}
+              </button>
+            ))}
+          </div>
+          {view === 'table' && (
+            <Button variant="ghost" onClick={() => setPicker({ highlight: null })} className="!px-3 !py-1.5">
+              Columns <span className="text-slate-500">({cols.length + 1})</span>
+            </Button>
+          )}
         </div>
+        {view === 'table' && <p className="mb-3 text-xs text-slate-500">Tap a heading to sort. Press and hold a heading to show or hide columns. On a phone, slide the table sideways to see more.</p>}
+        {pointsNote && <p className="mb-3 text-xs text-amber-800">{pointsNote}</p>}
+        {picker && (
+          <ColumnsDialog shown={cols} highlight={picker.highlight} onClose={() => setPicker(null)}
+            onToggle={(id) => saveCols(toggleColumn(cols, id))} onDefault={() => saveCols([...DEFAULT_COLUMNS])} />
+        )}
+
+        {view === 'cards' && (
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {shown.map((c) => (
+              <li key={c.id} className="rounded-xl border border-slate-200 p-3">
+                <div className="flex items-center gap-3">
+                  <p className="min-w-0 flex-1 truncate font-medium">{c.name}{you(c)}</p>
+                  {tierSelect(c)}
+                </div>
+                <div className="mt-1 space-y-0.5 text-sm text-slate-600">
+                  <p className="font-mono text-xs text-slate-500">Earth Card ID No. {idNo(c)}</p>
+                  <p className="break-all">{c.email}</p>
+                  <p>{c.phone}</p>
+                  <p>Points balance <span className="font-semibold text-slate-900">{balanceCell(c)}</span></p>
+                </div>
+                <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">Membership {typeSelect(c)}</div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(c)}{resetBtn(c)}</div>
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                  <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
+                  <span className="flex items-center gap-2">Admin {adminSwitch(c)}</span>
+                </div>
+              </li>
+            ))}
+            {!shown.length && <li className="text-sm text-slate-500">No clients match.</li>}
+          </ul>
+        )}
+
+        {view === 'table' && <>
+          {/* One table on phone and PC. On a phone it slides sideways; the name stays in view on the left. */}
+          <div className="-mx-4 overflow-x-auto md:mx-0">
+            <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
+              <thead>
+                <tr>
+                  <HeadCell label="Name" sortKey="name" sort={sort} onSort={(k) => setSort(nextSort(sort, k))}
+                    onLongPress={() => setPicker({ highlight: 'name' })} className="sticky left-0 z-20 border-r" />
+                  {cols.map((id) => (
+                    <HeadCell key={id} label={columnLabel[id]} sortKey={isSortable(id) ? id : undefined} sort={sort}
+                      onSort={(k) => setSort(nextSort(sort, k))} onLongPress={() => setPicker({ highlight: id })}
+                      align={id === 'balance' || id === 'typePoints' ? 'right' : 'left'} />
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((c) => {
+                  const bg = c.status === 'pending' ? 'bg-amber-50' : 'bg-white'
+                  return (
+                    <tr key={c.id}>
+                      <th scope="row" className={`sticky left-0 z-10 max-w-[9.5rem] truncate border-r border-b border-slate-200 px-3 py-2 text-left font-medium md:max-w-xs ${bg}`} title={c.name}>
+                        {c.name}{you(c)}
+                      </th>
+                      {cols.map((id) => (
+                        <td key={id} className={`whitespace-nowrap border-b border-slate-100 px-3 py-2 ${bg} ${id === 'balance' || id === 'typePoints' ? 'text-right tabular-nums' : ''}`}>
+                          {cell[id](c)}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
+                {!shown.length && <tr><td colSpan={cols.length + 1} className="px-3 py-3 text-slate-500">No clients match.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">
+            {shown.length === clients.length ? `${clients.length} members` : `Showing ${shown.length} of ${clients.length} members`}
+            {accounts && ` · Total points balance ${formatPoints(shown.reduce((sum, c) => sum + (balanceOf(c) ?? 0), 0))}`}
+          </p>
+        </>}
       </Card>
 
       {changes && (

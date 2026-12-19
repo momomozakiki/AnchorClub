@@ -6,7 +6,7 @@ import { isEligible, type Tier } from '../domain/tiers'
 import { config } from '../config'
 import { makeTempPassword } from '../domain/tempPassword'
 import { sortNews, validateNews } from '../domain/news'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
   users: (Profile & { passwordHash: string })[]
@@ -18,6 +18,8 @@ interface Db {
   /** The last Earth Card ID No. given out. Only goes up, so a number is never given twice. */
   lastMemberNo?: number
   points?: MembershipPoints
+  /** Transferable points by member id (the QR transfers balance). Optional: older demo data may not have it. */
+  pointBalances?: Record<string, number>
   news?: NewsPost[] // optional: older demo data in a browser may not have it
 }
 
@@ -35,13 +37,16 @@ async function seed(): Promise<Db> {
   const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved', membershipType: MembershipType = STARTING_TYPE) => ({
     id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, passwordHash: await hash(pw),
   })
+  const users = [
+    await mk('admin@demo.test', 'Demo Admin', '+10000000000', 'gold', true, 'admin1234'),
+    await mk('silver@demo.test', 'Sam Silver', '+10000000001', 'silver', false, 'member1234', 'approved', 'wind'),
+    await mk('gold@demo.test', 'Gia Gold', '+10000000002', 'gold', false, 'member1234', 'approved', 'water'),
+    await mk('new@demo.test', 'Nia New', '+10000000003', 'basic', false, 'member1234', 'pending'),
+  ]
   return {
-    users: [
-      await mk('admin@demo.test', 'Demo Admin', '+10000000000', 'gold', true, 'admin1234'),
-      await mk('silver@demo.test', 'Sam Silver', '+10000000001', 'silver', false, 'member1234', 'approved', 'wind'),
-      await mk('gold@demo.test', 'Gia Gold', '+10000000002', 'gold', false, 'member1234', 'approved', 'water'),
-      await mk('new@demo.test', 'Nia New', '+10000000003', 'basic', false, 'member1234', 'pending'),
-    ],
+    users,
+    // Demo points balances, so the Clients table has some numbers to show.
+    pointBalances: { [users[1].id]: 2_500, [users[2].id]: 12_000 },
     promos: [
       { id: id(), code: 'WELCOME10', description: 'Welcome gift for every member', discountType: 'percentage', discountValue: 10, minTier: 'basic', isActive: true },
       { id: id(), code: 'SILVER5', description: '$5 off any order over $30', discountType: 'fixed', discountValue: 5, minTier: 'silver', isActive: true },
@@ -260,6 +265,13 @@ export const demoBackend: Backend = {
     log(db, by, u, 'password', null, 'reset')
     save(db)
     return { password, loggedOut: true } // the demo keeps no other logins
+  },
+  async listPointAccounts() {
+    const db = await load()
+    await admin(db)
+    const out: Record<string, PointAccount> = {}
+    for (const u of db.users) out[u.id] = { balance: db.pointBalances?.[u.id] ?? 0, frozen: false }
+    return out
   },
   async listChanges() {
     const db = await load()
