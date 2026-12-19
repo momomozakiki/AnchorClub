@@ -434,10 +434,13 @@ export function AdminClients({ me }: { me: Profile }) {
   const [accounts, setAccounts] = useState<Record<string, PointAccount> | null>(null)
   const [typePoints, setTypePoints] = useState<MembershipPoints | null>(null)
   const [pointsNote, setPointsNote] = useState('')
-  useEffect(() => {
+  const loadAccounts = () => {
     backend.listPointAccounts()
-      .then((a) => { setAccounts(a); if (!a) setPointsNote('Points balances show after database step 009 is run (see docs/points-transfers.md).') })
+      .then((a) => { setAccounts(a); setPointsNote(a ? '' : 'Points balances show after database step 009 is run (see docs/points-transfers.md).') })
       .catch((e) => setPointsNote(`Couldn't load points balances: ${(e as Error).message}`))
+  }
+  useEffect(() => {
+    loadAccounts()
     backend.getMembershipPoints().then(setTypePoints).catch(() => setTypePoints(null))
   }, [])
   // Table or cards, and which columns: kept on this device.
@@ -559,10 +562,17 @@ export function AdminClients({ me }: { me: Profile }) {
             : 'Tap a member to see and edit their full details. Columns chooses what each card shows.'}
         </p>
         {detail && (
-          <MemberDetails key={detail.id} member={detail} me={me} account={accounts?.[detail.id]} typePoints={typePointsOf(detail)}
-            onClose={() => setDetailId(null)} onChanged={reload} onReset={resetPassword} resetBusy={reset?.step === 'working'} />
+          <MemberDetails key={detail.id} member={detail} me={me} account={accounts?.[detail.id]} myAccount={accounts?.[me.id]} typePoints={typePointsOf(detail)}
+            onClose={() => setDetailId(null)} onChanged={reload} onPoints={loadAccounts} onReset={resetPassword} resetBusy={reset?.step === 'working'} />
         )}
         {pointsNote && <p className="mb-3 text-xs text-amber-800">{pointsNote}</p>}
+        {accounts && (
+          <p className="mb-3 text-xs text-slate-600" aria-label="Your top-ups">
+            {me.isSuperAdmin
+              ? "You're the Super Admin: your top-ups create new points. Open an admin to give them top-up stock."
+              : `Your top-up stock: ${formatPoints(accounts[me.id]?.stock ?? 0)} points. Open a member to top them up.`}
+          </p>
+        )}
         {picker && (
           <ColumnsDialog shown={cols} highlight={picker.highlight} onClose={() => setPicker(null)}
             onToggle={(id) => saveCols(toggleColumn(cols, id))} onDefault={() => saveCols([...DEFAULT_COLUMNS])} />
@@ -737,6 +747,7 @@ function changeText(ch: MemberChange, who: string) {
   if (ch.field === 'admin') return ch.newValue === 'true' ? `${who} was made an admin` : `${who} lost admin access`
   if (ch.field === 'status') return `${who}: ${label(ch.oldValue)} → ${label(ch.newValue)}`
   if (ch.field === 'type') return `${who}: membership ${label(ch.oldValue)} → ${label(ch.newValue)}`
+  if (ch.field === 'super_admin') return ch.newValue === 'true' ? `${who} was made the Super Admin` : `${who} is no longer the Super Admin`
   if (ch.field === 'nationality') return `${who}: nationality ${countryName(ch.oldValue) || 'not set'} → ${countryName(ch.newValue) || 'not set'}`
   return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`
 }

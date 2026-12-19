@@ -1,4 +1,5 @@
-"""Attack and flow tests for supabase/migrations/009_points_transfers.sql.
+"""Attack and flow tests for supabase/migrations/009_points_transfers.sql
+(with 013: the admin who adds points is the Super Admin).
 
 Runs against a LOCAL Postgres test database only (see run_points_tests.sh),
 never the live Supabase project. Each call runs as the "authenticated" role
@@ -85,20 +86,25 @@ def main():
     p_id = make_member(o, "pending@test.local", "Pending Pat", approved=False)
     adm, adm2, A, B, C, D, P = (Member(x) for x in (admin_id, admin2_id, a_id, b_id, c_id, d_id, p_id))
     PIN = "482916"
+    # From 013 only the Super Admin creates points (admins top up from stock, see
+    # test_topups.py). Admin One is the Super Admin here, set the way the owner does
+    # it in the SQL Editor, and needs a PIN for every top-up.
+    o.execute("update public.profiles set is_super_admin = true where id = %s", (admin_id,))
+    adm.rpc("points_set_pin", "Secret-pass-1", PIN)
     # Tests make many calls a minute; the rate limit has its own test below.
     adm.rpc("points_admin_set_settings", json.dumps({"actions_per_minute": 600}))
 
     # --- Accounts and admin issue -------------------------------------------------
     check("every member gets an account at 0", balance(o, a_id) == 0 and balance(o, p_id) == 0)
-    r = adm.rpc("points_admin_adjust", a_id, 1000, "Opening points", k())
+    r = adm.rpc("points_admin_adjust", a_id, 1000, "Opening points", PIN, k())
     check("admin adds points", r["ok"] and r["balance"] == 1000, r)
-    r = adm.rpc("points_admin_adjust", admin_id, 500, "Self", k())
+    r = adm.rpc("points_admin_adjust", admin_id, 500, "Self", PIN, k())
     check("admin can't add points to self", r.get("error") == "self", r)
-    r = A.rpc("points_admin_adjust", b_id, 500, "Hack", k())
+    r = A.rpc("points_admin_adjust", b_id, 500, "Hack", PIN, k())
     check("member can't use admin adjust", r.get("error") == "not_admin", r)
-    r = adm.rpc("points_admin_adjust", a_id, -5000, "Too much", k())
+    r = adm.rpc("points_admin_adjust", a_id, -5000, "Too much", PIN, k())
     check("admin can't remove more than the balance", r.get("error") == "not_enough", r)
-    r = adm.rpc("points_admin_adjust", a_id, 10, "x", k())
+    r = adm.rpc("points_admin_adjust", a_id, 10, "x", PIN, k())
     check("admin change needs a reason", r.get("error") == "bad_reason", r)
 
     # --- PIN ---------------------------------------------------------------------
@@ -321,7 +327,7 @@ def main():
     o.execute("update public.point_codes set status = 'cancelled' where creator_id = %s and kind = 'request' and status = 'open'", (b_id,))
 
     # --- Race: many phones collect one Send code at the same moment ----------------------------
-    adm.rpc("points_admin_adjust", a_id, 5000, "Race test", k())
+    adm.rpc("points_admin_adjust", a_id, 5000, "Race test", PIN, k())
     race_qr = A.rpc("points_create_gift", 500, None, None, PIN, k())["qr"]
     racers = [make_member(o, f"r{i}@test.local", f"Racer {i}") for i in range(15)]
     racer_conns = [Member(x) for x in racers]
@@ -341,7 +347,7 @@ def main():
           [x.get("error") for x in out])
 
     # --- Race: spend the same points twice at the same moment -----------------------------
-    adm.rpc("points_admin_adjust", c_id, 1000 - balance(o, c_id), "Set to 1000", k())
+    adm.rpc("points_admin_adjust", c_id, 1000 - balance(o, c_id), "Set to 1000", PIN, k())
     reqs = [B.rpc("points_create_request", 1000, None, k())["qr"] for _ in range(4)]
     reqs += [D.rpc("points_create_request", 1000, None, k())["qr"] for _ in range(4)]
     out = []
@@ -359,8 +365,8 @@ def main():
           sum(1 for x in out if x["ok"]) == 1 and balance(o, c_id) == 0, [x.get("error") for x in out])
 
     # --- Race: two members paying each other at the same time (deadlock check) ----------------
-    adm.rpc("points_admin_adjust", a_id, 1000, "Cross test", k())
-    adm.rpc("points_admin_adjust", b_id, 1000, "Cross test", k())
+    adm.rpc("points_admin_adjust", a_id, 1000, "Cross test", PIN, k())
+    adm.rpc("points_admin_adjust", b_id, 1000, "Cross test", PIN, k())
     errors = []
 
     def cross(payer, payee_conn):

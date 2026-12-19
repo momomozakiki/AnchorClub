@@ -7,7 +7,10 @@ import '../points_api.dart';
 /// Admin tools. The server checks admin rights on every call; this screen
 /// only collects input and shows the answers.
 class AdminScreen extends StatefulWidget {
-  const AdminScreen({super.key});
+  const AdminScreen({super.key, this.superAdmin = false});
+
+  /// The Super Admin also gives and takes back admins' top-up stock.
+  final bool superAdmin;
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -75,6 +78,8 @@ class _AdminScreenState extends State<AdminScreen> {
             subtitle: Text([
               a.email,
               a.status,
+              if (a.isSuperAdmin) 'Super Admin',
+              if (a.isAdmin && !a.isSuperAdmin) 'stock ${formatPoints(a.stock)}',
               if (a.frozen) 'on hold',
               if (!a.pinSet) 'no PIN',
             ].join(' · ')),
@@ -94,9 +99,15 @@ class _AdminScreenState extends State<AdminScreen> {
           ListTile(title: Text(a.name), subtitle: Text('Balance ${formatPoints(a.balance)}')),
           ListTile(
             leading: const Icon(Icons.add),
-            title: const Text('Add or remove points'),
+            title: Text(widget.superAdmin ? 'Top up or remove points' : 'Top up from my stock, or take back'),
             onTap: () => Navigator.pop(ctx, 'adjust'),
           ),
+          if (widget.superAdmin && a.isAdmin && !a.isSuperAdmin)
+            ListTile(
+              leading: const Icon(Icons.inventory_2),
+              title: Text('Give or take back top-up stock (now ${formatPoints(a.stock)})'),
+              onTap: () => Navigator.pop(ctx, 'stock'),
+            ),
           ListTile(
             leading: Icon(a.frozen ? Icons.lock_open : Icons.lock),
             title: Text(a.frozen ? 'Take points off hold' : 'Put points on hold'),
@@ -115,9 +126,13 @@ class _AdminScreenState extends State<AdminScreen> {
     PointsResult? r;
     switch (choice) {
       case 'adjust':
-        final input = await _askAdjust(a);
+        final input = await _askAdjust(a, 'Points for ${a.name}', 'Top up', 'Take back');
         if (input == null) return;
-        r = await api.adminAdjust(a.memberId, input.amount, input.reason, newRequestKey());
+        r = await api.adminAdjust(a.memberId, input.amount, input.reason, input.pin, newRequestKey());
+      case 'stock':
+        final input = await _askAdjust(a, 'Top-up stock for ${a.name}', 'Give', 'Take back');
+        if (input == null) return;
+        r = await api.saStock(a.memberId, input.amount, input.reason, input.pin, newRequestKey());
       case 'freeze':
         final reason = await _askText(a.frozen ? 'Reason for taking off hold' : 'Reason for the hold');
         if (reason == null) return;
@@ -131,20 +146,22 @@ class _AdminScreenState extends State<AdminScreen> {
     _load();
   }
 
-  Future<({int amount, String reason})?> _askAdjust(AdminAccount a) async {
+  Future<({int amount, String reason, String pin})?> _askAdjust(
+      AdminAccount a, String title, String addLabel, String removeLabel) async {
     final amount = TextEditingController();
     final reason = TextEditingController();
+    final pin = TextEditingController();
     var remove = false;
-    return showDialog<({int amount, String reason})>(
+    return showDialog<({int amount, String reason, String pin})>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: Text('Points for ${a.name}'),
+          title: Text(title),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('Add')),
-                ButtonSegment(value: true, label: Text('Remove')),
+              segments: [
+                ButtonSegment(value: false, label: Text(addLabel)),
+                ButtonSegment(value: true, label: Text(removeLabel)),
               ],
               selected: {remove},
               onSelectionChanged: (v) => set(() => remove = v.first),
@@ -155,6 +172,7 @@ class _AdminScreenState extends State<AdminScreen> {
               decoration: const InputDecoration(labelText: 'Points'),
             ),
             TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason (required)')),
+            PinField(key: const Key('adjust-pin'), controller: pin),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
@@ -162,7 +180,8 @@ class _AdminScreenState extends State<AdminScreen> {
               onPressed: () {
                 final n = parsePoints(amount.text);
                 if (n == null || n < 1 || reason.text.trim().isEmpty) return;
-                Navigator.pop(ctx, (amount: remove ? -n : n, reason: reason.text.trim()));
+                if (!RegExp(r'^\d{6}$').hasMatch(pin.text)) return;
+                Navigator.pop(ctx, (amount: remove ? -n : n, reason: reason.text.trim(), pin: pin.text));
               },
               child: const Text('Save'),
             ),
@@ -215,6 +234,11 @@ class _AdminScreenState extends State<AdminScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (!widget.superAdmin)
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('Only the Super Admin changes these. You can switch transfers off in an emergency.'),
+          ),
         SwitchListTile(
           title: const Text('Members can transfer points'),
           value: s['transfers_enabled'] == true,
@@ -252,11 +276,16 @@ class _AdminScreenState extends State<AdminScreen> {
           leading: Icon(balanced ? Icons.verified : Icons.warning),
           title: Text(balanced ? 'All points add up.' : 'Points don\'t add up. Check the members listed below.'),
         ),
-        ListTile(title: const Text('Added by the club, less removed'), trailing: Text(formatPoints(a['issued'] as num))),
+        ListTile(title: const Text('Created by the Super Admin, less removed'), trailing: Text(formatPoints(a['issued'] as num))),
         ListTile(title: const Text('In member balances'), trailing: Text(formatPoints(a['balances'] as num))),
+        ListTile(title: const Text('In admins\' top-up stock'), trailing: Text(formatPoints((a['stock'] as num?) ?? 0))),
         ListTile(title: const Text('Held in open Send codes'), trailing: Text(formatPoints(a['held_in_codes'] as num))),
         for (final m in (a['mismatched_members'] as List? ?? const []))
-          ListTile(title: Text('${(m as Map)['member']}'), subtitle: Text('Balance ${m['balance']}, history ${m['history']}')),
+          ListTile(
+            title: Text('${(m as Map)['member']}'),
+            subtitle: Text('Balance ${m['balance']}, history ${m['history']}; '
+                'stock ${m['stock'] ?? 0}, stock history ${m['stock_history'] ?? 0}'),
+          ),
         const SizedBox(height: 12),
         OutlinedButton(
           onPressed: () async {

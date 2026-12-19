@@ -24,6 +24,7 @@ class LedgerEntry {
     required this.kind,
     this.counterparty,
     this.note,
+    this.account = 'points',
   });
 
   factory LedgerEntry.fromRow(Map<String, dynamic> r) => LedgerEntry(
@@ -33,6 +34,7 @@ class LedgerEntry {
         kind: r['kind'] as String,
         counterparty: r['counterparty_label'] as String?,
         note: r['note'] as String?,
+        account: (r['account'] as String?) ?? 'points',
       );
 
   final DateTime createdAt;
@@ -42,14 +44,24 @@ class LedgerEntry {
   final String? counterparty;
   final String? note;
 
+  /// 'points' (my own balance) or 'stock' (an admin's top-up stock).
+  final String account;
+  bool get isStock => account == 'stock';
+
   String get title => switch (kind) {
-        'admin_issue' => 'Added by the club',
+        'admin_issue' => counterparty == null ? 'Added by the club' : 'Top-up from ${counterparty!}',
         'admin_remove' => 'Removed by the club',
         'transfer_out' => 'Paid ${counterparty ?? ''}',
         'transfer_in' => 'Received from ${counterparty ?? ''}',
         'gift_hold' => 'Held in a Send code',
         'gift_claim' => 'Collected from ${counterparty ?? ''}',
         'gift_refund' => 'Send code returned',
+        'topup_in' => 'Top-up from ${counterparty ?? ''}',
+        'topup_reverse' => 'Top-up taken back by ${counterparty ?? ''}',
+        'stock_issue' => 'Top-up stock from ${counterparty ?? ''}',
+        'stock_remove' => 'Top-up stock taken back by ${counterparty ?? ''}',
+        'topup_out' => 'Topped up ${counterparty ?? ''}',
+        'topup_return' => 'Top-up taken back from ${counterparty ?? ''}',
         _ => kind,
       };
 }
@@ -65,6 +77,9 @@ class AdminAccount {
   int get balance => (row['balance'] as num).toInt();
   bool get frozen => row['frozen'] as bool;
   bool get pinSet => row['pin_set'] as bool;
+  int get stock => (row['stock'] as num?)?.toInt() ?? 0;
+  bool get isAdmin => row['is_admin'] == true;
+  bool get isSuperAdmin => row['is_super_admin'] == true;
 }
 
 /// Everything the app asks the server. Screens only talk to this, so tests
@@ -78,11 +93,17 @@ abstract class PointsApi {
   Future<PointsResult> pay(String qr, String pin, String key);
   Future<PointsResult> claim(String qr, String key);
   Future<PointsResult> cancel(String codeId);
+  /// Admins: a code the Super Admin scans to give top-up stock.
+  Future<PointsResult> createStockRequest(int amount, String? note, String key);
+  /// Admins and the Super Admin: top up a scanned code (from stock, or new points for the Super Admin).
+  Future<PointsResult> topupPay(String qr, String pin, String key);
   Future<String?> codeStatus(String codeId);
   Future<List<LedgerEntry>> history();
 
   Future<List<AdminAccount>> adminAccounts();
-  Future<PointsResult> adminAdjust(String memberId, int amount, String reason, String key);
+  Future<PointsResult> adminAdjust(String memberId, int amount, String reason, String pin, String key);
+  /// Super Admin only: give (positive) or take back (negative) an admin's top-up stock.
+  Future<PointsResult> saStock(String memberId, int amount, String reason, String pin, String key);
   Future<PointsResult> adminFreeze(String memberId, bool freeze, String? reason);
   Future<PointsResult> adminClearPin(String memberId);
   Future<Map<String, dynamic>> settings();
@@ -141,6 +162,14 @@ class SupabasePointsApi implements PointsApi {
   Future<PointsResult> cancel(String codeId) => _rpc('points_cancel', {'code_id': codeId});
 
   @override
+  Future<PointsResult> createStockRequest(int amount, String? note, String key) =>
+      _rpc('points_create_stock_request', {'amount': amount, 'note': note, 'idem_key': key});
+
+  @override
+  Future<PointsResult> topupPay(String qr, String pin, String key) =>
+      _rpc('points_topup_pay', {'code': qr, 'pin': pin, 'idem_key': key});
+
+  @override
   Future<String?> codeStatus(String codeId) async {
     try {
       final r = await client.from('point_codes').select('status').eq('id', codeId).maybeSingle();
@@ -156,7 +185,7 @@ class SupabasePointsApi implements PointsApi {
     if (uid == null) return [];
     final rows = await client
         .from('point_ledger')
-        .select('created_at, amount, balance_after, kind, counterparty_label, note')
+        .select('created_at, amount, balance_after, kind, counterparty_label, note, account')
         .eq('member_id', uid)
         .order('created_at', ascending: false)
         .limit(100);
@@ -170,8 +199,13 @@ class SupabasePointsApi implements PointsApi {
   }
 
   @override
-  Future<PointsResult> adminAdjust(String memberId, int amount, String reason, String key) =>
-      _rpc('points_admin_adjust', {'target': memberId, 'amount': amount, 'reason': reason, 'idem_key': key});
+  Future<PointsResult> adminAdjust(String memberId, int amount, String reason, String pin, String key) =>
+      _rpc('points_admin_adjust',
+          {'target': memberId, 'amount': amount, 'reason': reason, 'pin': pin, 'idem_key': key});
+
+  @override
+  Future<PointsResult> saStock(String memberId, int amount, String reason, String pin, String key) =>
+      _rpc('points_sa_stock', {'target': memberId, 'amount': amount, 'reason': reason, 'pin': pin, 'idem_key': key});
 
   @override
   Future<PointsResult> adminFreeze(String memberId, bool freeze, String? reason) =>

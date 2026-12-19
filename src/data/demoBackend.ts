@@ -6,6 +6,7 @@ import { isEligible, type Tier } from '../domain/tiers'
 import { config } from '../config'
 import { makeTempPassword } from '../domain/tempPassword'
 import { sortNews, validateNews } from '../domain/news'
+import { stockError, topUpError } from '../domain/topups'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
@@ -20,6 +21,10 @@ interface Db {
   points?: MembershipPoints
   /** Transferable points by member id (the QR transfers balance). Optional: older demo data may not have it. */
   pointBalances?: Record<string, number>
+  /** Admins' top-up stock by member id (database step 013). */
+  pointStock?: Record<string, number>
+  /** Points each admin topped up to each member and hasn't taken back: given[adminId][memberId]. */
+  topupGiven?: Record<string, Record<string, number>>
   news?: NewsPost[] // optional: older demo data in a browser may not have it
 }
 
@@ -35,18 +40,22 @@ async function hash(pw: string) {
 async function seed(): Promise<Db> {
   let no = 0
   const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved', membershipType: MembershipType = STARTING_TYPE, nationality: string | null = null) => ({
-    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, nationality, passwordHash: await hash(pw),
+    id: id(), email, name, phone, tier, isAdmin, isSuperAdmin: false, consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, nationality, passwordHash: await hash(pw),
   })
   const users = [
     await mk('admin@demo.test', 'Demo Admin', '+65 0000 0000', 'gold', true, 'admin1234', 'approved', STARTING_TYPE, 'SG'),
     await mk('silver@demo.test', 'Sam Silver', '+60 10 000 0001', 'silver', false, 'member1234', 'approved', 'wind', 'MY'),
     await mk('gold@demo.test', 'Gia Gold', '+62 800 0000 0002', 'gold', false, 'member1234', 'approved', 'water', 'ID'),
     await mk('new@demo.test', 'Nia New', '+84 90 000 0003', 'basic', false, 'member1234', 'pending', STARTING_TYPE, 'VN'),
+    await mk('helper@demo.test', 'Hana Helper', '+60 12 000 0004', 'basic', true, 'admin1234', 'approved', STARTING_TYPE, 'MY'),
   ]
+  // The demo admin is the Super Admin; Hana is an admin with some top-up stock.
+  users[0].isSuperAdmin = true
   return {
     users,
     // Demo points balances, so the Clients table has some numbers to show.
     pointBalances: { [users[1].id]: 2_500, [users[2].id]: 12_000 },
+    pointStock: { [users[4].id]: 20_000 },
     promos: [
       { id: id(), code: 'WELCOME10', description: 'Welcome gift for every member', discountType: 'percentage', discountValue: 10, minTier: 'basic', isActive: true },
       { id: id(), code: 'SILVER5', description: '$5 off any order over $30', discountType: 'fixed', discountValue: 5, minTier: 'silver', isActive: true },
@@ -97,7 +106,7 @@ async function load(): Promise<Db> {
 const save = (db: Db) => store.set(JSON.stringify(db))
 // Older demo data has no status: those members count as approved, like existing members in the database.
 const statusOf = (u: Db['users'][number]): MemberStatus => u.status ?? 'approved'
-const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, status: statusOf(p as Db['users'][number]), mustChangePassword: p.mustChangePassword ?? false, memberNo: p.memberNo ?? null, membershipType: p.membershipType ?? STARTING_TYPE, nationality: p.nationality ?? null })
+const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, isSuperAdmin: p.isSuperAdmin ?? false, status: statusOf(p as Db['users'][number]), mustChangePassword: p.mustChangePassword ?? false, memberNo: p.memberNo ?? null, membershipType: p.membershipType ?? STARTING_TYPE, nationality: p.nationality ?? null })
 
 async function me(db: Db) {
   const u = db.users.find((x) => x.id === db.sessionUserId)
@@ -143,7 +152,7 @@ export const demoBackend: Backend = {
     // The next Earth Card ID No.: never one that was given before, even to a deleted member.
     const memberNo = Math.max(db.lastMemberNo ?? 0, ...db.users.map((x) => x.memberNo ?? 0)) + 1
     db.lastMemberNo = memberNo
-    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, memberNo, membershipType: STARTING_TYPE, nationality: /^[A-Z]{2}$/.test(i.nationality) ? i.nationality : null, passwordHash: await hash(i.password) }
+    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, isSuperAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, memberNo, membershipType: STARTING_TYPE, nationality: /^[A-Z]{2}$/.test(i.nationality) ? i.nationality : null, passwordHash: await hash(i.password) }
     db.users.push(u)
     log(db, null, u, 'joined', null, 'pending')
     save(db)
@@ -245,6 +254,8 @@ export const demoBackend: Backend = {
     if (makeAdmin && statusOf(u) !== 'approved') throw new Error('Approve this member before making them an admin')
     if (!makeAdmin) {
       if (u.id === me.id) throw new Error('You cannot remove your own admin access')
+      if (u.isSuperAdmin) throw new Error("The Super Admin's admin access can only be changed in Supabase")
+      if ((db.pointStock?.[u.id] ?? 0) > 0) throw new Error('This admin still holds top-up stock. The Super Admin must take it back first.')
       if (!db.users.some((x) => x.isAdmin && statusOf(x) === 'approved' && x.id !== u.id)) throw new Error('At least one admin is required')
     }
     if (u.isAdmin !== makeAdmin) log(db, me, u, 'admin', String(u.isAdmin), String(makeAdmin))
@@ -257,6 +268,7 @@ export const demoBackend: Backend = {
     if (userId === by.id) throw new Error('You cannot change your own status')
     const u = db.users.find((x) => x.id === userId)
     if (!u) throw new Error('Member not found')
+    if (u.isSuperAdmin) throw new Error("The Super Admin's status can only be changed in Supabase")
     if (statusOf(u) !== status) log(db, by, u, 'status', statusOf(u), status)
     u.status = status
     save(db)
@@ -281,8 +293,39 @@ export const demoBackend: Backend = {
     const db = await load()
     await admin(db)
     const out: Record<string, PointAccount> = {}
-    for (const u of db.users) out[u.id] = { balance: db.pointBalances?.[u.id] ?? 0, frozen: false }
+    for (const u of db.users) out[u.id] = { balance: db.pointBalances?.[u.id] ?? 0, frozen: false, stock: db.pointStock?.[u.id] ?? 0 }
     return out
+  },
+  // Mirrors points_admin_adjust in 013. The demo has no points PINs: any 6 digits are accepted.
+  async topUpPoints(userId, amount, reason, pin) {
+    const db = await load()
+    const by = await admin(db)
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found.')
+    const bal = db.pointBalances ??= {}
+    const stock = db.pointStock ??= {}
+    const given = (db.topupGiven ??= {})[by.id] ??= {}
+    const err = topUpError({ superAdmin: !!by.isSuperAdmin, myStock: stock[by.id] ?? 0, given: given[u.id] ?? 0, balance: bal[u.id] ?? 0, self: u.id === by.id, amount, reason, pin })
+    if (err) throw new Error(err)
+    bal[u.id] = (bal[u.id] ?? 0) + amount
+    if (!by.isSuperAdmin) {
+      stock[by.id] = (stock[by.id] ?? 0) - amount
+      given[u.id] = (given[u.id] ?? 0) + amount
+    }
+    save(db)
+    return { balance: bal[u.id], stock: by.isSuperAdmin ? null : stock[by.id] }
+  },
+  async setAdminStock(userId, amount, reason, pin) {
+    const db = await load()
+    const by = await admin(db)
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found.')
+    const stock = db.pointStock ??= {}
+    const err = stockError({ superAdmin: !!by.isSuperAdmin, self: u.id === by.id, targetIsAdmin: u.isAdmin && !u.isSuperAdmin && statusOf(u) === 'approved', targetStock: stock[u.id] ?? 0, amount, reason, pin })
+    if (err) throw new Error(err)
+    stock[u.id] = (stock[u.id] ?? 0) + amount
+    save(db)
+    return { stock: stock[u.id] }
   },
   async listChanges() {
     const db = await load()

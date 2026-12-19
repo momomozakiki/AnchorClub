@@ -7,7 +7,7 @@ import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoin
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
 // status is missing until supabase/migrations/005_approval_and_change_log.sql is run; everyone counts as approved then.
 // must_change_password is missing until 006_password_reset.sql is run; member_no and membership_type until 008.
-type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean; member_no?: number | string | null; membership_type?: MembershipType; nationality?: string | null }
+type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean; member_no?: number | string | null; membership_type?: MembershipType; nationality?: string | null; is_super_admin?: boolean }
 type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; min_tier: Tier; is_active: boolean }
 type RedemptionRow = { id: string; user_id: string; promo_id: string; redeemed_at: string }
 type ChangeRow = { id: number; changed_at: string; changed_by: string | null; changed_by_email: string | null; member_id: string | null; member_email: string; field: MemberChange['field']; old_value: string | null; new_value: string | null }
@@ -17,7 +17,7 @@ const toNews = (r: NewsRow): NewsPost => ({ id: r.id, title: r.title, body: r.bo
 // Table missing: database step 010 hasn't been run yet.
 const newsMissing = (e: { code?: string } | null) => e?.code === 'PGRST205' || e?.code === '42P01'
 
-const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE, nationality: r.nationality ?? null })
+const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, isSuperAdmin: r.is_super_admin ?? false, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE, nationality: r.nationality ?? null })
 const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), minTier: r.min_tier, isActive: r.is_active })
 const toRedemption = (r: RedemptionRow): Redemption => ({ id: r.id, userId: r.user_id, promoId: r.promo_id, redeemedAt: r.redeemed_at })
 const toChange = (r: ChangeRow): MemberChange => ({ id: r.id, changedAt: r.changed_at, changedBy: r.changed_by, changedByEmail: r.changed_by_email, memberId: r.member_id, memberEmail: r.member_email, field: r.field, oldValue: r.old_value, newValue: r.new_value })
@@ -53,6 +53,16 @@ export function makeSupabaseBackend(): Backend {
     const points = { ...DEFAULT_POINTS }
     for (const r of rows) points[r.type] = Number(r.points)
     return points
+  }
+
+  // The points functions answer { ok, error, message, ... } and never raise, so a refusal comes back as data.
+  async function pointsCall(fn: string, args: Record<string, unknown>) {
+    const res = await sb.rpc(fn, args)
+    // Function missing (or the old 4-argument version): database step 013 hasn't been run yet.
+    if (res.error?.code === 'PGRST202') throw new Error(MSG.topupNotSetUp)
+    const r = check(res) as { ok?: boolean; message?: string; [k: string]: unknown }
+    if (!r?.ok) throw new Error(r?.message ?? 'Something went wrong. Please try again.')
+    return r
   }
 
   return {
@@ -192,14 +202,24 @@ export function makeSupabaseBackend(): Backend {
     },
     async listPointAccounts() {
       // Admins can read every row (policy "read own points or admin" in 009_points_transfers.sql).
-      const res = await sb.from('point_accounts').select('member_id, balance, frozen')
+      const withStock = await sb.from('point_accounts').select('member_id, balance, frozen, stock')
+      // Column missing: database step 013 hasn't been run yet, so nobody holds stock.
+      const res = withStock.error?.code === '42703' ? await sb.from('point_accounts').select('member_id, balance, frozen') : withStock
       // Table missing: database step 009 hasn't been run yet.
       if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
       const out: Record<string, PointAccount> = {}
-      for (const r of check(res) as { member_id: string; balance: number | string; frozen: boolean }[]) {
-        out[r.member_id] = { balance: Number(r.balance), frozen: r.frozen }
+      for (const r of check(res) as { member_id: string; balance: number | string; frozen: boolean; stock?: number | string }[]) {
+        out[r.member_id] = { balance: Number(r.balance), frozen: r.frozen, stock: Number(r.stock ?? 0) }
       }
       return out
+    },
+    async topUpPoints(userId, amount, reason, pin) {
+      const r = await pointsCall('points_admin_adjust', { target: userId, amount, reason, pin, idem_key: crypto.randomUUID() })
+      return { balance: Number(r.balance), stock: r.stock == null ? null : Number(r.stock) }
+    },
+    async setAdminStock(userId, amount, reason, pin) {
+      const r = await pointsCall('points_sa_stock', { target: userId, amount, reason, pin, idem_key: crypto.randomUUID() })
+      return { stock: Number(r.stock) }
     },
     async listChanges() {
       const res = await sb.from('member_changes').select('*').order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(50)

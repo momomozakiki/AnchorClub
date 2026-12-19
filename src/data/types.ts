@@ -10,6 +10,8 @@ export interface Profile {
   phone: string
   tier: Tier
   isAdmin: boolean
+  /** The one Super Admin: creates points and gives admins top-up stock. Set only in the Supabase SQL Editor (database step 013). */
+  isSuperAdmin: boolean
   consentAt: string
   registeredAt: string
   /** New members wait for an admin to approve them. */
@@ -29,6 +31,8 @@ export interface PointAccount {
   balance: number
   /** An admin froze this member's points: they can't send or receive. */
   frozen: boolean
+  /** Admins only: points they hold to top up members (given by the Super Admin). 0 before database step 013. */
+  stock: number
 }
 
 /** Points for each membership type, set by admins on the Settings page. */
@@ -46,7 +50,7 @@ export interface MemberChange {
   memberId: string | null
   memberEmail: string
   /** For 'password', newValue is 'reset' (by an admin) or 'changed' (the member replaced the temporary one). */
-  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality'
+  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality' | 'super_admin'
   oldValue: string | null
   newValue: string | null
 }
@@ -98,6 +102,7 @@ export const MSG = {
   samePassword: 'Choose a new password that is different from your current one.',
   newsNotSetUp: 'Database update needed: run supabase/migrations/010_news.sql in the Supabase SQL Editor.',
   resetNotSetUp: "Couldn't reach the password reset service. If it isn't set up yet, see \"Admin password reset\" in the README.",
+  topupNotSetUp: 'Database update needed: run supabase/migrations/013_super_admin_topups.sql in the Supabase SQL Editor.',
 }
 
 /** Thrown when a member who isn't approved tries to log in; the message is one of MSG. */
@@ -138,6 +143,11 @@ export interface Backend {
   setAdmin(userId: string, makeAdmin: boolean): Promise<void>
   /** Approve, reject or set back to waiting. Approving also lets them log in. */
   setStatus(userId: string, status: MemberStatus): Promise<void>
+  /** Admins: top up (positive) or take back (negative) a member's points, with a reason and the admin's 6-digit points PIN.
+   *  An admin uses their top-up stock and can take back only what they topped up; the Super Admin creates and deletes points. */
+  topUpPoints(userId: string, amount: number, reason: string, pin: string): Promise<{ balance: number; stock: number | null }>
+  /** Super Admin only: give (positive) or take back (negative) an admin's top-up stock. */
+  setAdminStock(userId: string, amount: number, reason: string, pin: string): Promise<{ stock: number }>
   /** Gives a member who isn't an admin a temporary password and returns it (shown once, never stored).
    *  They must choose a new password at their next login, and are logged out everywhere. Refuses yourself and other admins.
    *  loggedOut is false when the log-out step failed (database step 007 not run), null when the function didn't say. */

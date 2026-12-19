@@ -24,7 +24,8 @@ npm install
 npm run dev        # open the URL it prints
 ```
 With no `.env`, the site runs in **demo mode**: data is kept in your browser only. Demo logins:
-`admin@demo.test / admin1234`, `silver@demo.test / member1234`, `gold@demo.test / member1234`.
+`admin@demo.test / admin1234` (Super Admin), `helper@demo.test / admin1234` (admin with top-up stock),
+`silver@demo.test / member1234`, `gold@demo.test / member1234`. In demo mode any 6 digits work as the points PIN.
 The live site never includes demo mode: when `.env.production` has the Supabase values, `npm run build`
 leaves the demo code and these logins out (a check on every pull request makes sure of it).
 
@@ -130,7 +131,8 @@ also logs the member out everywhere, `008_earth_card_and_membership.sql` for Ear
 membership types; members who already exist are numbered in the order they joined and start as Fire),
 `009_points_transfers.sql` for point transfers in the phone app (see `docs/points-transfers.md`),
 `010_news.sql` for the News & Affairs page, `011_security_hardening.sql` for the security fixes,
-`012_nationality.sql` for members' nationality (members who already exist start empty; admins set it on the Clients page).
+`012_nationality.sql` for members' nationality (members who already exist start empty; admins set it on the Clients page),
+`013_super_admin_topups.sql` for the Super Admin and top-ups (see `docs/topups.md`; then mark the Super Admin in the SQL Editor).
 
 ## Earth Card ID No. and membership types
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`

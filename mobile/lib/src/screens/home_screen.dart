@@ -93,6 +93,10 @@ class _HomeScreenState extends State<HomeScreen> {
           key: const Key('balance'),
           style: Theme.of(context).textTheme.headlineMedium,
         ),
+        if (me['is_super_admin'] == true)
+          const Text('Super Admin: your top-ups create new points.', key: Key('super-admin'))
+        else if (me['is_admin'] == true)
+          Text('Top-up stock: ${formatPoints((me['stock'] as num?) ?? 0)} points', key: const Key('stock')),
         if (why != null) ...[
           const SizedBox(height: 12),
           Text(why, key: const Key('why-not')),
@@ -131,11 +135,20 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: const Icon(Icons.password),
           label: Text(pinSet ? 'Change points PIN' : 'Set points PIN (needed to pay or send)'),
         ),
+        if (me['is_admin'] == true && me['is_super_admin'] != true) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('ask-stock'),
+            onPressed: ready ? () => _open(const ReceiveScreen(stock: true)) : null,
+            icon: const Icon(Icons.inventory_2),
+            label: const Text('Ask the Super Admin for top-up stock'),
+          ),
+        ],
         if (me['is_admin'] == true) ...[
           const SizedBox(height: 24),
           TextButton.icon(
             key: const Key('admin'),
-            onPressed: () => _open(const AdminScreen()),
+            onPressed: () => _open(AdminScreen(superAdmin: me['is_super_admin'] == true)),
             icon: const Icon(Icons.admin_panel_settings),
             label: const Text('Admin: points'),
           ),

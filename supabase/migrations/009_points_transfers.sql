@@ -1,7 +1,7 @@
 -- =====================================================================
 -- AnchorClub — points balances and QR point transfers
 -- (run once in Supabase -> SQL Editor). Already included in
--- supabase/schema.sql for new installs. Safe to re-run.
+-- supabase/schema.sql for new installs. Safe to re-run until 013 is run (then it refuses).
 --
 -- What it adds
 -- * A points balance for every member, separate from the Fire..Earth
@@ -33,6 +33,15 @@
 -- * Points are closed loyalty points: no buying, no cash-out, no ringgit
 --   value. See docs/points-transfers.md.
 -- =====================================================================
+
+-- Don't run this again once 013 (Super Admin and top-ups) is in: it would put
+-- back the old admin functions that let any admin create points.
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'profiles' and column_name = 'is_super_admin') then
+    raise exception '009 is already in, and 013 changed it. Do not run 009 again; run 013 if needed.';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- Tables
