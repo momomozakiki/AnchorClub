@@ -1,6 +1,10 @@
 import { useState, type ReactNode, type InputHTMLAttributes, type ButtonHTMLAttributes } from 'react'
-import { membershipLabel, type MembershipType } from '../domain/membership'
-import { tierLabel, type Tier } from '../domain/tiers'
+import { ALL_ELEMENTS, elementName, membershipLabel, type MembershipType } from '../domain/membership'
+import goldCoin from '../assets/elements/gold.webp'
+import woodCoin from '../assets/elements/wood.webp'
+import waterCoin from '../assets/elements/water.webp'
+import fireCoin from '../assets/elements/fire.webp'
+import earthCoin from '../assets/elements/earth.webp'
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <div className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm ${className}`}>{children}</div>
@@ -49,15 +53,6 @@ export function PasswordField({ label, error, hint, id, ...p }: Omit<InputHTMLAt
   )
 }
 
-const tierStyle: Record<Tier, string> = {
-  basic: 'bg-slate-100 text-slate-700',
-  silver: 'bg-zinc-200 text-zinc-800',
-  gold: 'bg-amber-100 text-amber-800',
-}
-export function TierBadge({ tier }: { tier: Tier }) {
-  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${tierStyle[tier]}`}>{tierLabel[tier]}</span>
-}
-
 export function Alert({ kind, children }: { kind: 'error' | 'success' | 'info'; children: ReactNode }) {
   const s = { error: 'bg-red-50 text-red-700 border-red-200', success: 'bg-emerald-50 text-emerald-700 border-emerald-200', info: 'bg-brand-50 text-brand-900 border-brand-100' }[kind]
   return <div role={kind === 'error' ? 'alert' : 'status'} className={`rounded-lg border px-4 py-3 text-sm ${s}`}>{children}</div>
@@ -65,12 +60,30 @@ export function Alert({ kind, children }: { kind: 'error' | 'success' | 'info'; 
 
 // All membership types are on the same level, so each has its own colour, not a ranking.
 const membershipStyle: Record<MembershipType, string> = {
+  gold: 'bg-yellow-100 text-yellow-900',
   fire: 'bg-red-100 text-red-800',
-  wind: 'bg-sky-100 text-sky-800',
   wood: 'bg-emerald-100 text-emerald-800',
   water: 'bg-blue-100 text-blue-800',
   earth: 'bg-amber-100 text-amber-900',
 }
 export function MembershipBadge({ type }: { type: MembershipType }) {
-  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${membershipStyle[type]}`}>{membershipLabel[type]}</span>
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs font-semibold ${membershipStyle[type]}`}>
+      <ElementCoin type={type} size={20} decorative />{elementName[type]}
+    </span>
+  )
+}
+
+// Each element's badge: the owner's five element coins (docs/brand/colours.md, "Element coins").
+const elementCoin: Record<MembershipType, string> = { gold: goldCoin, wood: woodCoin, water: waterCoin, fire: fireCoin, earth: earthCoin }
+
+/** The round coin of one element. decorative: the element's name is already written next to it. */
+export function ElementCoin({ type, size = 24, decorative = false }: { type: MembershipType; size?: number; decorative?: boolean }) {
+  return <img src={elementCoin[type]} width={size} height={size} alt={decorative ? '' : membershipLabel[type]} className="inline-block shrink-0 select-none" draggable={false} />
+}
+
+/** A member's element: its coin and English name (the coin shows the character), or "All elements (Super Admin)" for a Super Admin, who has no element. */
+export function MemberElement({ p, size = 20 }: { p: { membershipType: MembershipType; isSuperAdmin?: boolean }; size?: number }) {
+  if (p.isSuperAdmin) return <span>{ALL_ELEMENTS}</span>
+  return <span className="inline-flex items-center gap-1.5"><ElementCoin type={p.membershipType} size={size} decorative />{elementName[p.membershipType] ?? p.membershipType}</span>
 }

@@ -1,14 +1,14 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { config } from '../config'
-import { DEFAULT_POINTS, MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
-import type { Tier } from '../domain/tiers'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import { defaultPermissions, PERMISSION_KEYS, roleOf, type PermissionGrid, type PermissionKey } from '../domain/permissions'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
 // status is missing until supabase/migrations/005_approval_and_change_log.sql is run; everyone counts as approved then.
 // must_change_password is missing until 006_password_reset.sql is run; member_no and membership_type until 008.
-type ProfileRow = { id: string; email: string; name: string; phone: string; tier: Tier; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean; member_no?: number | string | null; membership_type?: MembershipType }
-type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; min_tier: Tier; is_active: boolean }
+type ProfileRow = { id: string; email: string; name: string; phone: string; is_admin: boolean; consent_at: string; registered_at: string; status?: MemberStatus; must_change_password?: boolean; member_no?: number | string | null; membership_type?: MembershipType; nationality?: string | null; is_super_admin?: boolean; is_developer?: boolean }
+type PromoRow = { id: string; code: string; description: string; discount_type: Promo['discountType']; discount_value: number | string; elements?: MembershipType[] | null; is_active: boolean }
 type RedemptionRow = { id: string; user_id: string; promo_id: string; redeemed_at: string }
 type ChangeRow = { id: number; changed_at: string; changed_by: string | null; changed_by_email: string | null; member_id: string | null; member_email: string; field: MemberChange['field']; old_value: string | null; new_value: string | null }
 
@@ -17,8 +17,8 @@ const toNews = (r: NewsRow): NewsPost => ({ id: r.id, title: r.title, body: r.bo
 // Table missing: database step 010 hasn't been run yet.
 const newsMissing = (e: { code?: string } | null) => e?.code === 'PGRST205' || e?.code === '42P01'
 
-const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, tier: r.tier, isAdmin: r.is_admin, consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE })
-const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), minTier: r.min_tier, isActive: r.is_active })
+const toProfile = (r: ProfileRow): Profile => ({ id: r.id, email: r.email, name: r.name, phone: r.phone, isAdmin: r.is_admin, isSuperAdmin: r.is_super_admin ?? false, isDeveloper: r.is_developer ?? false, permissions: [], consentAt: r.consent_at, registeredAt: r.registered_at, status: r.status ?? 'approved', mustChangePassword: r.must_change_password ?? false, memberNo: r.member_no == null ? null : Number(r.member_no), membershipType: r.membership_type ?? STARTING_TYPE, nationality: r.nationality ?? null })
+const toPromo = (r: PromoRow): Promo => ({ id: r.id, code: r.code, description: r.description, discountType: r.discount_type, discountValue: Number(r.discount_value), elements: r.elements?.length ? r.elements : [...MEMBERSHIP_TYPES], isActive: r.is_active })
 const toRedemption = (r: RedemptionRow): Redemption => ({ id: r.id, userId: r.user_id, promoId: r.promo_id, redeemedAt: r.redeemed_at })
 const toChange = (r: ChangeRow): MemberChange => ({ id: r.id, changedAt: r.changed_at, changedBy: r.changed_by, changedByEmail: r.changed_by_email, memberId: r.member_id, memberEmail: r.member_email, field: r.field, oldValue: r.old_value, newValue: r.new_value })
 
@@ -35,6 +35,8 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
   return res.data as T
 }
 
+const STEP_014 = 'Database update needed: run supabase/migrations/014_roles_permissions.sql in the Supabase SQL Editor.'
+const STEP_012 = 'Database update needed: run supabase/migrations/012_nationality.sql in the Supabase SQL Editor.'
 const STEP_008 = 'Database update needed: run supabase/migrations/008_earth_card_and_membership.sql in the Supabase SQL Editor.'
 
 export function makeSupabaseBackend(): Backend {
@@ -44,14 +46,31 @@ export function makeSupabaseBackend(): Backend {
     return toProfile(check(await sb.from('profiles').select('*').eq('id', userId).single()) as ProfileRow)
   }
 
-  async function loadPoints(): Promise<MembershipPoints | null> {
-    const res = await sb.from('membership_types').select('type, points')
-    // Table missing: database step 008 hasn't been run yet.
-    if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
-    const rows = check(res) as { type: MembershipType; points: number | string }[]
-    const points = { ...DEFAULT_POINTS }
-    for (const r of rows) points[r.type] = Number(r.points)
-    return points
+  // The signed-in person's permissions. Before database step 014 everyone has their role's defaults.
+  async function withPermissions(p: Profile): Promise<Profile> {
+    const res = await sb.rpc('my_permissions')
+    if (res.error?.code === 'PGRST202') return { ...p, permissions: defaultPermissions(roleOf(p)) }
+    const keys = (check(res) as string[] | null) ?? []
+    return { ...p, permissions: keys.filter((k): k is PermissionKey => (PERMISSION_KEYS as string[]).includes(k)) }
+  }
+
+  // The permission functions answer { ok, message, ... } and never raise.
+  async function permissionsCall(fn: string, args?: Record<string, unknown>) {
+    const res = await sb.rpc(fn, args)
+    if (res.error?.code === 'PGRST202') return null
+    const r = check(res) as { ok?: boolean; message?: string; [k: string]: unknown }
+    if (!r?.ok) throw new Error(r?.message ?? 'Something went wrong. Please try again.')
+    return r
+  }
+
+  // The points functions answer { ok, error, message, ... } and never raise, so a refusal comes back as data.
+  async function pointsCall(fn: string, args: Record<string, unknown>) {
+    const res = await sb.rpc(fn, args)
+    // Function missing (or the old 4-argument version): database step 013 hasn't been run yet.
+    if (res.error?.code === 'PGRST202') throw new Error(MSG.topupNotSetUp)
+    const r = check(res) as { ok?: boolean; message?: string; [k: string]: unknown }
+    if (!r?.ok) throw new Error(r?.message ?? 'Something went wrong. Please try again.')
+    return r
   }
 
   return {
@@ -62,7 +81,7 @@ export function makeSupabaseBackend(): Backend {
       const p = await profileFor(data.user.id)
       // A member who isn't approved (or was rejected later) is signed out.
       if (p.status !== 'approved') { await sb.auth.signOut(); return null }
-      return p
+      return withPermissions(p)
     },
     async getSettings(): Promise<SiteSettings> {
       const row = check(await sb.from('site_settings').select('whatsapp_number').single()) as { whatsapp_number: string }
@@ -78,7 +97,7 @@ export function makeSupabaseBackend(): Backend {
       const { data, error } = await sb.auth.signUp({
         email: i.email.trim(),
         password: i.password,
-        options: { data: { name: i.name.trim(), phone: i.phone.trim(), consent: i.consent } },
+        options: { data: { name: i.name.trim(), phone: i.phone.trim(), nationality: i.nationality, consent: i.consent } },
       })
       if (error) {
         if (error.code === 'user_already_exists' || /already registered/i.test(error.message)) throw new Error(MSG.alreadyRegistered)
@@ -90,7 +109,7 @@ export function makeSupabaseBackend(): Backend {
       if (!data.session || !data.user) return { profile: null }
       const profile = await profileFor(data.user.id)
       if (profile.status !== 'approved') { await sb.auth.signOut(); return { profile: null } }
-      return { profile }
+      return { profile: await withPermissions(profile) }
     },
     async login(email, password) {
       const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
@@ -102,7 +121,7 @@ export function makeSupabaseBackend(): Backend {
       }
       const p = await profileFor(data.user.id)
       if (p.status !== 'approved') { await sb.auth.signOut(); throw new Error(loginRefusal(p.status)) }
-      return p
+      return withPermissions(p)
     },
     async logout() {
       await sb.auth.signOut()
@@ -125,20 +144,9 @@ export function makeSupabaseBackend(): Backend {
       const done = await sb.rpc('finish_password_change')
       if (done.error && done.error.code !== 'PGRST202') throw new Error(done.error.message) // PGRST202: 006 not run yet
     },
-    getMembershipPoints: loadPoints,
-    async saveMembershipPoints(points: MembershipPoints) {
-      const current = await loadPoints()
-      if (!current) throw new Error(STEP_008)
-      for (const t of MEMBERSHIP_TYPES) {
-        if (points[t] === current[t]) continue
-        const res = await sb.rpc('set_membership_points', { target_type: t, new_points: points[t] })
-        if (res.error?.code === 'PGRST202') throw new Error(STEP_008)
-        check(res)
-      }
-    },
     async myPromos() {
-      // RLS returns only active promos at or below the caller's tier (or all, for admins).
-      return (check(await sb.from('promo_codes').select('*').order('min_tier')) as PromoRow[]).map(toPromo)
+      // The database returns only active promos for the caller's element (any, for a Super Admin), or all of them for promo managers.
+      return (check(await sb.from('promo_codes').select('*').order('created_at')) as PromoRow[]).map(toPromo)
     },
     async myRedemptions() {
       const { data } = await sb.auth.getUser()
@@ -151,12 +159,14 @@ export function makeSupabaseBackend(): Backend {
     async listClients() {
       return (check(await sb.from('profiles').select('*').order('registered_at', { ascending: false })) as ProfileRow[]).map(toProfile)
     },
-    async setTier(userId, tier) {
-      check(await sb.rpc('set_member_tier', { target: userId, new_tier: tier }))
-    },
     async setMembershipType(userId, type) {
       const res = await sb.rpc('set_member_type', { target: userId, new_type: type })
       if (res.error?.code === 'PGRST202') throw new Error(STEP_008)
+      check(res)
+    },
+    async setNationality(userId, nationality) {
+      const res = await sb.rpc('set_member_nationality', { target: userId, new_nationality: nationality ?? '' })
+      if (res.error?.code === 'PGRST202') throw new Error(STEP_012)
       check(res)
     },
     async setAdmin(userId, makeAdmin) {
@@ -183,6 +193,36 @@ export function makeSupabaseBackend(): Backend {
       if (!res?.password) throw new Error('Could not reset the password. Please try again.')
       // An older copy of the function doesn't say, so null: show no warning.
       return { password: res.password, loggedOut: res.loggedOut === 'yes' ? true : res.loggedOut === 'no' ? false : null }
+    },
+    async myPointsBalance() {
+      const { data: auth } = await sb.auth.getUser()
+      if (!auth.user) return null
+      // A member reads only their own row (policy "read own points or admin").
+      const res = await sb.from('point_accounts').select('balance').eq('member_id', auth.user.id).maybeSingle()
+      if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
+      const row = check(res) as { balance: number | string } | null
+      return row ? Number(row.balance) : 0
+    },
+    async listPointAccounts() {
+      // Admins can read every row (policy "read own points or admin" in 009_points_transfers.sql).
+      const withStock = await sb.from('point_accounts').select('member_id, balance, frozen, stock')
+      // Column missing: database step 013 hasn't been run yet, so nobody holds stock.
+      const res = withStock.error?.code === '42703' ? await sb.from('point_accounts').select('member_id, balance, frozen') : withStock
+      // Table missing: database step 009 hasn't been run yet.
+      if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return null
+      const out: Record<string, PointAccount> = {}
+      for (const r of check(res) as { member_id: string; balance: number | string; frozen: boolean; stock?: number | string }[]) {
+        out[r.member_id] = { balance: Number(r.balance), frozen: r.frozen, stock: Number(r.stock ?? 0) }
+      }
+      return out
+    },
+    async topUpPoints(userId, amount, reason, pin) {
+      const r = await pointsCall('points_admin_adjust', { target: userId, amount, reason, pin, idem_key: crypto.randomUUID() })
+      return { balance: Number(r.balance), stock: r.stock == null ? null : Number(r.stock) }
+    },
+    async setAdminStock(userId, amount, reason, pin) {
+      const r = await pointsCall('points_sa_stock', { target: userId, amount, reason, pin, idem_key: crypto.randomUUID() })
+      return { stock: Number(r.stock) }
     },
     async listChanges() {
       const res = await sb.from('member_changes').select('*').order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(50)
@@ -218,11 +258,34 @@ export function makeSupabaseBackend(): Backend {
       return (check(await sb.from('promo_codes').select('*').order('created_at')) as PromoRow[]).map(toPromo)
     },
     async savePromo(p) {
-      const row = { code: p.code.trim().toUpperCase(), description: p.description, discount_type: p.discountType, discount_value: p.discountValue, min_tier: p.minTier, is_active: p.isActive }
+      const row = { code: p.code.trim().toUpperCase(), description: p.description, discount_type: p.discountType, discount_value: p.discountValue, elements: p.elements, is_active: p.isActive }
       check(p.id ? await sb.from('promo_codes').update(row).eq('id', p.id) : await sb.from('promo_codes').insert(row))
     },
     async allRedemptions() {
       return (check(await sb.from('promo_redemptions').select('*')) as RedemptionRow[]).map(toRedemption)
+    },
+    async permissionsGrid() {
+      const r = await permissionsCall('permissions_grid')
+      if (!r) return null
+      type Cell = { on: boolean; default: boolean; lock: string | null; why_not: string | null }
+      type Row = { key: PermissionKey; group: PermissionGrid['rows'][number]['group']; label: string; cells: Record<string, Cell> }
+      return {
+        me: r.me as PermissionGrid['me'],
+        rows: (r.rows as Row[]).map((row) => ({
+          key: row.key, group: row.group, label: row.label,
+          cells: Object.fromEntries(Object.entries(row.cells).map(([role, c]) => [role, { on: c.on, default: c.default ?? c.on, lock: c.lock, whyNot: c.why_not ?? c.lock }])) as PermissionGrid['rows'][number]['cells'],
+        })),
+      }
+    },
+    async savePermissions(changes, reason) {
+      const r = await permissionsCall('permissions_save', { changes, reason })
+      if (!r) throw new Error(STEP_014)
+      return Number(r.changed ?? 0)
+    },
+    async resetPermissions(reason) {
+      const r = await permissionsCall('permissions_reset', { reason })
+      if (!r) throw new Error(STEP_014)
+      return Number(r.changed ?? 0)
     },
   }
 }

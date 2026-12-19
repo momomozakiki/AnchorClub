@@ -73,6 +73,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final enabled = me['transfers_enabled'] == true;
     final pinSet = me['pin_set'] == true;
     final ready = canUse && enabled && me['frozen'] != true;
+    final perms = Perms.of(me);
     String? why;
     if (me['frozen'] == true) {
       why = 'Your points are on hold. Please contact the club.';
@@ -93,6 +94,11 @@ class _HomeScreenState extends State<HomeScreen> {
           key: const Key('balance'),
           style: Theme.of(context).textTheme.headlineMedium,
         ),
+        if (me['is_super_admin'] == true)
+          Text('${me['is_developer'] == true ? 'Developer' : 'Super Admin'}: your top-ups create new points.',
+              key: const Key('super-admin'))
+        else if (me['is_admin'] == true)
+          Text('Top-up stock: ${formatPoints((me['stock'] as num?) ?? 0)} points', key: const Key('stock')),
         if (why != null) ...[
           const SizedBox(height: 12),
           Text(why, key: const Key('why-not')),
@@ -114,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 8),
         OutlinedButton.icon(
           key: const Key('send'),
-          onPressed: ready && pinSet ? () => _open(SendScreen(me: me)) : null,
+          onPressed: ready && pinSet && perms.can('points.send') ? () => _open(SendScreen(me: me)) : null,
           icon: const Icon(Icons.card_giftcard),
           label: const Text('Send: make a code to give'),
         ),
@@ -131,11 +137,20 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: const Icon(Icons.password),
           label: Text(pinSet ? 'Change points PIN' : 'Set points PIN (needed to pay or send)'),
         ),
-        if (me['is_admin'] == true) ...[
+        if (me['is_admin'] == true && me['is_super_admin'] != true && perms.can('points.request_stock')) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('ask-stock'),
+            onPressed: ready ? () => _open(const ReceiveScreen(stock: true)) : null,
+            icon: const Icon(Icons.inventory_2),
+            label: const Text('Ask a Super Admin for top-up stock'),
+          ),
+        ],
+        if (me['is_admin'] == true && perms.can('points.view_all')) ...[
           const SizedBox(height: 24),
           TextButton.icon(
             key: const Key('admin'),
-            onPressed: () => _open(const AdminScreen()),
+            onPressed: () => _open(AdminScreen(superAdmin: me['is_super_admin'] == true, perms: perms)),
             icon: const Icon(Icons.admin_panel_settings),
             label: const Text('Admin: points'),
           ),

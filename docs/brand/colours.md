@@ -61,11 +61,33 @@ Small touches only, on top of the sky. Use one or two in a picture, never as a l
    The home banner is left as it is, by the owner's choice (its tagline measures about 3.6 to 4.4 to 1 on some screens).
 3. Accents are small: a heart, a sun, a dove. Green is only for the Earth's land.
 4. No new colours without adding them here first.
-5. The membership type badges (Fire, Wind, Wood, Water, Earth) and the tier badges keep their own
-   colours in `src/ui/kit.tsx`. They are labels in the app, not part of the pictures.
+5. The five element badges (金 Gold, 木 Wood, 水 Water, 火 Fire, 土 Earth) are round coins, each in
+   its own element colour (see "Element coins" below). They are the one place where a colour other
+   than sky blue leads, because each element must be told apart at a glance. The small text labels
+   beside them keep their own colours in `src/ui/kit.tsx`.
+
+## Element coins
+
+The owner's own five coins (Dec 2026), shown for every member who has that element: on the Profile,
+in the Clients list and in member details. A Super Admin has no element and shows "All elements".
+Each coin runs from a light shade at the top left to a deep shade at the bottom right, with a thin
+white ring inside the rim and the character in a deep shade of the same colour. The values below are
+measured from the coins.
+
+| Element | Light (top left) | Deep (bottom right) | Character |
+| --- | --- | --- | --- |
+| 金 Gold | `#f5efd1` | `#c69c30` | `#8b6816` |
+| 木 Wood | `#cde9d8` | `#297347` | `#10361d` |
+| 水 Water | `#cce2f1` | `#1e5a91` | `#0f2b49` |
+| 火 Fire | `#fad5cd` | `#b82526` | `#581010` |
+| 土 Earth | `#ead8c6` | `#815326` | `#41240e` |
+
+Any new picture about an element takes its colours from this row. Images: `src/assets/elements/`
+(256 px WebP, see-through outside the coin).
 
 ## Files
 
 - Home banner sky: `src/assets/sky-phone.webp`, `src/assets/sky-wide.webp`
 - News logo (chosen: Three Blessings): `src/assets/news-logo.svg`
 - News logo ideas: `docs/brand/news-logo-ideas/` (made by `make_logos.py`, which uses these values)
+- Element coins: `src/assets/elements/gold.webp`, `wood.webp`, `water.webp`, `fire.webp`, `earth.webp`

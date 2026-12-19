@@ -2,6 +2,8 @@
 // WhatsApp never lets a website send a message by itself: the link opens the chat
 // with the text pre-filled and the customer taps Send.
 import { config } from '../config'
+import { elementName, STARTING_TYPE } from './membership'
+import { countryName } from './countries'
 import type { RegistrationInput } from './validation'
 
 /** "+65 8279-2132" -> "6582792132". Returns null if it isn't a plausible international number. */
@@ -21,7 +23,8 @@ export function registrationMessage(i: RegistrationInput) {
     `Name: ${i.name.trim()}`,
     `Email: ${i.email.trim()}`,
     `Phone: ${i.phone.trim()}`,
-    `Tier: Basic`,
+    `Nationality: ${countryName(i.nationality)}`,
+    `Element: ${elementName[STARTING_TYPE]}`,
   ].join('\n')
 }
 

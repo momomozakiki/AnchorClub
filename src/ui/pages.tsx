@@ -1,13 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { config, isDemoMode } from '../config'
 import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
-import { MSG, type MemberChange, type MembershipPoints, type MemberStatus, type Profile, type Promo, type Redemption } from '../data/types'
-import { DEFAULT_POINTS, earthCardLabel, earthCardNo, formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
-import { formatDiscount, isEligible, TIERS, tierLabel, type Tier } from '../domain/tiers'
+import { MSG, type MemberChange, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
+import { ALL_ELEMENTS, earthCardLabel, earthCardNo, elementName, formatPoints, MEMBERSHIP_TYPES, membershipLabel, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import { can, isStaff } from '../domain/permissions'
+import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
+import { elementsText, formatDiscount, isForAllElements, isForMember, sortElements } from '../domain/tiers'
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
-import { Alert, Button, Card, Field, MembershipBadge, PasswordField, TierBadge } from './kit'
+import { Alert, Button, Card, ElementCoin, Field, MemberElement, MembershipBadge, PasswordField } from './kit'
+import { ColumnsDialog, HeadCell } from './memberTable'
+import { MemberDetails, StatusTag } from './memberDetails'
+import { cardIdOf, EARTH_CARD_TIP, statusLabel } from '../domain/memberEdit'
+import { CountrySelect } from './country'
+import { countryName, DEFAULT_COUNTRY, joinPhone } from '../domain/countries'
 import skyPhone from '../assets/sky-phone.webp'
 import skyWide from '../assets/sky-wide.webp'
 
@@ -39,16 +46,18 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
         </div>
       </section>
       <YouTubeChannel />
-      <section className="grid gap-4 sm:grid-cols-3">
-        {TIERS.map((t, i) => (
-          <Card key={t}>
-            <TierBadge tier={t} />
-            <h3 className="mt-3 font-semibold">{tierLabel[t]} member</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              {['Welcome offer as soon as you join.', 'Everything in Basic plus regular member deals.', 'Our best, Gold-only promotions.'][i]}
-            </p>
-          </Card>
-        ))}
+      {/* The membership tiers are the five elements (database step 015); each has its own offers. */}
+      <section>
+        <h2 className="text-lg font-semibold">Five elements, five memberships</h2>
+        <p className="mt-1 text-sm text-slate-600">Your element is your membership. Each element has its own member offers.</p>
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
+          {MEMBERSHIP_TYPES.map((t) => (
+            <Card key={t} className="flex flex-col items-center !p-4 text-center">
+              <ElementCoin type={t} size={56} />
+              <h3 className="mt-2 font-semibold">{elementName[t]} member</h3>
+            </Card>
+          ))}
+        </div>
       </section>
     </div>
   )
@@ -93,12 +102,15 @@ function YouTubeChannel() {
 }
 
 export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile) => void; waNumber: string }) {
-  const [f, setF] = useState<RegistrationForm>({ name: '', email: '', phone: '', password: '', confirm: '', consent: false })
+  const [f, setF] = useState<RegistrationForm>({ name: '', email: '', phoneCountry: DEFAULT_COUNTRY, phoneLocal: '', nationality: '', password: '', confirm: '', consent: false })
+  // Until the member picks a phone country code, it follows the nationality they choose.
+  const [codeTouched, setCodeTouched] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const set = (k: keyof RegistrationForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  const selectCls = (bad: boolean) => `rounded-lg border bg-white px-3 py-2 text-base outline-none focus:ring-2 focus:ring-brand-600/40 sm:text-sm ${bad ? 'border-red-400' : 'border-slate-300'}`
 
   const [waLink, setWaLink] = useState<string | null>(null)
 
@@ -115,9 +127,9 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
     if (waWindow) waWindow.opener = null
     try {
       // The second copy of the password stays in the form; only the saved fields go on.
-      const input: RegistrationInput = { name: f.name, email: f.email, phone: f.phone, password: f.password, consent: f.consent }
+      const input: RegistrationInput = { name: f.name, email: f.email, phone: joinPhone(f.phoneCountry, f.phoneLocal)!, nationality: f.nationality, password: f.password, consent: f.consent }
       const res = await backend.register(input)
-      void notifyNewRegistration(input, 'basic') // never blocks or fails the signup
+      void notifyNewRegistration(input, elementName[STARTING_TYPE]) // never blocks or fails the signup
       const link = whatsappLink(waNumber, registrationMessage(input))
       setWaLink(link)
       if (waWindow) waWindow.location.href = link
@@ -136,17 +148,35 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
   return (
     <Card className="mx-auto max-w-md">
       <h1 className="text-2xl font-bold">Create your membership</h1>
-      <p className="mt-1 text-sm text-slate-600">Free to join. You start at Basic tier.</p>
+      <p className="mt-1 text-sm text-slate-600">Free to join. You start as a {elementName[STARTING_TYPE]} member.</p>
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
         <Field id="name" label="Full name" value={f.name} onChange={set('name')} error={errors.name} autoComplete="name" />
         <Field id="email" label="Email" type="email" value={f.email} onChange={set('email')} error={errors.email} autoComplete="email" />
-        <Field id="phone" label="Phone (with country code)" type="tel" placeholder="+60 12 345 6789" value={f.phone} onChange={set('phone')} error={errors.phone} autoComplete="tel" />
+        <div className="space-y-1">
+          <label htmlFor="nationality" className="block text-sm font-medium text-slate-700">Nationality</label>
+          <CountrySelect id="nationality" placeholder="Choose your nationality" value={f.nationality}
+            onChange={(e) => setF({ ...f, nationality: e.target.value, phoneCountry: codeTouched || !e.target.value ? f.phoneCountry : e.target.value })}
+            aria-invalid={!!errors.nationality} aria-describedby={errors.nationality ? 'nationality-err' : undefined} className={`w-full ${selectCls(!!errors.nationality)}`} />
+          {errors.nationality && <p id="nationality-err" className="text-xs text-red-600">{errors.nationality}</p>}
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="phone" className="block text-sm font-medium text-slate-700">Phone</label>
+          <div className="flex gap-2">
+            <CountrySelect withDial aria-label="Country code" value={f.phoneCountry}
+              onChange={(e) => { setCodeTouched(true); setF({ ...f, phoneCountry: e.target.value }) }}
+              className={`w-28 shrink-0 ${selectCls(false)}`} />
+            <input id="phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="8123 4567" value={f.phoneLocal} onChange={set('phoneLocal')}
+              aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'phone-err' : undefined}
+              className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand-600/40 ${errors.phone ? 'border-red-400' : 'border-slate-300'}`} />
+          </div>
+          {errors.phone && <p id="phone-err" className="text-xs text-red-600">{errors.phone}</p>}
+        </div>
         <PasswordField id="password" label="Password" hint="At least 8 characters." value={f.password} onChange={set('password')} error={errors.password} autoComplete="new-password" />
         <PasswordField id="confirm-password" label="Confirm password" value={f.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
         <div>
           <label className="flex items-start gap-2 text-sm">
             <input id="consent" type="checkbox" checked={f.consent} onChange={set('consent')} className="mt-0.5 size-4 accent-brand-600" />
-            <span>I agree that my name, email and phone are stored to manage my membership, as described in the{' '}
+            <span>I agree that my name, email, phone and nationality are stored to manage my membership, as described in the{' '}
               <a href="#privacy" className="text-brand-600 underline">privacy notice</a>.</span>
           </label>
           {errors.consent && <p className="mt-1 text-xs text-red-600">{errors.consent}</p>}
@@ -169,7 +199,7 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
   const [busy, setBusy] = useState(false)
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('')
-    try { const p = await backend.login(email, password); onAuth(p, password); go(p.isAdmin ? '/admin' : '/account') }
+    try { const p = await backend.login(email, password); onAuth(p, password); go(isStaff(p) ? '/admin' : '/account') }
     catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
@@ -183,7 +213,7 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
       </form>
       {isDemoMode && (
         <div className="mt-6"><Alert kind="info">
-          <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Silver: silver@demo.test / member1234<br />Gold: gold@demo.test / member1234<br />Waiting for approval: new@demo.test / member1234 (an admin can approve it)<br />Or register a new account (starts at Basic).
+          <b>Demo accounts</b><br />Admin: admin@demo.test / admin1234<br />Wood: wood@demo.test / member1234<br />Water: water@demo.test / member1234<br />Waiting for approval: new@demo.test / member1234 (an admin can approve it)<br />Or register a new account (starts at Gold).
         </Alert></div>
       )}
       {/* Kept at the very bottom, below a line, so it isn't pressed by mistake instead of Log in. */}
@@ -210,15 +240,15 @@ export function Account({ me }: { me: Profile }) {
     try { await backend.redeem(p.id); setMsg({ kind: 'success', text: `Redeemed ${p.code}! Show this code at checkout.` }); await load() }
     catch (e) { setMsg({ kind: 'error', text: (e as Error).message }) }
   }
-  const visible = promos.filter((p) => p.isActive && isEligible(me.tier, p.minTier))
-  const nextTier = TIERS[TIERS.indexOf(me.tier) + 1] as Tier | undefined
+  // The database already sends only this member's codes; the same rule here keeps codes that are off out of view.
+  const visible = promos.filter((p) => isForMember(p, me))
 
   return (
     <div className="space-y-6">
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h1 className="text-2xl font-bold">Hi, {me.name.split(' ')[0]}</h1><p className="text-sm text-slate-600">{me.email} · {me.phone}</p></div>
-          <div className="text-right"><div className="text-xs text-slate-500">Your tier</div><TierBadge tier={me.tier} /></div>
+          <div className="text-right"><div className="text-xs text-slate-500">Your element</div>{me.isSuperAdmin ? <span className="text-sm font-semibold">{ALL_ELEMENTS}</span> : <MembershipBadge type={me.membershipType} />}</div>
         </div>
       </Card>
       <div>
@@ -229,16 +259,15 @@ export function Account({ me }: { me: Profile }) {
             const used = reds.some((r) => r.promoId === p.id)
             return (
               <Card key={p.id} className="flex flex-col">
-                <div className="flex items-center justify-between"><span className="font-mono text-lg font-bold tracking-wider">{p.code}</span><TierBadge tier={p.minTier} /></div>
+                <div className="flex items-center justify-between gap-2"><span className="font-mono text-lg font-bold tracking-wider">{p.code}</span><PromoElements elements={p.elements} /></div>
                 <p className="mt-1 text-2xl font-bold text-brand-700">{formatDiscount(p.discountType, p.discountValue)}</p>
                 <p className="mt-1 flex-1 text-sm text-slate-600">{p.description}</p>
                 <Button className="mt-4" disabled={used} onClick={() => redeem(p)}>{used ? 'Redeemed ✓' : 'Redeem'}</Button>
               </Card>
             )
           })}
-          {!visible.length && <p className="text-sm text-slate-500">No offers available right now.</p>}
+          {!visible.length && <p className="text-sm text-slate-500">No offers for your element right now.</p>}
         </div>
-        {nextTier && <p className="mt-4 text-sm text-slate-500">More offers unlock at <TierBadge tier={nextTier} />.</p>}
       </div>
     </div>
   )
@@ -246,9 +275,9 @@ export function Account({ me }: { me: Profile }) {
 
 /** #profile: the member's details and Change password. */
 export function ProfilePage({ me }: { me: Profile }) {
-  // Points for each membership type, set by admins. Undefined while loading, null if the database step isn't run yet.
-  const [points, setPoints] = useState<MembershipPoints | null | undefined>(undefined)
-  useEffect(() => { backend.getMembershipPoints().then(setPoints).catch(() => setPoints(null)) }, [])
+  // The member's one points balance (points come from top-ups). Undefined while loading, null if not available.
+  const [points, setPoints] = useState<number | null | undefined>(undefined)
+  useEffect(() => { backend.myPointsBalance().then(setPoints).catch(() => setPoints(null)) }, [])
   return (
     <div className="space-y-6">
       <div>
@@ -260,17 +289,18 @@ export function ProfilePage({ me }: { me: Profile }) {
           <p className="font-mono text-lg font-bold tracking-wider text-brand-900">{earthCardLabel(me.memberNo)}</p>
         )}
         <dl className={`grid gap-4 text-sm sm:grid-cols-2 ${me.memberNo !== null ? 'mt-4' : ''}`}>
-          <div><dt className="text-slate-500">Membership</dt><dd className="mt-1"><MembershipBadge type={me.membershipType} /></dd></div>
-          <div><dt className="text-slate-500">Membership points</dt><dd className="mt-0.5 font-medium">{points ? formatPoints(points[me.membershipType]) : points === undefined ? '…' : '—'}</dd></div>
+          <div><dt className="text-slate-500">Membership</dt><dd className="mt-1">{me.isSuperAdmin ? <span className="text-sm font-semibold">{ALL_ELEMENTS}</span> : (
+            <span className="flex items-center gap-3"><ElementCoin type={me.membershipType} size={64} /><MembershipBadge type={me.membershipType} /></span>
+          )}</dd></div>
+          <div><dt className="text-slate-500">Points balance</dt><dd className="mt-0.5 font-medium">{typeof points === 'number' ? formatPoints(points) : points === undefined ? '…' : '—'}</dd></div>
           <div className="sm:col-span-2"><dt className="text-slate-500">Member UUID</dt><dd className="mt-0.5 break-all font-mono text-xs text-slate-700">{me.id}</dd></div>
         </dl>
       </Card>
       <Card>
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
-          {[['Name', me.name], ['Email', me.email], ['Phone', me.phone]].map(([label, value]) => (
+          {[['Name', me.name], ['Email', me.email], ['Phone', me.phone], ['Nationality', countryName(me.nationality) || 'Not set']].map(([label, value]) => (
             <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-0.5 break-all font-medium">{value}</dd></div>
           ))}
-          <div><dt className="text-slate-500">Tier</dt><dd className="mt-1"><TierBadge tier={me.tier} /></dd></div>
         </dl>
       </Card>
       <ChangePassword />
@@ -358,17 +388,32 @@ export function SetNewPassword({ me, knownPassword, onDone }: { me: Profile; kno
 }
 
 // Admin is split into three pages (#admin/clients, #admin/promos, #admin/settings), each loading what it shows.
-function useAdminData() {
+// Each list is loaded only when the signed-in person may see it (database step 014 checks again).
+function useAdminData(me: Profile) {
   const [clients, setClients] = useState<Profile[]>([])
   const [promos, setPromos] = useState<Promo[]>([])
   const [reds, setReds] = useState<Redemption[]>([])
   const [changes, setChanges] = useState<MemberChange[] | null>(null)
   const [err, setErr] = useState('')
-  const load = () => Promise.all([backend.listClients(), backend.listAllPromos(), backend.allRedemptions(), backend.listChanges()])
+  const fetchAll = () => Promise.all([
+    can(me, 'clients.view') ? backend.listClients() : Promise.resolve([] as Profile[]),
+    can(me, 'promos.manage') ? backend.listAllPromos() : Promise.resolve([] as Promo[]),
+    can(me, 'promos.manage') ? backend.allRedemptions() : Promise.resolve([] as Redemption[]),
+    can(me, 'changelog.view') ? backend.listChanges() : Promise.resolve(null),
+  ] as const)
+  const load = () => fetchAll()
     .then(([c, p, r, ch]) => { setClients(c); setPromos(p); setReds(r); setChanges(ch) }).catch((e) => setErr(e.message))
+  // Loaded once when the page opens; the permissions come with the signed-in profile and don't change here.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [])
   const act = (fn: () => Promise<void>) => { setErr(''); fn().then(load).catch((e) => setErr(e.message)) }
-  return { clients, promos, reds, changes, err, act }
+  // Reload the list (and change log) and hand back the fresh members.
+  const reload = async () => {
+    const [c, p, r, ch] = await fetchAll()
+    setClients(c); setPromos(p); setReds(r); setChanges(ch)
+    return c
+  }
+  return { clients, promos, reds, changes, err, act, reload }
 }
 
 function AdminHeading({ title, sub }: { title: string; sub: string }) {
@@ -381,15 +426,50 @@ function AdminHeading({ title, sub }: { title: string; sub: string }) {
   )
 }
 
+const columnLabel = Object.fromEntries(MEMBER_COLUMNS.map((c) => [c.id, c.label])) as Record<MemberColumn, string>
+const VIEW_KEY = 'anchorclub-clients-view'
+const COLUMNS_KEY = 'anchorclub-clients-columns'
+// This device's choice of layout and columns. Private browsing may block storage: then it's just not kept.
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* not kept */ } },
+}
+
 export function AdminClients({ me }: { me: Profile }) {
-  const { clients, promos, reds, changes, err, act } = useAdminData()
+  const { clients, promos, reds, changes, err, reload } = useAdminData(me)
   const [q, setQ] = useState('')
   // The reset in progress or its result, shown in a pop-up. The temporary password is kept only until Done: never stored.
   const [reset, setReset] = useState<ResetState | null>(null)
-  // Members waiting for approval come first, then newest first.
-  const shown = clients
-    .filter((c) => `${c.name} ${c.email} ${c.phone} ${c.memberNo === null ? '' : earthCardNo(c.memberNo)}`.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || b.registeredAt.localeCompare(a.registeredAt))
+  // Points balances (QR transfers) and points per membership type. Null: not loaded, or the database step isn't run.
+  const [accounts, setAccounts] = useState<Record<string, PointAccount> | null>(null)
+  const [pointsNote, setPointsNote] = useState('')
+  const loadAccounts = () => {
+    if (!can(me, 'points.view_all')) return
+    backend.listPointAccounts()
+      .then((a) => { setAccounts(a); setPointsNote(a ? '' : 'Points balances show after database step 009 is run (see docs/points-transfers.md).') })
+      .catch((e) => setPointsNote(`Couldn't load points balances: ${(e as Error).message}`))
+  }
+  // Loaded once when the page opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { loadAccounts() }, [])
+  // Table or cards, and which columns: kept on this device.
+  const [view, setView] = useState<TableView>(() => readView(store.get(VIEW_KEY)))
+  const [cols, setCols] = useState<MemberColumn[]>(() => readColumns(store.get(COLUMNS_KEY)))
+  const [picker, setPicker] = useState<{ highlight: MemberColumn | 'name' | null } | null>(null)
+  const [sort, setSort] = useState<Sort>(null)
+  // The member whose full details are open (by id, so the pop-up shows fresh data after each change).
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const detail = detailId ? clients.find((c) => c.id === detailId) ?? null : null
+  const chooseView = (v: TableView) => { setView(v); store.set(VIEW_KEY, v) }
+  const saveCols = (next: MemberColumn[]) => { setCols(next); store.set(COLUMNS_KEY, JSON.stringify(next)) }
+  const balanceOf = (c: Profile) => accounts?.[c.id]?.balance ?? null
+  // No sort chosen: members waiting for approval come first, then newest first.
+  const shown = sortRows(
+    clients
+      .filter((c) => `${c.name} ${c.email} ${c.phone} ${c.memberNo === null ? '' : earthCardNo(c.memberNo)} ${countryName(c.nationality)}`.toLowerCase().includes(q.toLowerCase()))
+      .map((c) => ({ c, name: c.name, memberNo: c.memberNo, balance: balanceOf(c), nationality: c.nationality ? countryName(c.nationality) : null, registeredAt: c.registeredAt, pending: c.status === 'pending' })),
+    sort,
+  ).map((r) => r.c)
   const waiting = clients.filter((c) => c.status === 'pending').length
   const activeCount = promos.filter((p) => p.isActive).length
 
@@ -399,82 +479,48 @@ export function AdminClients({ me }: { me: Profile }) {
     // the file is opened in Excel or Google Sheets. A leading ' makes it plain text. Phone is left as is:
     // the database only accepts digits, spaces, ( ) - and a leading +.
     const asText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
-    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'status', 'membership_type', 'tier', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.status, c.membershipType, c.tier, c.registeredAt, c.consentAt])]
+    const num = (n: number | null) => (n === null ? '' : String(n))
+    const rows = [['earth_card_id_no', 'member_uuid', 'name', 'email', 'phone', 'nationality_code', 'nationality', 'status', 'membership_type', 'points_balance', 'registered_at', 'consent_at'], ...shown.map((c) => [idNo(c), c.id, asText(c.name), asText(c.email), c.phone, c.nationality ?? '', countryName(c.nationality), c.status, c.isSuperAdmin ? 'all_elements' : c.membershipType, num(balanceOf(c)), c.registeredAt, c.consentAt])]
     const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'clients.csv' })
     a.click(); URL.revokeObjectURL(a.href)
   }
 
-  // The same two controls are used in the PC table and the phone cards.
-  const tierSelect = (c: Profile) => (
-    <select aria-label={`Tier for ${c.name}`} value={c.tier} onChange={(e) => act(() => backend.setTier(c.id, e.target.value as Tier))} className="rounded border border-slate-300 bg-white px-2 py-1 text-sm">
-      {TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}
-    </select>
-  )
-  const typeSelect = (c: Profile) => (
-    <select aria-label={`Membership type for ${c.name}`} value={c.membershipType} onChange={(e) => act(() => backend.setMembershipType(c.id, e.target.value as MembershipType))} className="rounded border border-slate-300 bg-white px-2 py-1 text-sm">
-      {MEMBERSHIP_TYPES.map((t) => <option key={t} value={t}>{membershipLabel[t]}</option>)}
-    </select>
-  )
-  const idNo = (c: Profile) => (c.memberNo === null ? '—' : earthCardNo(c.memberNo))
-  const adminSwitch = (c: Profile) => (
-    <AdminSwitch
-      on={c.isAdmin}
-      label={`Admin access for ${c.name}`}
-      disabledReason={c.id === me.id ? "You can't remove your own admin access" : c.status !== 'approved' && !c.isAdmin ? 'Approve this member first' : undefined}
-      onChange={(next) => {
-        const q = next
-          ? `Make ${c.name} an admin? They will see every member's details and can change tiers, promos and admins.`
-          : `Remove admin access from ${c.name}?`
-        if (window.confirm(q)) act(() => backend.setAdmin(c.id, next))
-      }}
-    />
-  )
+  // Read-only: the table and cards only show. Editing and actions are in the member's full details.
+  const idNo = cardIdOf
   const you = (c: Profile) => c.id === me.id && <span className="ml-1 text-xs font-normal text-slate-500">(you)</span>
-  // Approve / reject: the same control in the PC table and the phone cards.
-  const smallBtn = 'rounded border px-2 py-0.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600'
-  const approve = (c: Profile) => {
-    if (window.confirm(`Approve ${c.name} (${c.email})? They can log in and see offers for their tier.`)) act(() => backend.setStatus(c.id, 'approved'))
-  }
-  const reject = (c: Profile) => {
-    if (window.confirm(`Reject ${c.name}? They won't be able to log in. You can approve them later.`)) act(() => backend.setStatus(c.id, 'rejected'))
-  }
-  const statusCell = (c: Profile) => (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      <StatusTag status={c.status} />
-      {c.id !== me.id && c.status !== 'approved' && (
-        <button type="button" onClick={() => approve(c)} className={`${smallBtn} border-brand-600 text-brand-700 hover:bg-brand-50`}>Approve</button>
-      )}
-      {c.id !== me.id && c.status === 'pending' && (
-        <button type="button" onClick={() => reject(c)} className={`${smallBtn} border-slate-300 text-slate-600 hover:bg-slate-50`}>Reject</button>
-      )}
-    </span>
-  )
-  // Reset password: only for approved members who aren't admins, and never yourself (the database function checks the same).
-  const canReset = (c: Profile) => c.id !== me.id && !c.isAdmin && c.status === 'approved'
+  // Reset password: started from the full details (which asks first); the result shows in its own pop-up.
   const resetPassword = (c: Profile) => {
-    const q = `Reset ${c.name}'s password? Their current password stops working. You'll get a temporary password to send them on WhatsApp, and they must choose a new one when they log in.`
-    if (!window.confirm(q)) return
     setReset({ member: c, step: 'working' })
-    // Errors go to the pop-up, not the top of the page, so they're seen wherever the admin pressed.
-    act(async () => {
-      try { setReset({ member: c, step: 'done', ...await backend.resetPassword(c.id) }) }
-      catch (e) { setReset({ member: c, step: 'error', message: (e as Error).message }) }
-    })
-  }
-  const resetBtn = (c: Profile) => {
-    if (!canReset(c)) return false
-    const working = reset?.step === 'working' && reset.member.id === c.id
-    return (
-      <button type="button" onClick={() => resetPassword(c)} disabled={reset?.step === 'working'}
-        className={`${smallBtn} border-slate-300 text-slate-600 hover:bg-slate-50 disabled:text-slate-400`}>{working ? 'Resetting…' : 'Reset password'}</button>
-    )
+    void backend.resetPassword(c.id)
+      .then((r) => setReset({ member: c, step: 'done', ...r }))
+      .catch((e) => setReset({ member: c, step: 'error', message: (e as Error).message }))
+      .finally(() => { void reload() })
   }
   const nameOf = (id: string | null, email: string | null) => clients.find((c) => c.id === id)?.name ?? email
+  const balanceCell = (c: Profile) => {
+    const a = accounts?.[c.id]
+    if (!a) return '—'
+    return <>{formatPoints(a.balance)}{a.frozen && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Frozen</span>}</>
+  }
+  // What each chosen column shows, in the table and on the cards. Name is always first and isn't listed here.
+  const cell: Record<MemberColumn, (c: Profile) => ReactNode> = {
+    idNo: (c) => <span className="font-mono">{idNo(c)}</span>,
+    balance: balanceCell,
+    nationality: (c) => countryName(c.nationality) || <span className="text-slate-400">Not set</span>,
+    status: (c) => <StatusTag status={c.status} />,
+    type: (c) => <MemberElement p={c} />,
+    phone: (c) => c.phone,
+    email: (c) => <span className="break-all">{c.email}</span>,
+    joined: (c) => new Date(c.registeredAt).toLocaleDateString(),
+    admin: (c) => (c.isDeveloper ? 'Developer' : c.isSuperAdmin ? 'Super Admin' : c.isAdmin ? 'Yes' : 'No'),
+  }
+  // On a card, long values (email, phone) take the whole line; the rest sit two to a line.
+  const wide: MemberColumn[] = ['email', 'phone']
 
   return (
     <div className="space-y-6">
-      <AdminHeading title="Clients" sub="Approve new members, search, change membership types, tiers and admin access, reset passwords, and export a CSV." />
+      <AdminHeading title="Clients" sub="Approve new members, search, see points balances, change elements, nationality and admin access, reset passwords, and export a CSV." />
       {err && <Alert kind="error">{err}</Alert>}
       {reset && <ResetDialog state={reset} onClose={() => setReset(null)} />}
       {waiting > 0 && <Alert kind="info">{waiting === 1 ? '1 member is' : `${waiting} members are`} waiting for approval. They're at the top of the list.</Alert>}
@@ -494,64 +540,127 @@ export function AdminClients({ me }: { me: Profile }) {
       </div>
 
       <Card className="!p-4 md:!p-6">
-        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="mb-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <h2 className="text-lg font-semibold">All clients</h2>
           <div className="flex flex-col gap-2 md:flex-row">
-            <input aria-label="Search clients" placeholder="Search name, email, phone or ID…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
-            <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
+            <input aria-label="Search clients" placeholder="Search name, email, phone or Card ID…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:w-56 md:py-1.5 md:text-sm" />
+            {can(me, 'clients.export') && <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>}
           </div>
         </div>
 
-        {/* Phone: one card per member */}
-        <ul className="space-y-3 md:hidden">
-          {shown.map((c) => (
-            <li key={c.id} className="rounded-xl border border-slate-200 p-3">
-              <div className="flex items-center gap-3">
-                <p className="min-w-0 flex-1 truncate font-medium">{c.name}{you(c)}</p>
-                {tierSelect(c)}
-              </div>
-              <div className="mt-1 space-y-0.5 text-sm text-slate-600">
-                <p className="font-mono text-xs text-slate-500">Earth Card ID No. {idNo(c)}</p>
-                <p className="break-all">{c.email}</p>
-                <p>{c.phone}</p>
-              </div>
-              <div className="mt-2 flex items-center gap-2 text-sm text-slate-600">Membership {typeSelect(c)}</div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">{statusCell(c)}{resetBtn(c)}</div>
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                <span>Joined {new Date(c.registeredAt).toLocaleDateString()}</span>
-                <span className="flex items-center gap-2">Admin {adminSwitch(c)}</span>
-              </div>
-            </li>
-          ))}
-          {!shown.length && <li className="text-sm text-slate-500">No clients match.</li>}
-        </ul>
-
-        {/* PC: table */}
-        <div className="hidden overflow-x-auto md:block">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">ID No.</th><th>Name</th><th>Email</th><th>Phone</th><th>Registered</th><th>Status</th><th>Membership</th><th>Tier</th><th>Admin</th><th><span className="sr-only">Password</span></th></tr></thead>
-            <tbody>
-              {shown.map((c) => (
-                <tr key={c.id} className="border-t border-slate-100">
-                  <td className="py-2 pr-3 font-mono text-xs">{idNo(c)}</td>
-                  <td className="font-medium">{c.name}{you(c)}</td>
-                  <td>{c.email}</td><td>{c.phone}</td><td>{new Date(c.registeredAt).toLocaleDateString()}</td>
-                  <td>{statusCell(c)}</td>
-                  <td>{typeSelect(c)}</td>
-                  <td>{tierSelect(c)}</td>
-                  <td>{adminSwitch(c)}</td>
-                  <td className="whitespace-nowrap">{resetBtn(c)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* Table or cards, and the columns button */}
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Layout" className="inline-flex rounded-lg border border-slate-300 p-0.5">
+            {(['table', 'cards'] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => chooseView(v)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${view === v ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+                {v === 'table' ? 'Table' : 'Cards'}
+              </button>
+            ))}
+          </div>
+          <Button variant="ghost" onClick={() => setPicker({ highlight: null })} className="!px-3 !py-1.5">
+            Columns <span className="text-slate-500">({cols.length + 1})</span>
+          </Button>
         </div>
+        <p className="mb-3 text-xs text-slate-500">
+          {view === 'table'
+            ? 'Tap a member to see and edit their full details. Tap a heading to sort; press and hold a heading to choose columns. On a phone, slide the table sideways to see more.'
+            : 'Tap a member to see and edit their full details. Columns chooses what each card shows.'}
+        </p>
+        {detail && (
+          <MemberDetails key={detail.id} member={detail} me={me} account={accounts?.[detail.id]} myAccount={accounts?.[me.id]}
+            onClose={() => setDetailId(null)} onChanged={reload} onPoints={loadAccounts} onReset={resetPassword} resetBusy={reset?.step === 'working'} />
+        )}
+        {pointsNote && <p className="mb-3 text-xs text-amber-800">{pointsNote}</p>}
+        {accounts && (
+          <p className="mb-3 text-xs text-slate-600" aria-label="Your top-ups">
+            {me.isSuperAdmin
+              ? `You're ${me.isDeveloper ? 'the Developer' : 'a Super Admin'}: your top-ups create new points. Open an admin to give them top-up stock.`
+              : `Your top-up stock: ${formatPoints(accounts[me.id]?.stock ?? 0)} points. Open a member to top them up.`}
+          </p>
+        )}
+        {picker && (
+          <ColumnsDialog shown={cols} highlight={picker.highlight} onClose={() => setPicker(null)}
+            onToggle={(id) => saveCols(toggleColumn(cols, id))} onDefault={() => saveCols([...DEFAULT_COLUMNS])} />
+        )}
+
+        {view === 'cards' && (
+          <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {shown.map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => setDetailId(c.id)} aria-label={`${c.name}: full details`}
+                  className={`block w-full rounded-xl border px-3 py-2.5 text-left hover:border-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${c.status === 'pending' ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-white'}`}>
+                  <span className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate font-semibold">{c.name}{you(c)}</span>
+                    <span aria-hidden="true" className="text-slate-400">›</span>
+                  </span>
+                  {cols.length > 0 && (
+                    <span className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs leading-5">
+                      {cols.map((id) => (
+                        <span key={id} className={`flex min-w-0 gap-1 ${wide.includes(id) ? 'col-span-2' : ''}`}>
+                          <span className="shrink-0 text-slate-500" title={id === 'idNo' ? EARTH_CARD_TIP : undefined}>{columnLabel[id]} :</span>
+                          <span className="min-w-0 truncate text-slate-900">{cell[id](c)}</span>
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+            {!shown.length && <li className="text-sm text-slate-500">No clients match.</li>}
+          </ul>
+        )}
+
+        {view === 'table' && <>
+          {/* One table on phone and PC. On a phone it slides sideways; the name stays in view on the left. */}
+          <div className="-mx-4 overflow-x-auto md:mx-0">
+            <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
+              <thead>
+                <tr>
+                  <HeadCell label="Name" sortKey="name" sort={sort} onSort={(k) => setSort(nextSort(sort, k))}
+                    onLongPress={() => setPicker({ highlight: 'name' })} className="sticky left-0 z-20 border-r" />
+                  {cols.map((id) => (
+                    <HeadCell key={id} label={columnLabel[id]} tip={id === 'idNo' ? EARTH_CARD_TIP : undefined} sortKey={isSortable(id) ? id : undefined} sort={sort}
+                      onSort={(k) => setSort(nextSort(sort, k))} onLongPress={() => setPicker({ highlight: id })}
+                      align={id === 'balance' ? 'right' : 'left'} />
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((c) => {
+                  const bg = c.status === 'pending' ? 'bg-amber-50' : 'bg-white'
+                  return (
+                    // Tapping anywhere on a row opens the member's full details (the name is also a button, for the keyboard).
+                    <tr key={c.id} className="cursor-pointer hover:[&>*]:bg-brand-50" onClick={(e) => { if (!(e.target as HTMLElement).closest('button, a')) setDetailId(c.id) }}>
+                      <th scope="row" className={`sticky left-0 z-10 max-w-[9.5rem] border-r border-b border-slate-200 px-3 py-2 text-left font-medium md:max-w-xs ${bg}`}>
+                        <button type="button" onClick={() => setDetailId(c.id)} title={`${c.name}: full details`}
+                          className="block max-w-full truncate text-left text-brand-700 underline decoration-brand-100 underline-offset-4 hover:decoration-brand-600 focus-visible:outline-2 focus-visible:outline-brand-600">
+                          {c.name}{you(c)}
+                        </button>
+                      </th>
+                      {cols.map((id) => (
+                        <td key={id} className={`whitespace-nowrap border-b border-slate-100 px-3 py-2 ${bg} ${id === 'balance' ? 'text-right tabular-nums' : ''}`}>
+                          {cell[id](c)}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
+                {!shown.length && <tr><td colSpan={cols.length + 1} className="px-3 py-3 text-slate-500">No clients match.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">
+            {shown.length === clients.length ? `${clients.length} members` : `Showing ${shown.length} of ${clients.length} members`}
+            {accounts && ` · Total points balance ${formatPoints(shown.reduce((sum, c) => sum + (balanceOf(c) ?? 0), 0))}`}
+          </p>
+        </>}
       </Card>
 
       {changes && (
         <Card className="!p-4 md:!p-6">
           <h2 className="text-lg font-semibold">Recent changes</h2>
-          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, membership type, tier, admin and password changes.</p>
+          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, element, nationality, admin and password changes.</p>
           <ul className="mt-4 divide-y divide-slate-100 text-sm">
             {changes.map((ch) => (
               <li key={ch.id} className="py-2">
@@ -631,17 +740,12 @@ function TempPassword({ member, password, loggedOut, onDone }: { member: Profile
   )
 }
 
-const statusLabel: Record<MemberStatus, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected' }
-
-function StatusTag({ status }: { status: MemberStatus }) {
-  const tone = { pending: 'bg-amber-100 text-amber-800', approved: 'bg-green-100 text-green-800', rejected: 'bg-red-100 text-red-800' }[status]
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}>{statusLabel[status]}</span>
-}
 
 function changeText(ch: MemberChange, who: string) {
   const label = (v: string | null) => {
     if (ch.field === 'status') return statusLabel[v as MemberStatus] ?? v
-    if (ch.field === 'tier') return tierLabel[v as Tier] ?? v
+    // Tier lines are from before database step 015, when there was a Basic / Silver / Gold tier.
+    if (ch.field === 'tier') return v ? v.charAt(0).toUpperCase() + v.slice(1) : v
     if (ch.field === 'type') return membershipLabel[v as MembershipType] ?? v
     return v
   }
@@ -650,19 +754,76 @@ function changeText(ch: MemberChange, who: string) {
   if (ch.field === 'admin') return ch.newValue === 'true' ? `${who} was made an admin` : `${who} lost admin access`
   if (ch.field === 'status') return `${who}: ${label(ch.oldValue)} → ${label(ch.newValue)}`
   if (ch.field === 'type') return `${who}: membership ${label(ch.oldValue)} → ${label(ch.newValue)}`
+  if (ch.field === 'super_admin') return ch.newValue === 'true' ? `${who} was made a Super Admin` : `${who} is no longer a Super Admin`
+  if (ch.field === 'developer') return ch.newValue === 'true' ? `${who} was made the Developer` : `${who} is no longer the Developer`
+  if (ch.field === 'card_id') return `${who}: Earth Card ID No. ${ch.oldValue ?? ''} → ${ch.newValue ?? ''}`
+  if (ch.field === 'nationality') return `${who}: nationality ${countryName(ch.oldValue) || 'not set'} → ${countryName(ch.newValue) || 'not set'}`
   return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`
 }
 
-export function AdminPromos() {
-  const { promos, reds, err, act } = useAdminData()
-  const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, minTier: 'basic' as Tier })
+/** The elements a promo code is for: "All elements", or each element's coin and name. */
+function PromoElements({ elements }: { elements: MembershipType[] }) {
+  if (isForAllElements(elements)) return <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">All elements</span>
+  return (
+    <span className="flex flex-wrap justify-end gap-1" title={elementsText(elements)}>
+      {sortElements(elements).map((t) => <MembershipBadge key={t} type={t} />)}
+    </span>
+  )
+}
+
+/** Tick the elements a code is for. "All elements" ticks or clears all five. */
+function ElementPicker({ value, onChange, idPrefix }: { value: MembershipType[]; onChange: (v: MembershipType[]) => void; idPrefix: string }) {
+  const all = isForAllElements(value)
+  const flip = (t: MembershipType) => onChange(sortElements(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]))
+  const box = 'size-4 accent-brand-600'
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-slate-700">For which elements?</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <label htmlFor={`${idPrefix}-all`} className="flex items-center gap-2 font-medium">
+          <input id={`${idPrefix}-all`} type="checkbox" checked={all} onChange={() => onChange(all ? [] : [...MEMBERSHIP_TYPES])} className={box} />All elements
+        </label>
+        {MEMBERSHIP_TYPES.map((t) => (
+          <label key={t} htmlFor={`${idPrefix}-${t}`} className="flex items-center gap-1.5">
+            <input id={`${idPrefix}-${t}`} type="checkbox" checked={value.includes(t)} onChange={() => flip(t)} className={box} />
+            <ElementCoin type={t} size={20} decorative />{elementName[t]}
+          </label>
+        ))}
+      </div>
+      {!value.length && <p className="text-xs text-red-600">Tick at least one element.</p>}
+    </fieldset>
+  )
+}
+
+export function AdminPromos({ me }: { me: Profile }) {
+  const { promos, reds, err, act } = useAdminData(me)
+  const [draft, setDraft] = useState({ code: '', description: '', discountType: 'percentage' as Promo['discountType'], discountValue: 10, elements: [...MEMBERSHIP_TYPES] as MembershipType[] })
+  // The code whose elements are being changed, and the ticks so far.
+  const [editing, setEditing] = useState<{ id: string; elements: MembershipType[] } | null>(null)
   const toggle = (p: Promo) => act(() => backend.savePromo({ ...p, isActive: !p.isActive }))
   const used = (p: Promo) => reds.filter((r) => r.promoId === p.id).length
   const input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-base md:text-sm'
+  const saveElements = (p: Promo) => {
+    if (!editing?.elements.length) return
+    act(async () => { await backend.savePromo({ ...p, elements: editing.elements }); setEditing(null) })
+  }
+  // Shown under a code on the phone, and in its own row on a PC, while its elements are being changed.
+  const elementsEditor = (p: Promo) => editing?.id === p.id && (
+    <div className="space-y-3 rounded-lg bg-slate-50 p-3">
+      <ElementPicker idPrefix={`edit-${p.id}`} value={editing.elements} onChange={(v) => setEditing({ id: p.id, elements: v })} />
+      <div className="flex gap-2">
+        <Button type="button" disabled={!editing.elements.length} onClick={() => saveElements(p)}>Save elements</Button>
+        <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+      </div>
+    </div>
+  )
+  const changeButton = (p: Promo) => editing?.id !== p.id && (
+    <button type="button" onClick={() => setEditing({ id: p.id, elements: [...p.elements] })} className="text-xs font-semibold text-brand-700 underline">Change elements</button>
+  )
 
   return (
     <div className="space-y-6">
-      <AdminHeading title="Promo codes" sub="Turn offers on or off and add new ones for each tier." />
+      <AdminHeading title="Promo codes" sub="Turn offers on or off, add new ones and choose which elements each code is for." />
       {err && <Alert kind="error">{err}</Alert>}
 
       {/* Phone: one card per code */}
@@ -670,12 +831,13 @@ export function AdminPromos() {
         {promos.map((p) => (
           <li key={p.id}>
             <Card className="!p-4">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start justify-between gap-3">
                 <span className="font-mono text-lg font-bold tracking-wider">{p.code}</span>
-                <TierBadge tier={p.minTier} />
+                <PromoElements elements={p.elements} />
               </div>
               <p className="mt-1 text-lg font-bold text-brand-700">{formatDiscount(p.discountType, p.discountValue)}</p>
               <p className="text-sm text-slate-600">{p.description}</p>
+              <div className="mt-2">{changeButton(p)}{elementsEditor(p)}</div>
               <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-sm">
                 <span className="text-slate-600">Redeemed <b className="text-slate-800">{used(p)}</b></span>
                 <span className="flex items-center gap-2 text-slate-600">{p.isActive ? 'On' : 'Off'} <AdminSwitch on={p.isActive} label={`Active ${p.code}`} onChange={() => toggle(p)} /></span>
@@ -683,23 +845,28 @@ export function AdminPromos() {
             </Card>
           </li>
         ))}
+        {!promos.length && <li><Card className="!p-4 text-sm text-slate-500">No promo codes yet.</Card></li>}
       </ul>
 
       {/* PC: table */}
       <Card className="hidden md:block">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Code</th><th>Offer</th><th>Min tier</th><th>Redeemed</th><th>Active</th></tr></thead>
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="py-2">Code</th><th>Offer</th><th>Elements</th><th>Redeemed</th><th>Active</th></tr></thead>
             <tbody>
               {promos.map((p) => (
-                <tr key={p.id} className="border-t border-slate-100">
-                  <td className="py-2 font-mono font-semibold">{p.code}</td>
-                  <td>{formatDiscount(p.discountType, p.discountValue)} — {p.description}</td>
-                  <td><TierBadge tier={p.minTier} /></td>
-                  <td>{used(p)}</td>
-                  <td><input type="checkbox" aria-label={`Active ${p.code}`} checked={p.isActive} onChange={() => toggle(p)} className="size-4 accent-brand-600" /></td>
-                </tr>
+                <Fragment key={p.id}>
+                  <tr className="border-t border-slate-100 align-top">
+                    <td className="py-2 font-mono font-semibold">{p.code}</td>
+                    <td className="py-2">{formatDiscount(p.discountType, p.discountValue)} — {p.description}</td>
+                    <td className="py-2"><div className="flex flex-col items-start gap-1"><PromoElements elements={p.elements} />{changeButton(p)}</div></td>
+                    <td className="py-2">{used(p)}</td>
+                    <td className="py-2"><input type="checkbox" aria-label={`Active ${p.code}`} checked={p.isActive} onChange={() => toggle(p)} className="size-4 accent-brand-600" /></td>
+                  </tr>
+                  {editing?.id === p.id && <tr><td colSpan={5} className="pb-3">{elementsEditor(p)}</td></tr>}
+                </Fragment>
               ))}
+              {!promos.length && <tr><td colSpan={5} className="py-3 text-slate-500">No promo codes yet.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -707,29 +874,35 @@ export function AdminPromos() {
 
       <Card className="!p-4 md:!p-6">
         <h2 className="mb-4 text-lg font-semibold">Add a promo code</h2>
-        <form className="grid gap-3 md:grid-cols-6" onSubmit={(e) => { e.preventDefault(); act(async () => { await backend.savePromo({ ...draft, isActive: true }); setDraft({ ...draft, code: '', description: '' }) }) }}>
-          <input aria-label="New code" placeholder="CODE" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className={`${input} font-mono`} required />
-          <input aria-label="Description" placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className={`${input} md:col-span-2`} required />
-          <div className="grid grid-cols-2 gap-3 md:contents">
-            <select aria-label="Discount type" value={draft.discountType} onChange={(e) => setDraft({ ...draft, discountType: e.target.value as Promo['discountType'] })} className={`${input} bg-white px-2`}><option value="percentage">%</option><option value="fixed">$ fixed</option></select>
-            <input aria-label="Discount value" type="number" min={0.01} step="0.01" value={draft.discountValue} onChange={(e) => setDraft({ ...draft, discountValue: Number(e.target.value) })} className={input} />
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!draft.elements.length) return; act(async () => { await backend.savePromo({ ...draft, isActive: true }); setDraft({ ...draft, code: '', description: '' }) }) }}>
+          <div className="grid gap-3 md:grid-cols-5">
+            <input aria-label="New code" placeholder="CODE" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className={`${input} font-mono`} required />
+            <input aria-label="Description" placeholder="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className={`${input} md:col-span-2`} required />
+            <div className="grid grid-cols-2 gap-3 md:col-span-2">
+              <select aria-label="Discount type" value={draft.discountType} onChange={(e) => setDraft({ ...draft, discountType: e.target.value as Promo['discountType'] })} className={`${input} bg-white px-2`}><option value="percentage">%</option><option value="fixed">$ fixed</option></select>
+              <input aria-label="Discount value" type="number" min={0.01} step="0.01" value={draft.discountValue} onChange={(e) => setDraft({ ...draft, discountValue: Number(e.target.value) })} className={input} />
+            </div>
           </div>
-          <div className="flex gap-2">
-            <select aria-label="Minimum tier" value={draft.minTier} onChange={(e) => setDraft({ ...draft, minTier: e.target.value as Tier })} className={`${input} flex-1 bg-white px-2`}>{TIERS.map((t) => <option key={t} value={t}>{tierLabel[t]}</option>)}</select>
-            <Button type="submit">Add</Button>
-          </div>
+          <ElementPicker idPrefix="new-promo" value={draft.elements} onChange={(v) => setDraft({ ...draft, elements: v })} />
+          <Button type="submit" disabled={!draft.elements.length}>Add</Button>
         </form>
       </Card>
     </div>
   )
 }
 
-export function AdminSettings({ waNumber, onWaNumberSaved }: { waNumber: string; onWaNumberSaved: (n: string) => void }) {
+export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; waNumber: string; onWaNumberSaved: (n: string) => void }) {
   return (
     <div className="space-y-6">
       <AdminHeading title="Settings" sub="Business details used across the site." />
-      <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />
-      <MembershipPointsSetting />
+      {can(me, 'settings.whatsapp') && <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />}
+      {can(me, 'permissions.manage') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Permissions</h2>
+          <p className="mt-1 text-sm text-slate-600">Choose what each role can see and do.</p>
+          <a href="#admin/permissions" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Permissions</a>
+        </Card>
+      )}
     </div>
   )
 }
@@ -768,62 +941,6 @@ function WhatsappSetting({ current, onSaved }: { current: string; onSaved: (n: s
   )
 }
 
-// Points for each membership type. Members see their type's points on their Profile page.
-function MembershipPointsSetting() {
-  const [saved, setSaved] = useState<MembershipPoints | null>(null)
-  const [text, setText] = useState<Record<MembershipType, string> | null>(null)
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const show = (p: MembershipPoints) => Object.fromEntries(MEMBERSHIP_TYPES.map((t) => [t, formatPoints(p[t])])) as Record<MembershipType, string>
-  useEffect(() => {
-    backend.getMembershipPoints()
-      .then((p) => {
-        if (!p) { setMsg({ kind: 'info', text: 'Database update needed: run supabase/migrations/008_earth_card_and_membership.sql in the Supabase SQL Editor.' }); return }
-        setSaved(p); setText(show(p))
-      })
-      .catch((e) => setMsg({ kind: 'error', text: (e as Error).message }))
-  }, [])
-  if (!text || !saved) return msg ? <Card><h2 className="text-lg font-semibold">Membership points</h2><div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div></Card> : null
-
-  const parsed = Object.fromEntries(MEMBERSHIP_TYPES.map((t) => [t, parsePoints(text[t])])) as Record<MembershipType, number | null>
-  const changed = MEMBERSHIP_TYPES.filter((t) => parsed[t] !== saved[t])
-  const invalid = MEMBERSHIP_TYPES.filter((t) => parsed[t] === null)
-
-  async function save(e: FormEvent) {
-    e.preventDefault(); setMsg(null)
-    if (invalid.length) { setMsg({ kind: 'error', text: `Enter whole points for ${invalid.map((t) => membershipLabel[t]).join(', ')}, like 1,000,000.` }); return }
-    const next = parsed as MembershipPoints
-    const list = changed.map((t) => `${membershipLabel[t]}: ${formatPoints(saved![t])} → ${formatPoints(next[t])}`).join('\n')
-    if (!window.confirm(`Change membership points?\n\n${list}\n\nMembers see the new points on their Profile page straight away.`)) return
-    setBusy(true)
-    try { await backend.saveMembershipPoints(next); setSaved(next); setText(show(next)); setMsg({ kind: 'success', text: 'Saved.' }) }
-    catch (err) { setMsg({ kind: 'error', text: (err as Error).message }) }
-    finally { setBusy(false) }
-  }
-
-  return (
-    <Card>
-      <h2 className="text-lg font-semibold">Membership points</h2>
-      <p className="mt-1 text-sm text-slate-600">The points each membership type comes with. Members see their type's points on their Profile page.</p>
-      <form onSubmit={save} className="mt-4 space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {MEMBERSHIP_TYPES.map((t) => (
-            <Field key={t} id={`points-${t}`} label={membershipLabel[t]} inputMode="numeric" value={text[t]}
-              onChange={(e) => setText({ ...text, [t]: e.target.value })}
-              error={parsed[t] === null ? 'Whole points, like 1,000,000' : undefined} />
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={busy || !changed.length}>{busy ? 'Saving…' : 'Save'}</Button>
-          <Button type="button" variant="ghost" disabled={busy || MEMBERSHIP_TYPES.every((t) => parsed[t] === DEFAULT_POINTS[t])}
-            onClick={() => setText(show(DEFAULT_POINTS))}>Fill in the starting points</Button>
-        </div>
-      </form>
-      {msg && <div className="mt-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
-    </Card>
-  )
-}
-
 function AdminSwitch({ on, label, disabledReason, onChange }: { on: boolean; label: string; disabledReason?: string; onChange: (next: boolean) => void }) {
   return (
     <button
@@ -843,9 +960,9 @@ export function Privacy() {
       <h1 className="text-2xl font-bold">Privacy notice</h1>
       <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
       <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
-      <p><b>What we collect.</b> Your name, email address, phone number, Earth Card ID number, membership type and tier, the promotions you redeem, and the time you gave consent.</p>
-      <p><b>Why.</b> To create and manage your membership, show you the offers for your tier, and contact you about your membership. Our lawful basis is your consent, given when you register.</p>
-      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email and phone filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
+      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, and the time you gave consent.</p>
+      <p><b>Why.</b> To create and manage your membership, show you the offers for your element, and contact you about your membership. We use nationality only to count members by country (membership statistics). Our lawful basis is your consent, given when you register.</p>
+      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
       <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
       <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
     </Card>

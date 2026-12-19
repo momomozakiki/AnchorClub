@@ -51,6 +51,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           title: Text(e.title),
                           subtitle: Text([
                             _when(e.createdAt),
+                            if (e.isStock) 'Top-up stock',
                             if (e.note != null && e.note!.isNotEmpty) e.note!,
                           ].join(' · ')),
                           trailing: Column(

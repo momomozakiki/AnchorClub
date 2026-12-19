@@ -1,12 +1,14 @@
 // DEMO MODE: everything lives in this browser's localStorage. Not secure, not shared
 // between devices — it exists so you can click through the whole site with zero setup.
 // It mirrors the database rules in supabase/schema.sql using the same domain functions.
-import { DEFAULT_POINTS, MEMBERSHIP_TYPES, parsePoints, STARTING_TYPE, type MembershipType } from '../domain/membership'
-import { isEligible, type Tier } from '../domain/tiers'
+import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import { cannotEdit, columnsFor, defaultGrant, lockOf, PERMISSIONS, PERMISSION_KEYS, ROLES, roleOf, type PermissionChange, type PermissionGrid, type PermissionKey, type Role } from '../domain/permissions'
+import { isForMember, sortElements } from '../domain/tiers'
 import { config } from '../config'
 import { makeTempPassword } from '../domain/tempPassword'
 import { sortNews, validateNews } from '../domain/news'
-import { loginRefusal, MSG, type Backend, type MemberChange, type MembershipPoints, type MemberStatus, type NewsPost, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
+import { stockError, topUpError } from '../domain/topups'
+import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
   users: (Profile & { passwordHash: string })[]
@@ -17,11 +19,20 @@ interface Db {
   changes?: MemberChange[] // optional for the same reason
   /** The last Earth Card ID No. given out. Only goes up, so a number is never given twice. */
   lastMemberNo?: number
-  points?: MembershipPoints
+  /** Transferable points by member id (the QR transfers balance). Optional: older demo data may not have it. */
+  pointBalances?: Record<string, number>
+  /** Admins' top-up stock by member id (database step 013). */
+  pointStock?: Record<string, number>
+  /** Points each admin topped up to each member and hasn't taken back: given[adminId][memberId]. */
+  topupGiven?: Record<string, Record<string, number>>
   news?: NewsPost[] // optional: older demo data in a browser may not have it
+  /** The Permissions page grid: `${role}|${key}` -> on/off (database step 014). Missing cells use the defaults. */
+  rolePerms?: Record<string, boolean>
 }
 
-const KEY = 'anchorclub-demo-v1'
+// v3: the element is the membership tier and promo codes list their elements (database step 015).
+// Older demo data starts afresh.
+const KEY = 'anchorclub-demo-v3'
 const id = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
 
@@ -31,26 +42,36 @@ async function hash(pw: string) {
 }
 
 async function seed(): Promise<Db> {
-  let no = 0
-  const mk = async (email: string, name: string, phone: string, tier: Tier, isAdmin: boolean, pw: string, status: MemberStatus = 'approved', membershipType: MembershipType = STARTING_TYPE) => ({
-    id: id(), email, name, phone, tier, isAdmin, consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, passwordHash: await hash(pw),
+  let no = -1 // the Developer is Earth Card ID No. 00000000
+  const mk = async (email: string, name: string, phone: string, isAdmin: boolean, pw: string, status: MemberStatus = 'approved', membershipType: MembershipType = STARTING_TYPE, nationality: string | null = null) => ({
+    id: id(), email, name, phone, isAdmin, isSuperAdmin: false, isDeveloper: false, permissions: [] as PermissionKey[], consentAt: now(), registeredAt: now(), status, mustChangePassword: false, memberNo: ++no, membershipType, nationality, passwordHash: await hash(pw),
   })
+  const users = [
+    await mk('admin@demo.test', 'Demo Admin', '+65 0000 0000', true, 'admin1234', 'approved', STARTING_TYPE, 'SG'),
+    await mk('super@demo.test', 'Gail Super', '+65 0000 0001', true, 'admin1234', 'approved', STARTING_TYPE, 'SG'),
+    await mk('wood@demo.test', 'Sam Wood', '+60 10 000 0001', false, 'member1234', 'approved', 'wood', 'MY'),
+    await mk('water@demo.test', 'Gia Water', '+62 800 0000 0002', false, 'member1234', 'approved', 'water', 'ID'),
+    await mk('new@demo.test', 'Nia New', '+84 90 000 0003', false, 'member1234', 'pending', STARTING_TYPE, 'VN'),
+    await mk('helper@demo.test', 'Hana Helper', '+60 12 000 0004', true, 'admin1234', 'approved', STARTING_TYPE, 'MY'),
+  ]
+  // The demo admin is the Developer (and a Super Admin), Gail is a second Super Admin,
+  // and Hana is an admin with some top-up stock.
+  users[0].isSuperAdmin = true
+  users[0].isDeveloper = true
+  users[1].isSuperAdmin = true
   return {
-    users: [
-      await mk('admin@demo.test', 'Demo Admin', '+10000000000', 'gold', true, 'admin1234'),
-      await mk('silver@demo.test', 'Sam Silver', '+10000000001', 'silver', false, 'member1234', 'approved', 'wind'),
-      await mk('gold@demo.test', 'Gia Gold', '+10000000002', 'gold', false, 'member1234', 'approved', 'water'),
-      await mk('new@demo.test', 'Nia New', '+10000000003', 'basic', false, 'member1234', 'pending'),
-    ],
+    users,
+    // Demo points balances, so the Clients table has some numbers to show.
+    pointBalances: { [users[2].id]: 2_500, [users[3].id]: 12_000 },
+    pointStock: { [users[5].id]: 20_000 },
     promos: [
-      { id: id(), code: 'WELCOME10', description: 'Welcome gift for every member', discountType: 'percentage', discountValue: 10, minTier: 'basic', isActive: true },
-      { id: id(), code: 'SILVER5', description: '$5 off any order over $30', discountType: 'fixed', discountValue: 5, minTier: 'silver', isActive: true },
-      { id: id(), code: 'GOLD25', description: 'Gold-only: 25% off everything', discountType: 'percentage', discountValue: 25, minTier: 'gold', isActive: true },
+      { id: id(), code: 'WELCOME10', description: 'Welcome gift for every member', discountType: 'percentage', discountValue: 10, elements: [...MEMBERSHIP_TYPES], isActive: true },
+      { id: id(), code: 'WOOD5', description: '$5 off any order over $30', discountType: 'fixed', discountValue: 5, elements: ['wood'], isActive: true },
+      { id: id(), code: 'WATERFIRE25', description: '25% off everything', discountType: 'percentage', discountValue: 25, elements: ['water', 'fire'], isActive: true },
     ],
     redemptions: [],
     sessionUserId: null,
     lastMemberNo: no,
-    points: { ...DEFAULT_POINTS },
     news: demoNews(),
   }
 }
@@ -92,16 +113,26 @@ async function load(): Promise<Db> {
 const save = (db: Db) => store.set(JSON.stringify(db))
 // Older demo data has no status: those members count as approved, like existing members in the database.
 const statusOf = (u: Db['users'][number]): MemberStatus => u.status ?? 'approved'
-const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, status: statusOf(p as Db['users'][number]), mustChangePassword: p.mustChangePassword ?? false, memberNo: p.memberNo ?? null, membershipType: p.membershipType ?? STARTING_TYPE })
+const strip = ({ passwordHash: _ph, ...p }: Db['users'][number]): Profile => ({ ...p, isSuperAdmin: p.isSuperAdmin ?? false, isDeveloper: p.isDeveloper ?? false, permissions: [], status: statusOf(p as Db['users'][number]), mustChangePassword: p.mustChangePassword ?? false, memberNo: p.memberNo ?? null, membershipType: p.membershipType ?? STARTING_TYPE, nationality: p.nationality ?? null })
 
 async function me(db: Db) {
   const u = db.users.find((x) => x.id === db.sessionUserId)
   if (!u || statusOf(u) !== 'approved') throw new Error('Please log in.')
   return u
 }
-async function admin(db: Db) {
+const roleOfUser = (u: Db['users'][number]): Role | null => roleOf({ status: statusOf(u), isAdmin: u.isAdmin, isSuperAdmin: !!u.isSuperAdmin, isDeveloper: !!u.isDeveloper })
+// Mirrors has_perm() in 014: locked cells first, then the grid, then the defaults.
+function holds(db: Db, u: Db['users'][number], key: PermissionKey): boolean {
+  const role = roleOfUser(u)
+  if (!role) return false
+  const lock = lockOf(role, key)
+  if (lock !== null) return lock
+  return db.rolePerms?.[`${role}|${key}`] ?? defaultGrant(role, key)
+}
+const withPerms = (db: Db, u: Db['users'][number]): Profile => ({ ...strip(u), permissions: PERMISSION_KEYS.filter((k) => holds(db, u, k)) })
+async function need(db: Db, key: PermissionKey) {
   const u = await me(db)
-  if (!u.isAdmin) throw new Error('Admins only.')
+  if (!holds(db, u, key)) throw new Error("You don't have permission to do this.")
   return u
 }
 
@@ -117,7 +148,7 @@ export const demoBackend: Backend = {
     const db = await load()
     const u = db.users.find((x) => x.id === db.sessionUserId)
     if (u && statusOf(u) !== 'approved') { db.sessionUserId = null; save(db); return null }
-    return u ? strip(u) : null
+    return u ? withPerms(db, u) : null
   },
   async getSettings() {
     const db = await load()
@@ -125,7 +156,7 @@ export const demoBackend: Backend = {
   },
   async saveSettings(s) {
     const db = await load()
-    await admin(db)
+    await need(db, 'settings.whatsapp')
     if (!/^[1-9][0-9]{7,14}$/.test(s.whatsappNumber)) throw new Error('That value is not valid.')
     db.settings = { ...s }
     save(db)
@@ -138,7 +169,7 @@ export const demoBackend: Backend = {
     // The next Earth Card ID No.: never one that was given before, even to a deleted member.
     const memberNo = Math.max(db.lastMemberNo ?? 0, ...db.users.map((x) => x.memberNo ?? 0)) + 1
     db.lastMemberNo = memberNo
-    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), tier: 'basic' as Tier, isAdmin: false, consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, memberNo, membershipType: STARTING_TYPE, passwordHash: await hash(i.password) }
+    const u = { id: id(), email, name: i.name.trim(), phone: i.phone.trim(), isAdmin: false, isSuperAdmin: false, isDeveloper: false, permissions: [] as PermissionKey[], consentAt: now(), registeredAt: now(), status: 'pending' as MemberStatus, mustChangePassword: false, memberNo, membershipType: STARTING_TYPE, nationality: /^[A-Z]{2}$/.test(i.nationality) ? i.nationality : null, passwordHash: await hash(i.password) }
     db.users.push(u)
     log(db, null, u, 'joined', null, 'pending')
     save(db)
@@ -151,7 +182,7 @@ export const demoBackend: Backend = {
     if (statusOf(u) !== 'approved') throw new Error(loginRefusal(statusOf(u)))
     db.sessionUserId = u.id
     save(db)
-    return strip(u)
+    return withPerms(db, u)
   },
   async logout() {
     const db = await load()
@@ -168,23 +199,10 @@ export const demoBackend: Backend = {
     if (u.mustChangePassword) { u.mustChangePassword = false; log(db, u, u, 'password', null, 'changed') }
     save(db)
   },
-  async getMembershipPoints() {
-    const db = await load()
-    await me(db)
-    return { ...DEFAULT_POINTS, ...db.points }
-  },
-  async saveMembershipPoints(points) {
-    const db = await load()
-    await admin(db)
-    // Mirrors the check on public.membership_types.points.
-    for (const t of MEMBERSHIP_TYPES) if (parsePoints(String(points[t])) !== points[t]) throw new Error('That value is not valid.')
-    db.points = { ...points }
-    save(db)
-  },
   async myPromos() {
     const db = await load()
     const u = await me(db)
-    return db.promos.filter((p) => u.isAdmin || (p.isActive && isEligible(u.tier, p.minTier)))
+    return db.promos.filter((p) => holds(db, u, 'promos.manage') || isForMember(p, u))
   },
   async myRedemptions() {
     const db = await load()
@@ -195,40 +213,49 @@ export const demoBackend: Backend = {
     const db = await load()
     const u = await me(db)
     const p = db.promos.find((x) => x.id === promoId)
-    if (!p || !p.isActive || !isEligible(u.tier, p.minTier)) throw new Error('This promo is not available for your tier.')
+    // Mirrors the "redeem eligible promo" rule in 015: Use promo codes, and the code is for the member's element.
+    if (!p || !holds(db, u, 'offers.use') || !isForMember(p, u)) throw new Error('This promo is not available for your element.')
     if (db.redemptions.some((r) => r.userId === u.id && r.promoId === promoId)) throw new Error('You have already redeemed this promo.')
     db.redemptions.push({ id: id(), userId: u.id, promoId, redeemedAt: now() })
     save(db)
   },
   async listClients() {
     const db = await load()
-    await admin(db)
+    await need(db, 'clients.view')
     return db.users.map(strip)
-  },
-  async setTier(userId, tier) {
-    const db = await load()
-    const by = await admin(db)
-    const u = db.users.find((x) => x.id === userId)
-    if (u && u.tier !== tier) { log(db, by, u, 'tier', u.tier, tier); u.tier = tier }
-    save(db)
   },
   async setMembershipType(userId, type) {
     const db = await load()
-    const by = await admin(db)
+    const by = await need(db, 'members.set_type')
     const u = db.users.find((x) => x.id === userId)
     if (!u) throw new Error('Member not found')
+    if (u.isSuperAdmin) throw new Error("A Super Admin has all elements, so their membership type isn't set")
+    if (u.id === by.id) throw new Error('Another admin must change your own membership type')
     const old = u.membershipType ?? STARTING_TYPE
-    if (old !== type) { log(db, by, u, 'type', old, type); u.membershipType = type }
+    if (old !== type) { log(db, by, u, 'type', old, type); u.membershipType = type } // adds no points (015)
+    save(db)
+  },
+  async setNationality(userId, nationality) {
+    const db = await load()
+    const by = await need(db, 'members.edit_details')
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found')
+    const next = nationality ? nationality.trim().toUpperCase() : null
+    if (next !== null && !/^[A-Z]{2}$/.test(next)) throw new Error('Nationality must be a two-letter country code')
+    const old = u.nationality ?? null
+    if (old !== next) { log(db, by, u, 'nationality', old, next ?? ''); u.nationality = next }
     save(db)
   },
   async setAdmin(userId, makeAdmin) {
     const db = await load()
-    const me = await admin(db)
+    const me = await need(db, 'members.admin')
     const u = db.users.find((x) => x.id === userId)
     if (!u) throw new Error('Member not found')
     if (makeAdmin && statusOf(u) !== 'approved') throw new Error('Approve this member before making them an admin')
     if (!makeAdmin) {
       if (u.id === me.id) throw new Error('You cannot remove your own admin access')
+      if (u.isSuperAdmin) throw new Error("A Super Admin's admin access can only be changed in Supabase")
+      if ((db.pointStock?.[u.id] ?? 0) > 0) throw new Error('This admin still holds top-up stock. The Super Admin must take it back first.')
       if (!db.users.some((x) => x.isAdmin && statusOf(x) === 'approved' && x.id !== u.id)) throw new Error('At least one admin is required')
     }
     if (u.isAdmin !== makeAdmin) log(db, me, u, 'admin', String(u.isAdmin), String(makeAdmin))
@@ -237,10 +264,11 @@ export const demoBackend: Backend = {
   },
   async setStatus(userId, status) {
     const db = await load()
-    const by = await admin(db)
+    const by = await need(db, 'members.approve')
     if (userId === by.id) throw new Error('You cannot change your own status')
     const u = db.users.find((x) => x.id === userId)
     if (!u) throw new Error('Member not found')
+    if (u.isSuperAdmin) throw new Error("A Super Admin's status can only be changed in Supabase")
     if (statusOf(u) !== status) log(db, by, u, 'status', statusOf(u), status)
     u.status = status
     save(db)
@@ -248,7 +276,7 @@ export const demoBackend: Backend = {
   async resetPassword(userId) {
     // Mirrors supabase/functions/admin-reset-password/index.ts.
     const db = await load()
-    const by = await admin(db)
+    const by = await need(db, 'members.reset_password')
     if (userId === by.id) throw new Error('To change your own password, use Change password on your Profile page.')
     const u = db.users.find((x) => x.id === userId)
     if (!u) throw new Error('Member not found.')
@@ -261,9 +289,53 @@ export const demoBackend: Backend = {
     save(db)
     return { password, loggedOut: true } // the demo keeps no other logins
   },
+  async myPointsBalance() {
+    const db = await load()
+    const u = await me(db)
+    return db.pointBalances?.[u.id] ?? 0
+  },
+  async listPointAccounts() {
+    const db = await load()
+    await need(db, 'points.view_all')
+    const out: Record<string, PointAccount> = {}
+    for (const u of db.users) out[u.id] = { balance: db.pointBalances?.[u.id] ?? 0, frozen: false, stock: db.pointStock?.[u.id] ?? 0 }
+    return out
+  },
+  // Mirrors points_admin_adjust in 013. The demo has no points PINs: any 6 digits are accepted.
+  async topUpPoints(userId, amount, reason, pin) {
+    const db = await load()
+    const by = await me(db)
+    if (!by.isSuperAdmin && !holds(db, by, amount < 0 ? 'points.take_back' : 'points.topup')) throw new Error("You don't have permission to do this.")
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found.')
+    const bal = db.pointBalances ??= {}
+    const stock = db.pointStock ??= {}
+    const given = (db.topupGiven ??= {})[by.id] ??= {}
+    const err = topUpError({ superAdmin: !!by.isSuperAdmin, myStock: stock[by.id] ?? 0, given: given[u.id] ?? 0, balance: bal[u.id] ?? 0, self: u.id === by.id, amount, reason, pin })
+    if (err) throw new Error(err)
+    bal[u.id] = (bal[u.id] ?? 0) + amount
+    if (!by.isSuperAdmin) {
+      stock[by.id] = (stock[by.id] ?? 0) - amount
+      given[u.id] = (given[u.id] ?? 0) + amount
+    }
+    save(db)
+    return { balance: bal[u.id], stock: by.isSuperAdmin ? null : stock[by.id] }
+  },
+  async setAdminStock(userId, amount, reason, pin) {
+    const db = await load()
+    const by = await need(db, 'points.create')
+    const u = db.users.find((x) => x.id === userId)
+    if (!u) throw new Error('Member not found.')
+    const stock = db.pointStock ??= {}
+    const err = stockError({ superAdmin: !!by.isSuperAdmin, self: u.id === by.id, targetIsAdmin: u.isAdmin && !u.isSuperAdmin && statusOf(u) === 'approved', targetStock: stock[u.id] ?? 0, amount, reason, pin })
+    if (err) throw new Error(err)
+    stock[u.id] = (stock[u.id] ?? 0) + amount
+    save(db)
+    return { stock: stock[u.id] }
+  },
   async listChanges() {
     const db = await load()
-    await admin(db)
+    await need(db, 'changelog.view')
     return db.changes ?? []
   },
   // Mirrors supabase/migrations/010_news.sql: approved members read, admins post, edit and delete.
@@ -282,7 +354,7 @@ export const demoBackend: Backend = {
   },
   async saveNews(p) {
     const db = await load()
-    const by = await admin(db)
+    const by = await need(db, p.id ? 'news.edit' : 'news.post')
     const errs = validateNews(p)
     const first = Object.values(errs)[0]
     if (first) throw new Error(first)
@@ -300,7 +372,7 @@ export const demoBackend: Backend = {
   },
   async deleteNews(newsId) {
     const db = await load()
-    await admin(db)
+    await need(db, 'news.edit')
     const news = db.news ?? demoNews()
     if (!news.some((n) => n.id === newsId)) throw new Error('Not allowed.')
     db.news = news.filter((n) => n.id !== newsId)
@@ -308,25 +380,85 @@ export const demoBackend: Backend = {
   },
   async listAllPromos() {
     const db = await load()
-    await admin(db)
+    await need(db, 'promos.manage')
     return db.promos
   },
   async savePromo(p) {
     const db = await load()
-    await admin(db)
+    await need(db, 'promos.manage')
     const code = p.code.trim().toUpperCase()
     if (!/^[A-Z0-9_-]{3,30}$/.test(code)) throw new Error('Code: 3–30 letters, digits, - or _.')
     if (!(p.discountValue > 0) || (p.discountType === 'percentage' && p.discountValue > 100)) throw new Error('Invalid discount value.')
     if (db.promos.some((x) => x.code === code && x.id !== p.id)) throw new Error('That code already exists.')
-    if (p.id) db.promos = db.promos.map((x) => (x.id === p.id ? { ...x, ...p, code, id: x.id } : x))
-    else db.promos.push({ ...p, code, id: id() })
+    // Mirrors promo_codes_elements_check in 015: one to five elements.
+    const elements = sortElements(p.elements)
+    if (!elements.length) throw new Error('Choose at least one element for this code.')
+    if (p.id) db.promos = db.promos.map((x) => (x.id === p.id ? { ...x, ...p, code, elements, id: x.id } : x))
+    else db.promos.push({ ...p, code, elements, id: id() })
     save(db)
   },
   async allRedemptions() {
     const db = await load()
-    await admin(db)
+    await need(db, 'promos.manage')
     return db.redemptions
   },
+  // Mirrors permissions_grid / permissions_save / permissions_reset in 014.
+  async permissionsGrid() {
+    const db = await load()
+    const by = await need(db, 'permissions.manage')
+    return gridFor(db, by)
+  },
+  async savePermissions(changes, reason) {
+    const db = await load()
+    const by = await need(db, 'permissions.manage')
+    return applyPermissions(db, by, changes, reason)
+  },
+  async resetPermissions(reason) {
+    const db = await load()
+    const by = await need(db, 'permissions.manage')
+    const editor = roleOfUser(by)!
+    const changes: PermissionChange[] = []
+    for (const r of columnsFor(editor)) for (const k of PERMISSION_KEYS) {
+      if (lockOf(r, k) !== null) continue
+      const now = db.rolePerms?.[`${r}|${k}`] ?? defaultGrant(r, k)
+      if (now !== defaultGrant(r, k) && !cannotEdit(editor, r, k, holds(db, by, k))) changes.push({ role: r, key: k, on: defaultGrant(r, k) })
+    }
+    return changes.length ? applyPermissions(db, by, changes, reason) : 0
+  },
+}
+
+function gridFor(db: Db, by: Db['users'][number]): PermissionGrid {
+  const editor = roleOfUser(by)!
+  return {
+    me: editor,
+    rows: PERMISSIONS.map((p) => ({
+      key: p.key, group: p.group, label: p.label,
+      cells: Object.fromEntries(ROLES.map((r) => {
+        const lock = lockOf(r, p.key)
+        const on = lock ?? db.rolePerms?.[`${r}|${p.key}`] ?? defaultGrant(r, p.key)
+        const why = r === 'developer' ? 'The Developer always has every permission.' : cannotEdit(editor, r, p.key, holds(db, by, p.key))
+        return [r, { on, default: defaultGrant(r, p.key), lock: r === 'developer' ? why : (lock === null ? null : why), whyNot: why }]
+      })) as PermissionGrid['rows'][number]['cells'],
+    })),
+  }
+}
+
+function applyPermissions(db: Db, by: Db['users'][number], changes: PermissionChange[], reason: string): number {
+  if (reason.trim().length < 3 || reason.length > 200) throw new Error('Give a reason (3 to 200 characters).')
+  if (!changes.length) throw new Error('No changes given.')
+  const editor = roleOfUser(by)!
+  for (const c of changes) {
+    const why = cannotEdit(editor, c.role, c.key, holds(db, by, c.key))
+    if (why) throw new Error(why) // all or nothing
+  }
+  const grid = db.rolePerms ??= {}
+  let n = 0
+  for (const c of changes) {
+    const id = `${c.role}|${c.key}`
+    if ((grid[id] ?? defaultGrant(c.role, c.key)) !== c.on) { grid[id] = c.on; n++ }
+  }
+  save(db)
+  return n
 }
 
 export function resetDemoData() {

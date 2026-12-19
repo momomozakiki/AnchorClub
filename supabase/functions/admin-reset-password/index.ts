@@ -86,6 +86,14 @@ Deno.serve(async (req) => {
     const pick = 'id, email, is_admin, status'
     const caller = (await db.from('profiles').select(pick).eq('id', who.user.id).maybeSingle()).data as Member | null
     if (!caller?.is_admin || caller.status !== 'approved') return reply(403, { error: 'Only admins can reset passwords.' })
+    // Roles and permissions (supabase/migrations/014_roles_permissions.sql): the admin also needs
+    // "Reset a member's password". Before 014 is in, the admin check above is the whole rule.
+    const allowed = await db.rpc('member_has_perm', { member: caller.id, k: 'members.reset_password' })
+    if (allowed.error && allowed.error.code !== 'PGRST202') {
+      console.error('member_has_perm failed', allowed.error.code, allowed.error.message)
+      return reply(500, { error: TRY_AGAIN })
+    }
+    if (!allowed.error && allowed.data !== true) return reply(403, { error: "You don't have permission to reset passwords." })
 
     // 2. Never your own password (use Change password on the Profile page) or another admin's.
     if (memberId === caller.id) return reply(400, { error: 'To change your own password, use Change password on your Profile page.' })
@@ -109,6 +117,11 @@ Deno.serve(async (req) => {
       console.error('updateUserById failed', set.error.message)
       return reply(500, { error: TRY_AGAIN })
     }
+
+    // 4b. Remember the temporary password's hash (never the password), so "must change password" only
+    //     turns off once the member has really chosen a new one (supabase/migrations/011_security_hardening.sql).
+    const recorded = await db.rpc('record_password_reset', { target: member.id })
+    if (recorded.error) console.error('record_password_reset failed', recorded.error.code, recorded.error.message)
 
     // 5. Log the member out everywhere, so nobody stays logged in with the old password
     //    (needs supabase/migrations/007_reset_logs_out.sql). If this step fails the reset

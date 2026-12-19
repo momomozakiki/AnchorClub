@@ -1,3 +1,4 @@
+import { can } from '../domain/permissions'
 import { useEffect, useState, type FormEvent } from 'react'
 import { backend } from '../data/backend'
 import { MSG, type NewsPost, type Profile } from '../data/types'
@@ -38,18 +39,18 @@ export function NewsPage({ me, onSeen }: { me: Profile; onSeen: (latest: string 
   return (
     <div className="space-y-6">
       <NewsBanner />
-      {me.isAdmin && !editing && (
+      {can(me, 'news.post') && !editing && (
         <div className="flex justify-end"><Button onClick={() => { setMsg(null); setEditing('new') }}>+ New post</Button></div>
       )}
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      {me.isAdmin && editing && (
+      {(can(me, 'news.post') || can(me, 'news.edit')) && editing && (
         <NewsForm key={editing === 'new' ? 'new' : editing.id} post={editing === 'new' ? null : editing}
           onCancel={() => setEditing(null)}
           onSaved={async (text) => { setEditing(null); await load(); setMsg({ kind: 'success', text }) }} />
       )}
       {posts === null && !msg && <p className="text-slate-500">Loading…</p>}
       {posts?.length === 0 && !msg && (
-        <Card><p className="text-slate-600">No news yet.{me.isAdmin && ' Press New post to share the first announcement.'}</p></Card>
+        <Card><p className="text-slate-600">No news yet.{can(me, 'news.post') && ' Press New post to share the first announcement.'}</p></Card>
       )}
       <ul className="space-y-4">
         {posts?.map((p) => (
@@ -66,7 +67,7 @@ export function NewsPage({ me, onSeen }: { me: Profile; onSeen: (latest: string 
                   ? <a key={i} href={part.href} target="_blank" rel="noopener noreferrer" className="text-brand-600 underline">{part.text}</a>
                   : <span key={i}>{part.text}</span>)}
               </p>
-              {me.isAdmin && (
+              {can(me, 'news.edit') && (
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                   <p className="mr-auto text-xs text-slate-500">
                     Posted by {p.createdByName ?? 'an admin'}{p.updatedByName && `, edited by ${p.updatedByName}`}
