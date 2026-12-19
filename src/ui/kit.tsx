@@ -1,5 +1,10 @@
 import { useState, type ReactNode, type InputHTMLAttributes, type ButtonHTMLAttributes } from 'react'
-import { membershipLabel, type MembershipType } from '../domain/membership'
+import { ALL_ELEMENTS, elementName, membershipLabel, type MembershipType } from '../domain/membership'
+import goldCoin from '../assets/elements/gold.webp'
+import woodCoin from '../assets/elements/wood.webp'
+import waterCoin from '../assets/elements/water.webp'
+import fireCoin from '../assets/elements/fire.webp'
+import earthCoin from '../assets/elements/earth.webp'
 import { tierLabel, type Tier } from '../domain/tiers'
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -72,5 +77,23 @@ const membershipStyle: Record<MembershipType, string> = {
   earth: 'bg-amber-100 text-amber-900',
 }
 export function MembershipBadge({ type }: { type: MembershipType }) {
-  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${membershipStyle[type]}`}>{membershipLabel[type]}</span>
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs font-semibold ${membershipStyle[type]}`}>
+      <ElementCoin type={type} size={20} decorative />{elementName[type]}
+    </span>
+  )
+}
+
+// Each element's badge: the owner's five element coins (docs/brand/colours.md, "Element coins").
+const elementCoin: Record<MembershipType, string> = { gold: goldCoin, wood: woodCoin, water: waterCoin, fire: fireCoin, earth: earthCoin }
+
+/** The round coin of one element. decorative: the element's name is already written next to it. */
+export function ElementCoin({ type, size = 24, decorative = false }: { type: MembershipType; size?: number; decorative?: boolean }) {
+  return <img src={elementCoin[type]} width={size} height={size} alt={decorative ? '' : membershipLabel[type]} className="inline-block shrink-0 select-none" draggable={false} />
+}
+
+/** A member's element: its coin and English name (the coin shows the character), or "All elements (Super Admin)" for a Super Admin, who has no element. */
+export function MemberElement({ p, size = 20 }: { p: { membershipType: MembershipType; isSuperAdmin?: boolean }; size?: number }) {
+  if (p.isSuperAdmin) return <span>{ALL_ELEMENTS}</span>
+  return <span className="inline-flex items-center gap-1.5"><ElementCoin type={p.membershipType} size={size} decorative />{elementName[p.membershipType] ?? p.membershipType}</span>
 }
