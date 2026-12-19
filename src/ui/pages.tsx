@@ -560,36 +560,55 @@ export function AdminClients({ me }: { me: Profile }) {
     admin: adminSwitch,
     password: (c) => resetBtn(c) || <span className="text-slate-400">—</span>,
   }
-  // A member's details as labelled lines ("Card ID : 00000002"), the same in the cards and the details pop-up.
-  // full: also the member UUID and when they gave consent (pop-up only).
-  const memberLines = (c: Profile, full: boolean) => {
-    const rows: { label: string; tip?: string; value: ReactNode }[] = [
+  // A member's details as labelled lines ("Card ID : 00000002"). The cards show them as one list;
+  // the full details pop-up groups them under headings and adds the consent date and member UUID.
+  type Line = { label: string; tip?: string; value: ReactNode }
+  const memberGroups = (c: Profile, full: boolean): { title: string; lines: Line[] }[] => [
+    { title: 'Member details', lines: [
       { label: 'Card ID', tip: EARTH_CARD_TIP, value: <span className="font-mono">{idNo(c)}</span> },
       { label: 'Email', value: <span className="break-all">{c.email}</span> },
       { label: 'Phone No', value: c.phone },
       { label: 'Nationality', value: nationalitySelect(c) },
+    ] },
+    { title: 'Points', lines: [
       { label: 'Points balance', value: <span className="font-semibold tabular-nums">{balanceCell(c)}</span> },
       { label: 'Membership points', value: <span className="tabular-nums">{cell.typePoints(c)}</span> },
+    ] },
+    { title: 'Membership', lines: [
       { label: 'Membership', value: typeSelect(c) },
       { label: 'Tier', value: tierSelect(c) },
+    ] },
+    { title: 'Account', lines: [
       { label: 'Status', value: statusCell(c) },
       { label: 'Joined', value: new Date(c.registeredAt).toLocaleDateString() },
+      ...(full ? [{ label: 'Consent given', value: new Date(c.consentAt).toLocaleDateString() }] : []),
       { label: 'Admin', value: adminSwitch(c) },
-    ]
-    if (canReset(c)) rows.push({ label: 'Password', value: resetBtn(c) })
-    if (full) rows.push({ label: 'Consent given', value: new Date(c.consentAt).toLocaleDateString() }, { label: 'Member UUID', value: <span className="break-all font-mono text-xs">{c.id}</span> })
-    return (
-      <dl className="mt-3 divide-y divide-slate-100 text-sm">
-        {rows.map(({ label, tip, value }) => (
-          <div key={label} className="flex min-h-10 items-center gap-2 py-1.5">
-            <dt className="w-32 shrink-0 text-slate-500">{tip ? <TipLabel label={label} tip={tip} /> : label}</dt>
-            <span aria-hidden="true" className="text-slate-400">:</span>
-            <dd className="min-w-0 flex-1 text-slate-900">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    )
-  }
+      ...(canReset(c) ? [{ label: 'Password', value: resetBtn(c) }] : []),
+      ...(full ? [{ label: 'Member UUID', value: <span className="break-all font-mono text-xs">{c.id}</span> }] : []),
+    ] },
+  ]
+  const lineList = (lines: Line[]) => (
+    <dl className="divide-y divide-slate-100 text-sm">
+      {lines.map(({ label, tip, value }) => (
+        <div key={label} className="flex min-h-10 items-center gap-2 py-1.5">
+          <dt className="w-32 shrink-0 text-slate-500">{tip ? <TipLabel label={label} tip={tip} /> : label}</dt>
+          <span aria-hidden="true" className="text-slate-400">:</span>
+          <dd className="min-w-0 flex-1 text-slate-900">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+  /** Cards: one list. Pop-up (full): the same lines under section headings. */
+  const memberLines = (c: Profile, full: boolean) => full ? (
+    <div className="mt-2 space-y-4">
+      {memberGroups(c, true).map((g) => (
+        <section key={g.title} aria-label={g.title}>
+          <h3 className="mb-1 border-b border-slate-200 pb-1 text-xs font-semibold text-brand-700">{g.title}</h3>
+          {lineList(g.lines)}
+        </section>
+      ))}
+    </div>
+  ) : <div className="mt-3">{lineList(memberGroups(c, false).flatMap((g) => g.lines))}</div>
 
   return (
     <div className="space-y-6">
