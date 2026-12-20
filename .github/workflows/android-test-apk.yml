@@ -1,0 +1,51 @@
+# Builds an Android test APK of the phone app in mobile/.
+# Runs only on pushes to this working branch (or by hand); never on main.
+# The repo is public, so these runs are free. The APK is signed with the
+# debug key: fine to install for testing, not for the Play Store.
+name: Android test APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-tf3cyt]
+    paths: ["mobile/**", ".github/workflows/android-test-apk.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+      - name: Check and test
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      # The live site's public address and publishable key (the same public
+      # values the website ships in .env.production; never a secret key).
+      - name: Build APK
+        working-directory: mobile
+        run: |
+          url=$(grep '^VITE_SUPABASE_URL=' ../.env.production | cut -d= -f2-)
+          key=$(grep '^VITE_SUPABASE_ANON_KEY=' ../.env.production | cut -d= -f2-)
+          case "$key" in sb_secret*|*service_role*) echo "Refusing a secret key"; exit 1;; esac
+          flutter build apk --release --dart-define=SUPABASE_URL="$url" --dart-define=SUPABASE_KEY="$key"
+          cp build/app/outputs/flutter-apk/app-release.apk ../AnchorClub-test.apk
+          sha256sum ../AnchorClub-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AnchorClub-test-apk
+          path: AnchorClub-test.apk
+          retention-days: 14
