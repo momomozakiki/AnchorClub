@@ -22,6 +22,10 @@ The list is `public.permission_keys`; which role has which is `public.role_permi
 `permissions_grid()`, `permissions_save(changes, reason)` and `permissions_reset(reason)`. Every save needs a reason and
 is written to `public.permission_changes`.
 
+On a PC the page is one table with a column per role. On a phone it shows one role at a time: role buttons at the top
+(the roles you can change first, opening on Admin), then each permission's text with one tick box at the right, and the
+reason beside any box that can't change. Nothing scrolls sideways.
+
 Locked cells (`_perm_lock`):
 - The Developer has everything.
 - Only the Developer and Super Admins create points and open the Permissions page.
