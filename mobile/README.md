@@ -17,3 +17,14 @@ flutter test
 ```
 The tests use a fake server (`test/fake_api.dart`), so they need no network.
 This app is not built on GitHub Actions; build it on your own computer.
+
+## Build the APK
+From the `mobile` folder, in Windows PowerShell:
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_apk.ps1
+```
+- The APK to install is `dist\anchorclub-android.apk`. A copy with the version in its name and a `.sha256` checksum for each are next to it.
+- Before building changed code, raise `version` in `pubspec.yaml` and add a `CHANGELOG.md` entry. The script stops if that version was already built.
+- The APK is signed with the debug key, so it is for testing only.
+- This project uses the Flutter version in `.fvmrc` (installed with FVM) and its own Java, Android SDK and caches in `%USERPROFILE%\develop\anchorclub-android`. Other projects are not changed.
+- The address and publishable key come from `.env.production` in the repository root.

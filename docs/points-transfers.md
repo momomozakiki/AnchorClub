@@ -41,7 +41,7 @@ A lawyer should confirm that member-to-member transfers fit those conditions bef
 ## Going live (owner's decision)
 1. Run `supabase/migrations/009_points_transfers.sql` once in the Supabase SQL Editor (safe to run again).
 2. Build the app with the project's address and publishable key:
-   `flutter build apk --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_KEY=...`
+   run `mobile\scripts\build_apk.ps1` (see [mobile/README.md](../mobile/README.md#build-the-apk)).
 3. Test on two phones with two test members before giving it to members.
 
 ## Tests
