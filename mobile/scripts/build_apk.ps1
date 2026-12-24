@@ -93,7 +93,8 @@ function Invoke-Native([string]$What, [scriptblock]$Command) {
 
 function Write-Sha256File([string]$Path, [string]$Hash) {
     $name = Split-Path -Leaf $Path
-    Set-Content -LiteralPath "$Path.sha256" -Value "$Hash  $name" -Encoding Ascii
+    # Set-Content would end the line with CRLF, and sha256sum then looks for a file name ending in CR.
+    [System.IO.File]::WriteAllText("$Path.sha256", "$Hash  $name`n", [System.Text.Encoding]::ASCII)
 }
 
 $mobile = Split-Path -Parent $PSScriptRoot
