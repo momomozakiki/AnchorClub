@@ -17,6 +17,7 @@ All on 25 December 2026, Malaysia time. A later line wins over an earlier one. D
 | 12:31 | Asked if the server still has to keep anything. Told: only until every phone has it, 30 days for words and 14 for files. No objection since | D11, still marked suggested |
 | 12:33 | Voice messages, 2 minutes at most | D7. The first version of the plan had left them for later |
 | 13:32 | Accept that a lost phone means lost chats for now. A backup to Google Drive is a future plan | D8. See [backup-later.md](backup-later.md) |
+| 21:38 | Approved the clickable mockup. Chat takes the Top up place in the bottom bar, and Top up becomes a Home tile | D14. The mockup is [../design/chat/mockup.html](../design/chat/mockup.html). It shows the registered name (D15, suggested) |
 
 ## Ideas that were tried and dropped
 

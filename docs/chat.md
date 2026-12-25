@@ -3,8 +3,9 @@
 **Status: planned, not built.** Third version, 25 December 2026, written new from the owner's decisions. Nothing here exists in the
 code or the database unless section 12 lists it. Build nothing until the owner asks.
 
-**[decided]** the owner said it. **[suggested]** not answered yet: ask before building on it. Look, layout, colours and where
-Chat sits in the menu come from the owner's own app design.
+**[decided]** the owner said it. **[suggested]** not answered yet: ask before building on it. The look, the layout and
+where Chat sits in the menu are decided too (D14): follow [design/chat/mockup.html](design/chat/mockup.html). If the mockup and a rule here disagree,
+the rule wins.
 
 This file is all you need to build. The folder [chat/](chat/README.md) has the rest, one file per question: why something was decided,
 what was tested and how to run it again, weak points in today's code, the backup for later, other chat apps, sources.
@@ -34,6 +35,8 @@ what was tested and how to run it again, weak points in today's code, the backup
 | D11 | Waiting on the server: words 30 days at most, files 14 days, then dropped | [suggested] |
 | D12 | The server keeps facts without words for 12 months: message id, sender, time, fingerprints | [suggested] |
 | D13 | A report puts a copy of the reported message on the server until it is handled (F6). The one exception to D3 | [suggested] |
+| D14 | The design is the clickable mockup. Bottom bar: **Chat**, Scan, Home, Offers, Me. Chat takes the place of Top up, and **Top up becomes a Home tile** in place of Offers. Change both in the same release, because the bar is a member's only way to Top up today | [decided] |
+| D15 | Chat shows the registered name, not the display name from step 016, so nobody can pose as someone else | [suggested] |
 
 ## 3. Words used here
 
