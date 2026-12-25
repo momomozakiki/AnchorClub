@@ -167,8 +167,8 @@ The News logo is `src/assets/news-logo.svg` (Three Blessings: Love, Peace and Jo
 ideas and the script that drew them are in `docs/brand/news-logo-ideas/`.
 
 ## Chat (planned, not built)
-A group chat for members is planned. Agents and developers: read [docs/chat.md](docs/chat.md) first for the concept,
-rules, data model, flows and build stages.
+A group chat for members is planned, with chats and files kept on each person's phone. Agents and developers: read
+[docs/chat.md](docs/chat.md) first for the decisions, rules, data, flows, security, speed and build stages.
 
 ## Point transfers (phone app)
 Members can move points to each other by QR code in the Flutter phone app in `mobile/`.
