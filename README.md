@@ -168,7 +168,8 @@ ideas and the script that drew them are in `docs/brand/news-logo-ideas/`.
 
 ## Chat (planned, not built)
 A group chat for members is planned, with chats and files kept on each person's phone. Agents and developers: read
-[docs/chat.md](docs/chat.md) first for the decisions, rules, data, flows, security, speed and build stages.
+[docs/chat.md](docs/chat.md) first for the decisions, rules, data, flows, voice messages, security and build stages.
+[docs/chat-checks.md](docs/chat-checks.md) has the test results behind them.
 
 ## Point transfers (phone app)
 Members can move points to each other by QR code in the Flutter phone app in `mobile/`.
