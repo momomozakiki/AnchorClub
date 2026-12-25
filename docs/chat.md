@@ -87,7 +87,7 @@ Row level security on, **no** rights for `anon` or `authenticated` on any of the
 `security definer` function with `set search_path = ''` and an explicit `revoke ... from public, anon`. Answers use the
 points shape `{ok, error, message, ...}`.
 
-**On the phone** (a sealed local database plus one folder)
+**On the phone** (one SQLite database plus one folder)
 
 | Table | Holds |
 |---|---|
@@ -96,6 +96,14 @@ points shape `{ok, error, message, ...}`.
 | `file_links` | chat, message, print, and the name used there. This is the pointer |
 | `source_prints` | print of the original picture -> print of the version sent, so picking it again makes no new copy |
 | `outbox`, `marks` | messages not sent yet; `after` per chat and `gone_after` |
+
+**SQLite holds the messages, pointers and file details; the full image or document is a file in the app folder.** Reason: SQLite's
+own test found files over about 100 KB faster to read from a separate file than from inside the database (a 2011 test on a PC, so
+a guide only), and Android's guide says to use a file for anything several times larger than 4 KB. The database also stays small. Write the file first, then
+its row, so a crash never leaves a row that points to nothing.
+[suggested] Keep a very small preview, under about 10 KB, inside SQLite, so a chat scrolls without opening the full files. Measure
+it on a real phone.
+SQLite doesn't lock itself. Use an encrypted build of it, with the key in the phone's key store.
 
 ## 6. Passing on: the rules
 
