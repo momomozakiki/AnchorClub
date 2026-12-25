@@ -1,0 +1,4 @@
+hide+voice, all rules on: 5000 of 5000 right
+hide+voice+crash, all rules on: 5000 of 5000 right
+hide+voice+crash+full, all rules on: 5000 of 5000 right
+hide+voice+crash+full+damage, all rules on: 5000 of 5000 right

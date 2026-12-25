@@ -1,0 +1,22 @@
+all rules on: 10000 of 10000 right
+without ack_after_save: 5874 of 10000 right
+     3888 messages lost on a phone that was never away for long
+     2577 a message was lost with no warning
+     1516 the server still holds a file
+without check_print: 7606 of 10000 right
+     2394 a phone kept a file that is not what it says it is
+without delete_waiting_file: 9885 of 10000 right
+     115 the server still holds a file
+without keep_delete_marks: 6899 of 10000 right
+     3101 still shows a message that was deleted for everyone
+without limit: 10000 of 10000 right
+without look_first: 6730 of 10000 right
+     3270 two copies of one file on a phone
+without only_people_in_the_chat: 3870 of 10000 right
+     6130 someone outside the chat, or added later, got a file
+without remember_ids: 9849 of 10000 right
+     114 the server still holds a file
+     37 still shows a message that was deleted for everyone
+without same_id_once: 9921 of 10000 right
+     44 still shows a message that was deleted for everyone
+     39 the server still holds a file

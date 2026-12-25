@@ -167,6 +167,11 @@ All logos and page pictures follow one colour theme, written down in [docs/brand
 The News logo is `src/assets/news-logo.svg` (Three Blessings: Love, Peace and Joy around the Earth); the other
 ideas and the script that drew them are in `docs/brand/news-logo-ideas/`.
 
+## Chat (planned, not built)
+A group chat for members is planned, with chats and files kept on each person's phone. Agents and developers: read
+[docs/chat.md](docs/chat.md) first for the decisions, rules, data, flows, voice messages, security and build stages.
+[docs/chat/](docs/chat/README.md) has the decisions, checks, test programs, weak points and sources behind it.
+
 ## Point transfers (phone app)
 Members can move points to each other by QR code in the Flutter phone app in `mobile/`.
 It needs `009_points_transfers.sql`. How it works and how it is kept safe: [docs/points-transfers.md](docs/points-transfers.md).

@@ -1,0 +1,11 @@
+way | copies if copied each time | copies in the folder | MB each time | MB in the folder | saved
+Club poster sent to 6 groups Ali is in | 6 | 1 | 1.5 | 0.2 | 83% 
+20 different holiday photos in one group | 20 | 20 | 5.0 | 5.0 | 0% 
+A photo Ali got is sent on by others, 5 times | 6 | 1 | 1.5 | 0.2 | 83% 
+Ali sends a received PDF on to 4 chats | 5 | 1 | 10.0 | 2.0 | 80% 
+Two people who do not know each other send the same PDF | 2 | 1 | 4.0 | 2.0 | 50% 
+Price list edited 3 times, same name | 3 | 3 | 3.0 | 3.0 | 0% 
+Same gallery photo picked again, app remembers it | 3 | 1 | 0.8 | 0.2 | 67% 
+Same gallery photo sent from two phones, each shrinks it | 2 | 2 | 0.5 | 0.5 | 0% 
+Saved picture sent back unchanged | 2 | 1 | 0.5 | 0.2 | 50% 
+Screenshot of a picture Ali already has | 2 | 2 | 0.7 | 0.7 | 0% 

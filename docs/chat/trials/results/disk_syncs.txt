@@ -1,0 +1,2 @@
+synchronous=normal: 6 disk syncs for 100 saves
+synchronous=full: 107 disk syncs for 100 saves

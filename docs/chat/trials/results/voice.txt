@@ -1,0 +1,9 @@
+kbps | 2 minutes as .aac | as .m4a
+24 | 0.38 MB | 0.38 MB
+32 | 0.50 MB | 0.50 MB
+48 | 0.74 MB | 0.73 MB
+64 | 0.98 MB | 0.98 MB
+32 kbps: 2814 frames, 120.06 seconds
+cut .aac, trimmed to whole frames, plays with no error: 200 of 200
+cut .aac, not trimmed, plays with no error: 3 of 200
+cut .m4a, plays: 0 of 200
