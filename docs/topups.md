@@ -78,3 +78,6 @@ Roles and permissions (`docs/roles-permissions.md`) go live in the same release.
 5. Deploy the Edge Function `admin-reset-password` (it now checks the "Reset a member's password" permission).
 6. Merge the website change. Each Super Admin sets a points PIN in the phone app (needed for every top-up).
 7. Build the phone app on your computer (`cd mobile && flutter analyze && flutter test`).
+8. Later database steps, in order: `supabase/migrations/015_elements_as_tier.sql`, then
+   `supabase/migrations/016_member_card.sql` (display name and card design, see `docs/roles-permissions.md`). Run 016
+   before shipping an app version that uses them.

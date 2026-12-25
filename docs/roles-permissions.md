@@ -57,6 +57,24 @@ code. Element statistics should leave them out. If one stops being a Super Admin
 rewords three: "Change a member's element", "Use promo codes for their element on My offers" and "See, add and turn
 promo codes on or off, and choose their elements".
 
+## Member card: display name and card design
+
+Database step `supabase/migrations/016_member_card.sql`, run after 015 (safe to run again; run it again if 013, 014
+or 015 is ever re-run).
+
+- **Display name** (`profiles.display_name`, optional): 1 to 30 characters, no hidden or text-direction characters, no
+  "Earth Card". Set with `set_display_name(new_name)`; extra spaces are removed, and empty goes back to the registered
+  name. Points screens, history and admin lists keep showing the **registered** name, so nobody can pose as someone else.
+- **Card design** (`profiles.card_design`, default `deep_sky`): `deep_sky`, `open_sky`, `my_element`, `clean_white` or
+  `earth_night`. Set with `set_card_design(new_design)`. Accounts with no single element (Super Admin) can't choose
+  `my_element`; the app shows `deep_sky` if the element goes away later.
+
+**Registered name:** from this step members (admins and Super Admins too) can't change their own registered name after
+joining; only the database owner can, in the SQL Editor. They can still change their phone. Run 016 again after
+re-running any earlier step or `schema.sql`.
+
+Members can't write either column directly. Tests: `supabase/tests/run_member_card_tests.sh`.
+
 ## Tests
 
 `supabase/tests/run_points_tests.sh` runs `test_permissions.py` (90 checks, with promo codes by element) with the points and top-up tests;
