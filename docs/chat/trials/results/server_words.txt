@@ -1,0 +1,7 @@
+first plan: 55127 of 100000 stories end right
+    keeps a message that was deleted for good or is from before a rejoin 44873
+improved, without the loaded-part rule: 95887 of 100000 stories end right
+    has a hole: a message is missing 4113
+improved, without the older-page rule: 99997 of 100000 stories end right
+    shows old words of an edited or deleted message 3
+improved plan: 100000 of 100000 stories end right

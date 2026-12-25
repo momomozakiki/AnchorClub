@@ -1,0 +1,48 @@
+hide+voice+crash, without startup_check: 18 of 1000 right
+     826 a picture or voice message could not be sent: its file is gone (first in story 100000)
+     793 a broken unsent recording (first in story 100000)
+     634 a file with no record (first in story 100000)
+     361 half files left (first in story 100001)
+     161 recording files left over (first in story 100000)
+     94 an erased file came back (first in story 100009)
+     34 a cancelled recording is still there (first in story 100000)
+     11 server still holds files (first in story 100041)
+hide+voice+crash, without file_first: 48 of 1000 right
+     952 a picture or voice message could not be sent: its file is gone (first in story 100000)
+     9 server still holds files (first in story 100150)
+hide+voice+crash, without ack_after_commit: 406 of 1000 right
+     574 a message is missing on a phone (first in story 100000)
+     449 server still holds files (first in story 100000)
+hide+voice+crash, without frames: 409 of 1000 right
+     466 a broken unsent recording (first in story 100000)
+     213 a broken voice file (first in story 100000)
+hide+voice+crash, without no_erase_while_sending: 513 of 1000 right
+     487 a picture or voice message could not be sent: its file is gone (first in story 100000)
+hide+voice+crash, without one_transaction: 838 of 1000 right
+     99 server still holds files (first in story 100012)
+     70 sent and still offered as unsent (first in story 100000)
+hide+voice+crash, without removal_once: 858 of 1000 right
+     142 server still holds files (first in story 100018)
+hide+voice+crash, without copy_not_move: 872 of 1000 right
+     128 Send was pressed, and the voice message is in no chat (first in story 100009)
+hide+voice+crash, without strip_waiting: 888 of 1000 right
+     99 a file the club removed for good is still there (first in story 100010)
+     77 a file with no record (first in story 100010)
+hide+voice+crash, without say_not_needed: 912 of 1000 right
+     88 server still holds files (first in story 100025)
+hide+voice+crash, without ack_all_pointers: 924 of 1000 right
+     76 server still holds files (first in story 100000)
+hide+voice+crash, without erase_marks: 942 of 1000 right
+     58 an erased file came back (first in story 100019)
+hide+voice+crash+damage, without journal: 100 of 1000 right
+     878 own message vanished (first in story 100000)
+     406 a message is missing on a phone (first in story 100000)
+     106 Send was pressed, and the voice message is in no chat (first in story 100000)
+     94 server still holds files (first in story 100001)
+     62 a message I deleted came back (first in story 100016)
+hide+voice+crash+damage, without acts_in_journal: 844 of 1000 right
+     156 a message I deleted came back (first in story 100000)
+hide+voice+crash+damage, without redo: 915 of 1000 right
+     85 a picture or voice message could not be sent: its file is gone (first in story 100001)
+hide+voice+crash+damage, without one_id: 992 of 1000 right
+     8 Send was pressed, and the voice message is in no chat (first in story 100009)

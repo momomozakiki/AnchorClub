@@ -4,8 +4,10 @@
 code or the database unless section 12 lists it. Build nothing until the owner asks.
 
 **[decided]** the owner said it. **[suggested]** not answered yet: ask before building on it. Look, layout, colours and where
-Chat sits in the menu come from the owner's own app design. How this plan was tested, with numbers and sources:
-[chat-checks.md](chat-checks.md), only needed when you want to change a rule.
+Chat sits in the menu come from the owner's own app design.
+
+This file is all you need to build. The folder [chat/](chat/README.md) has the rest, one file per question: why something was decided,
+what was tested and how to run it again, weak points in today's code, the backup for later, other chat apps, sources.
 
 ## 1. The idea in five lines
 
@@ -26,11 +28,12 @@ Chat sits in the menu come from the owner's own app design. How this plan was te
 | D5 | A person's delete removes only the pointer. Files are never deleted automatically | [decided] |
 | D6 | An admin can fully remove any image or document, harmful or not. Voice messages follow the same rule | [decided] |
 | D7 | Voice messages, **2 minutes at most**. At 2 minutes recording stops, keeps what was said, and waits for Send or Cancel | [decided] |
-| D8 | Voice and video calls stay out | [suggested] |
-| D9 | Phone app first. A website can't keep a lasting folder (section 9) | [suggested] |
-| D10 | Waiting on the server: words 30 days at most, files 14 days, then dropped | [suggested] |
-| D11 | The server keeps facts without words for 12 months: message id, sender, time, fingerprints | [suggested] |
-| D12 | A report puts a copy of the reported message on the server until it is handled (F6). The one exception to D3 | [suggested] |
+| D8 | **A lost phone means lost chats** in the first version. A backup to the member's own Google Drive is for later (section 13) | [decided] |
+| D9 | Voice and video calls stay out | [suggested] |
+| D10 | Phone app first. A website can't keep a lasting folder (section 9) | [suggested] |
+| D11 | Waiting on the server: words 30 days at most, files 14 days, then dropped | [suggested] |
+| D12 | The server keeps facts without words for 12 months: message id, sender, time, fingerprints | [suggested] |
+| D13 | A report puts a copy of the reported message on the server until it is handled (F6). The one exception to D3 | [suggested] |
 
 ## 3. Words used here
 
@@ -70,7 +73,7 @@ The Developer has all. Traps, checked in the code on 25 December: `permission_ke
 Not the cache folder: both systems may empty it.
 
 ```sql
-create table meta(k text primary key, v integer) without rowid;         -- removed_after, last safety copy
+create table meta(k text primary key, v any) without rowid;             -- phone id, removed_after, last safety copy
 create table chats(id text primary key, name text, stay text, state text not null,
   after_no integer not null default 0, gone_after integer not null default 0, read_no integer not null default 0);
 create table people(id text primary key, name text, element text, card_id text, staff integer not null default 0) without rowid;
@@ -276,7 +279,12 @@ erasure a Super Admin sends one "remove everything from this person" event.
 the same account. Unsent recordings are kept too.
 
 **F14 New, lost or second phone.** A new phone starts empty and my other phone shows "A new phone was added". At most 2 phones. **A lost phone, or the
-app uninstalled, means lost chats** until a backup exists (section 13). Say so before they uninstall or change phones.
+app removed, means lost chats** (D8). An app isn't told before it is removed, so warn earlier, in these places:
+
+- the first time chat opens, with one button "I understand", and always in chat settings: "Your chats are kept only on this phone. If you lose it,
+  change it or remove the app, they are gone, and the club can't bring them back."
+- at sign-in on a second phone: "Your old chats stay on your other phone. Save what you need before you stop using it."
+- at log out with "Remove them" (F13). "Save to phone" on a photo or document keeps a copy outside the app.
 
 ## 11. Security and speed
 
@@ -301,7 +309,7 @@ GitHub Pages has no security headers and a shared address; the phone app keeps i
 
 **Say it honestly:** while a message waits, whoever runs the database can read it. Don't call chat "encrypted" or "private".
 
-**Speed.** The database takes 1 to 3 ms; the distance to Ireland costs about 175 ms a trip. So: open chats from the phone with no trip; one pull for
+**Speed.** The database takes 1 to 2 ms; the distance to Ireland costs about 175 ms a trip. So: open chats from the phone with no trip; one pull for
 all chats, one push, acks in one bundle; after a lost connection wait 1, 2, 4 up to 30 seconds plus a random part; never two pulls at once; draw only what is
 on the screen; load 50 at a time. Goals on a mid-range phone: open a chat under 0.3 s, own message at once, "sent" under 1 s, 100
 waiting messages under 2 s, a voice message starts playing under 0.3 s.
@@ -316,8 +324,8 @@ waiting messages under 2 s, a voice message starts playing under 0.3 s.
 
 Alerts need a Google Firebase account and an Apple developer account. Stores ask for report and block, terms before posting, a
 published contact, and a statement on recorded sound. Database tests run on a throwaway local Postgres; live signals and files need a
-separate Supabase test project with made-up members. Keep both phone backups off for the `chat/` folder until a backup is designed: its key
-stays in the old phone.
+separate Supabase test project with made-up members. Keep both phones' automatic backups off for the app's `chat/` folder: its key
+stays in the old phone, so the copy couldn't be opened.
 
 | Need | Exists today in |
 |---|---|
@@ -331,10 +339,21 @@ stays in the old phone.
 Members can read only their own `profiles` row, so names come from the chat functions: name, element, Earth Card ID, Staff mark. Never a
 phone number or email.
 
-## 13. Still open (ask the owner)
+## 13. For later, and still open
 
-1. **A member loses their phone: what should happen to their chats?** Accept that they are gone, plan a backup to the member's own Google Drive or iCloud,
-   or keep words on the server ([chat-checks.md](chat-checks.md), section 7).
+**Later: a backup to the member's own Google Drive** [decided as a future plan, not designed]. The first version builds none of it, but keeps these
+true, so that it can be added without a rebuild. The reasons are in [chat/backup-later.md](chat/backup-later.md).
+
+- `copy.db` and `files/` together are the whole chat. Keep no chat data in the app's settings or anywhere else.
+- A file's name is its print and never changes, so a backup can send only what is new.
+- The phone's own key never leaves the phone, and no id, print or file name is made from it. A backup gets its own key.
+- The phone's id is a random number kept in `chat.db`, not taken from the device, so a new phone can take a lost phone's place.
+- A phone always asks from its own numbers (`after_no`, `gone_after`, `removed_after`), so an older copy catches up by itself.
+- The database carries its version, and every upgrade step works on an old copy.
+
+**Ask the owner:**
+
+1. When the backup's turn comes: iPhone members, Google Drive too or iCloud? The owner named only Google Drive.
 2. Everything marked [suggested], when its stage comes.
 3. How members install the app on Android and iPhone.
 4. End-to-end encryption: not designed. It hides waiting messages from whoever runs the server and makes a second phone harder.
@@ -345,4 +364,8 @@ phone number or email.
 ## 14. How to work on this
 
 Work on the chat's own branch, never merge to `main` without the owner's yes, `[skip ci]` in commit messages. Plan and check first; if a rule
-here looks wrong, say so before building it. When something is built, change its status here in the same pull request.
+here looks wrong, say so before building it. After changing a rule, run `python docs/chat/trials/run_all.py`. When something is built, change its
+status here in the same pull request.
+
+Before a merge: Tailwind reads every text file in the repository for class names, so words in `docs/` can add a few unused style rules to the
+site. `@source not "../docs";` in `src/index.css` stops that.

@@ -1,7 +1,7 @@
 # Chat: how the plan was checked
 
-Read this only to change a rule in [chat.md](chat.md). Rule numbers (D, P, R, F) are the ones there. 25 December 2026. All tests used
-throwaway scripts that aren't in this repository. **Not tested:** a real phone, live Supabase, any app code.
+Read this only to change a rule in [chat.md](../chat.md). Rule numbers (D, P, R, F) are the ones there. 25 December 2026. The tests are
+in [trials/](trials/README.md) and can be run again. **Not tested:** a real phone, live Supabase, any app code.
 
 ## 1. What the new plan changed from the second version
 
@@ -32,10 +32,10 @@ throwaway scripts that aren't in this repository. **Not tested:** a real phone, 
 
 Random stories with 3 phones, 2 chats, up to 70 acts: write, photo, record, cancel, delete, erase, full removal, sync, daily copy. The app is
 killed at random at 28 marked points between the steps. Extra sets add a full phone, a full database, and random damage to the
-database file. **20,000 of 20,000 ended right:** no message, file or recording lost or doubled, no record without a file, no file without a record,
+database file. **20,000 of 20,000 ended right** ([output](trials/results/store.txt)): no message, file or recording lost or doubled, no record without a file, no file without a record,
 nothing deleted that came back, nothing left on the server.
 
-Each rule switched off, 1,000 stories each:
+Each rule switched off, 1,000 stories each ([output](trials/results/store_rules_off.txt)):
 
 | Rule off | Went wrong | What happened |
 |---|---|---|
@@ -91,12 +91,13 @@ A made-up club: 200 members, 12 groups of 50, 600 files a month for a year, half
 | Average phone | 1.1 GB | small, needs a connection | 0.7 GB |
 | Downloads a month | 18 GB | depends | 11.5 GB |
 
-Saved on the phone: 14% with few repeats, 36% with half, 55% with many; 83% for one poster in six groups; nothing for 20 new photos.
+Saved on the phone: 14% with few repeats, 36% with half, 57% with many; 83% for one poster in six groups; nothing for 20 new photos.
 People who miss a file that waits 3, 7, 14 or 30 days: 9.4%, 4.3%, 1.8%, 0.5%. With no waiting copy at all, 41% of files never arrive in 30 days.
 Free plan: about 260 files a month in groups of 50. Pro (US$25): about 13,000.
 
-Trial database with 995,500 messages, one user, and the slowest 5% with 20 at once: send to a group of 50 1.1 and 14 ms; pull 100 of 2,000
-3.3 and 33 ms; pull with nothing new 0.4 and 3 ms; ack 0.2 and 2 ms. Supabase's free server is smaller. Singapore to Ireland is about 175 ms a
+Trial database that remembers 1,000,000 messages, the middle time for one user, and the slowest 5% with 20 at once: send to a group of 50, 0.8 and
+12 ms; pull 100 of 2,000 waiting, 1.8 and 15 ms; pull with nothing new, 0.4 and 4 ms; ack, 0.2 and 2 ms. One remembered message takes 229 bytes. Supabase's
+free server is smaller. Singapore to Ireland is about 175 ms a
 trip (published figure).
 
 ## 7. The other way: words on the server for 12 months
@@ -112,13 +113,4 @@ rules (100,000 random stories; without them 45% ended wrong):
 
 ## 8. Sources
 
-- SQLite: [write-ahead log](https://www.sqlite.org/wal.html), [how a database gets damaged](https://www.sqlite.org/howtocorrupt.html),
-  [files inside or outside](https://www.sqlite.org/intern-v-extern-blob.html) (faster outside above about 100 KB; a 2011 test on a PC)
-- drift: [encryption](https://drift.simonbinder.eu/docs/platforms/encryption/) (it now points to SQLite3MultipleCiphers),
-  [testing upgrades](https://drift.simonbinder.eu/migrations/tests/)
-- Voice: [Android formats](https://developer.android.com/media/platform/supported-formats),
-  [Android, sharing the microphone](https://developer.android.com/media/platform/sharing-audio-input),
-  [record](https://pub.dev/packages/record), [just_audio](https://pub.dev/packages/just_audio),
-  [Apple, interruptions](https://developer.apple.com/documentation/avfaudio/handling-audio-interruptions). The loss of sound from before a call is one
-  developer's [report in Apple's forum](https://developer.apple.com/forums/thread/781778), not Apple's own statement
-- Supabase: [deleting stored files](https://supabase.com/docs/guides/storage/management/delete-objects), and its pages on limits, broadcast and authorization
+In [sources.md](sources.md).
