@@ -8,7 +8,8 @@ python docs/chat/trials/run_all.py          about 3 minutes, shows the output
 python docs/chat/trials/run_all.py full     about 25 minutes, writes results/*.txt again
 ```
 
-Python 3.9 or newer is enough on Windows, Mac or Linux, with nothing to install. Three parts need more and are skipped when it is missing. On Windows, run
+Python 3.9 or newer is enough, with nothing to install. It has been run on Linux only, last from a fresh copy of this branch on 25 December 2026; Windows and Mac
+should work but haven't been tried. Three parts need more and are skipped when it is missing. On Windows, run
 those in WSL.
 
 | Program | Question | Needs | Result |
