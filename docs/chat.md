@@ -135,7 +135,7 @@ On iPhone keep the folder's protection at "until first unlock", or a pull with t
 | Safety copy | At most once a day, when the app opens: `VACUUM INTO` a new file, rename, then empty the journal. No space: keep the old copy and the journal |
 | New database version | Copy first. One step per version, each in one transaction together with `PRAGMA user_version`. Never drop and make again. An older app refuses to open a newer database. Test from every old version |
 
-## 6. Data on the server (next step is 016; 015 is the latest today)
+## 6. Data on the server (next step is 017; 016 is the latest today)
 
 | Table | Holds | Gone when |
 |---|---|---|

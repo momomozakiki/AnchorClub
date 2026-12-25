@@ -1,5 +1,5 @@
 -- TRIAL ONLY, never on a real project: the least that is needed to measure passing on (docs/chat.md, section 7).
--- Runs on a throwaway local Postgres after supabase/tests/supabase_stub.sql and supabase/schema.sql. Not the real step 016.
+-- Runs on a throwaway local Postgres after supabase/tests/supabase_stub.sql and supabase/schema.sql. Not a real database step.
 create schema realtime;                                        -- stand-in for Supabase's live signals
 create table realtime.messages(id uuid default gen_random_uuid(), inserted_at timestamp default now(), payload jsonb, event text,
   topic text, private boolean, extension text default 'broadcast', primary key(id, inserted_at));
