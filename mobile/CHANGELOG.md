@@ -2,6 +2,38 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.3.0+3] - 2026-12-25
+Test build, signed with the debug key. Not for giving to members.
+
+### Added
+- New look in the club's sky blue, with the new anchor logo and app icon.
+- A bar at the bottom with Top up, Scan, Home, Offers and Me. It stays on all five pages. The camera is on only while Scan is open.
+- Home shows your Earth Card, four shortcuts (Send, Receive, News, Offers) and your last five point movements. The eye button hides your balance everywhere in the app until you close it.
+- Top up: choose an amount and show the code to a club admin, then see your new balance. Admins choose between topping up a member, asking for stock, and their own points.
+- News from the club, with links that open in your browser.
+- My offers: the promo codes for your element, with Redeem.
+- Display name: choose the name on your own card. Other members still see your registered name and Earth Card ID when points move.
+- Card design: choose one of five looks for your card.
+
+### Changed
+- Me is a page of its own, in sections: My card, Points, Club, Admin and Account. Log out asks first.
+- History is grouped by day.
+- When something is switched off, a tap on it says why. Without a points PIN, Send leads you to setting one.
+
+### Fixed
+- After paying a scanned code, the balance on Home is up to date straight away.
+- A code used in its last seconds no longer says it expired. "Expired" is shown only when the club's server says so, and if the app can't check, it tells you to look at History.
+- Paying, topping up or giving stock again after a lost connection can't move the points twice. The app says when something may have gone through.
+- A payment that is under way can't be changed or left halfway.
+- Leaving while a code is being made cancels it. If a Send code couldn't be cancelled, the app says when your points come back.
+- Home and Admin say when the figures or the list may be old.
+- Admins without permission to top up members can no longer end up paying from their own points through "Scan a member's code".
+- News links that hide their real address behind an @ are shown as plain text.
+- The camera stops when the app goes to the background.
+
+### Needs
+- Display name and Card design work after database step `016_member_card.sql`. Until then the app says they aren't switched on yet.
+
 ## [0.2.0+2] - 2026-12-25
 Test build, signed with the debug key. Not for giving to members.
 

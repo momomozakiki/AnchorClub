@@ -1,0 +1,84 @@
+import 'dart:async';
+
+import 'package:anchorclub_mobile/main.dart';
+import 'package:anchorclub_mobile/src/app_scope.dart';
+import 'package:anchorclub_mobile/src/club_api.dart';
+import 'package:anchorclub_mobile/src/points_api.dart';
+import 'package:anchorclub_mobile/src/screens/scan_screen.dart';
+import 'package:anchorclub_mobile/src/theme.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fake_club_api.dart';
+
+class FakeAuth implements AuthGate {
+  FakeAuth({bool signedIn = false}) : _in = signedIn;
+  final _ctrl = StreamController<bool>.broadcast();
+  bool _in;
+
+  @override
+  bool get signedIn => _in;
+
+  @override
+  Stream<bool> get changes => _ctrl.stream;
+
+  @override
+  Future<String?> signIn(String email, String password) async {
+    if (password != 'secret') return 'Invalid login credentials';
+    _in = true;
+    _ctrl.add(true);
+    return null;
+  }
+
+  @override
+  Future<void> signOut() async {
+    _in = false;
+    _ctrl.add(false);
+  }
+}
+
+/// One screen on its own.
+Widget wrap(PointsApi api, Widget child, {ClubApi? club}) =>
+    AppScope(api: api, club: club, child: MaterialApp(theme: buildTheme(), home: child));
+
+/// The whole app, signed in unless [auth] says otherwise, with a stand-in for the camera.
+Widget app(PointsApi api, {ClubApi? club, AuthGate? auth, ScannerBuilder? scanner}) => AnchorClubApp(
+      api: api,
+      club: club ?? FakeClubApi(),
+      auth: auth ?? FakeAuth(signedIn: true),
+      scanner: scanner ?? (_) => const FakeCamera(),
+    );
+
+class FakeCamera extends StatelessWidget {
+  const FakeCamera({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+}
+
+/// Opens the app at the size of a usual phone, unless the test chose a size itself.
+Future<void> start(WidgetTester tester, PointsApi api, {ClubApi? club, ScannerBuilder? scanner}) async {
+  if (tester.view.devicePixelRatio != 1) {
+    tester.view.physicalSize = const Size(412, 892);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+  await tester.pumpWidget(app(api, club: club, scanner: scanner));
+  await tester.pumpAndSettle();
+}
+
+/// Scrolls to it when needed, then taps it.
+Future<void> tapKey(WidgetTester tester, String key) async {
+  final target = find.byKey(Key(key));
+  if (target.evaluate().isEmpty) await tester.scrollUntilVisible(target, 200, scrollable: find.byType(Scrollable).first);
+  if (target.hitTestable().evaluate().isEmpty) await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target, warnIfMissed: false);
+  await tester.pumpAndSettle();
+}
+
+/// The phone's back button.
+Future<void> back(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+}

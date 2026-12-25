@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../app_scope.dart';
 import '../format.dart';
 import '../points_api.dart';
+import '../theme.dart';
+import '../widgets.dart';
 
 /// Shows what a scanned code will do, from the server, before anything moves.
 ///
@@ -24,6 +26,9 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
   PointsResult? _preview;
   PointsResult? _done;
   bool _busy = false;
+
+  /// What was sent, for the answer and for a retry.
+  String? _sent;
 
   /// For an admin on a Receive code: top up (true) or pay from my own points (false).
   bool _topUp = true;
@@ -47,16 +52,24 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
     return action ?? 'pay';
   }
 
+  /// After a lost answer only the same payment can be repeated safely, so the choice is fixed then.
+  bool get _fixed => _busy || _key.unsure;
+
+  String _currentMode(PointsResult p) => _fixed || _done != null ? _sent! : _mode(p);
+
   Future<void> _confirm() async {
     final p = _preview!;
     final api = AppScope.apiOf(context);
-    final mode = _mode(p);
+    final mode = _currentMode(p);
     final needsPin = mode != 'collect';
     if (needsPin && !RegExp(r'^\d{6}$').hasMatch(_pin.text)) {
       showMessage(context, 'Enter your 6-digit points PIN.');
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _sent = mode;
+      _busy = true;
+    });
     final PointsResult r;
     switch (mode) {
       case 'collect':
@@ -74,30 +87,62 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       _busy = false;
       if (r.ok) _done = r;
     });
-    if (!r.ok) showMessage(context, r.message);
+    // A lost connection is explained above the button, where it stays.
+    if (!r.ok && r.error != 'network') showMessage(context, r.message);
+  }
+
+  /// Where to see whether the points moved. Points a Super Admin creates are not in their own History.
+  String _whereToLook(PointsResult p) =>
+      p['is_super_admin'] == true && (_sent == 'top_up' || _sent == 'give_stock') ? 'the member\'s points in Admin' : 'History';
+
+  /// Back or Cancel while [PopScope] holds this screen.
+  Future<void> _tryToLeave() async {
+    if (_busy) {
+      showMessage(context, 'Please wait for the answer.');
+      return;
+    }
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Leave without an answer?'),
+        content: Text('This may have gone through. Look at ${_whereToLook(_preview!)} first, before you do it again '
+            'another way. Trying again on this screen is safe.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Leave')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay')),
+        ],
+      ),
+    );
+    if (leave == true && mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final p = _preview;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Confirm')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: p == null
+    return PopScope(
+      canPop: !_fixed,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _tryToLeave();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Confirm')),
+        body: p == null
             ? const Center(child: CircularProgressIndicator())
-            : !p.ok
-                ? _message(p.message, ok: false)
-                : _done != null
-                    ? _doneMessage(p, _done!)
-                    : _ask(p),
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                children: !p.ok
+                    ? [_message(p.message, ok: false)]
+                    : _done != null
+                        ? [_doneMessage(p, _done!)]
+                        : _ask(p),
+              ),
       ),
     );
   }
 
   Widget _doneMessage(PointsResult p, PointsResult done) {
     final amount = formatPoints(p['amount'] as num);
-    switch (_mode(p)) {
+    switch (_currentMode(p)) {
       case 'collect':
         return _message('Collected $amount points from ${p['other']}.', ok: true, balance: done['balance'] as num?);
       case 'give_stock':
@@ -114,22 +159,23 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
     }
   }
 
-  Widget _message(String text, {required bool ok, num? balance, String? extra}) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _message(String text, {required bool ok, num? balance, String? extra}) => ResultView(
+        icon: ok ? Icons.check : Icons.priority_high,
+        button: 'Done',
+        onButton: () => Navigator.of(context).pop(true),
         children: [
-          Icon(ok ? Icons.check_circle : Icons.error_outline, size: 64),
-          const SizedBox(height: 12),
-          Text(text, key: const Key('confirm-result'), textAlign: TextAlign.center),
-          if (balance != null) Text('Balance now: ${formatPoints(balance)} points', textAlign: TextAlign.center),
+          Text(text,
+              key: const Key('confirm-result'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          if (balance != null) Text('Balance now: ${balanceText(context, balance)} points', textAlign: TextAlign.center),
           if (extra != null) Text(extra, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Done')),
         ],
       );
 
-  Widget _ask(PointsResult p) {
-    final mode = _mode(p);
+  List<Widget> _ask(PointsResult p) {
+    final mode = _currentMode(p);
     final amount = formatPoints(p['amount'] as num);
     final note = p['note'] as String?;
     final superAdmin = p['is_super_admin'] == true;
@@ -148,35 +194,51 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       'give_stock' => 'You create these points as the admin\'s top-up stock. They can only use it to top up members.',
       _ => 'Check the name and amount. Points sent to the wrong member can\'t be taken back.',
     };
-    return ListView(
-      children: [
-        Text(action, key: const Key('confirm-title'), style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 8),
-        Text(mode == 'collect' ? 'From ${p['other']}' : 'To ${p['other']}'),
-        if (note != null && note.isNotEmpty) Text('Note: $note'),
-        if (p['action'] == 'pay' && p['can_top_up'] == true) ...[
-          const SizedBox(height: 12),
-          SegmentedButton<bool>(
-            key: const Key('topup-or-pay'),
-            segments: [
-              ButtonSegment(value: true, label: Text(superAdmin ? 'Top up' : 'Top up from stock')),
-              const ButtonSegment(value: false, label: Text('Pay from my points')),
-            ],
-            selected: {_topUp},
-            onSelectionChanged: (v) => setState(() => _topUp = v.first),
-          ),
-        ],
-        const SizedBox(height: 8),
-        Text(explain),
-        if (mode != 'collect') PinField(key: const Key('pin'), controller: _pin),
-        const SizedBox(height: 20),
-        FilledButton(
-          key: const Key('confirm'),
-          onPressed: _busy ? null : _confirm,
-          child: Text(action),
+    return [
+      SoftCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(action,
+              key: const Key('confirm-title'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, fontFeatures: tabular)),
+          const SizedBox(height: 8),
+          // The server's own text, always with the registered name and Earth Card ID No.
+          Text(mode == 'collect' ? 'From ${p['other']}' : 'To ${p['other']}',
+              textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (note != null && note.isNotEmpty) Text('Note: $note', textAlign: TextAlign.center),
+        ]),
+      ),
+      if (p['action'] == 'pay' && p['can_top_up'] == true) ...[
+        SegmentedButton<bool>(
+          key: const Key('topup-or-pay'),
+          segments: [
+            ButtonSegment(value: true, label: Text(superAdmin ? 'Top up' : 'Top up from stock')),
+            const ButtonSegment(value: false, label: Text('Pay from my points')),
+          ],
+          selected: {_topUp},
+          onSelectionChanged: _fixed ? null : (v) => setState(() => _topUp = v.first),
         ),
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        const SizedBox(height: 14),
       ],
-    );
+      Text(explain),
+      const SizedBox(height: 14),
+      if (mode != 'collect') PinField(key: const Key('pin'), controller: _pin, enabled: !_busy),
+      const SizedBox(height: 20),
+      if (_busy)
+        const Padding(padding: EdgeInsets.only(bottom: 14), child: LinearProgressIndicator())
+      else if (_key.unsure)
+        NoticeCard(
+          'We couldn\'t reach AnchorClub, so this may have gone through. Trying again on this screen is safe: '
+          'the points can\'t move twice. If you leave, look at ${_whereToLook(p)} first.',
+          textKey: const Key('unsure'),
+          icon: Icons.cloud_off_outlined,
+        ),
+      FilledButton(
+        key: const Key('confirm'),
+        onPressed: _busy ? null : _confirm,
+        child: Text(action, textAlign: TextAlign.center),
+      ),
+      TextButton(onPressed: _busy ? null : () => Navigator.of(context).maybePop(), child: const Text('Cancel')),
+    ];
   }
 }

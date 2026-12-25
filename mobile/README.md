@@ -1,6 +1,6 @@
 # AnchorClub phone app
 
-Flutter app for AnchorClub members: balance, Receive and Send QR codes, scanning, history and admin tools for points.
+Flutter app for AnchorClub members: Earth Card and balance, Top up, Receive and Send QR codes, scanning, history, News, offers, and admin tools for points. News posts and promo codes are written on the website.
 How transfers and their security work: [docs/points-transfers.md](../docs/points-transfers.md).
 
 ## Run
@@ -15,8 +15,13 @@ The key is the public (anon or publishable) key, the same one the website uses. 
 flutter analyze
 flutter test
 ```
-The tests use a fake server (`test/fake_api.dart`), so they need no network.
+The tests use a fake server (`test/fake_api.dart`, `test/fake_club_api.dart`), so they need no network.
 This app is not built on GitHub Actions; build it on your own computer.
+
+## Look and pictures
+- Colours are in `lib/src/theme.dart` and come from [docs/brand/colours.md](../docs/brand/colours.md). The design is in `docs/design/app-redesign/`.
+- Each Earth Card design is one file in `lib/src/cards/` and one line in `card_designs.dart`. The database keeps its own list of allowed designs.
+- The app icon is made from the pictures in `assets/icon/`. How to make it again is written in `pubspec.yaml`.
 
 ## Build the APK
 From the `mobile` folder, in Windows PowerShell:

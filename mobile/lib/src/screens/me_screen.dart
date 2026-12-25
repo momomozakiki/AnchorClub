@@ -1,0 +1,141 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../access.dart';
+import '../cards/card_designs.dart';
+import '../display_name.dart';
+import '../element.dart';
+import '../format.dart';
+import '../member_data.dart';
+import '../theme.dart';
+import '../widgets.dart';
+
+/// The Me tab: who is signed in, and their settings in sections.
+class MeScreen extends StatelessWidget {
+  const MeScreen({
+    super.key,
+    required this.access,
+    required this.data,
+    required this.onDisplayName,
+    required this.onCardDesign,
+    required this.onHistory,
+    required this.onPin,
+    required this.onNews,
+    required this.onOffers,
+    required this.onAdmin,
+    required this.signOut,
+  });
+
+  final Access access;
+  final MemberData data;
+  final VoidCallback onDisplayName;
+  final VoidCallback onCardDesign;
+  final VoidCallback onHistory;
+  final VoidCallback onPin;
+  final VoidCallback onNews;
+  final VoidCallback onOffers;
+  final VoidCallback onAdmin;
+  final Future<void> Function() signOut;
+
+  Future<void> _logOut(BuildContext context) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('You will need your email and password to log in again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay')),
+          FilledButton(key: const Key('log-out-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Log out')),
+        ],
+      ),
+    );
+    if (sure == true) await signOut();
+  }
+
+  @override
+  Widget build(BuildContext context) => TabList(children: [
+        const TabTitle('Me'),
+        SoftCard(child: _who()),
+        ..._section('My card', [
+          MenuRow(
+              key: const Key('change-name'),
+              icon: Icons.badge_outlined,
+              title: 'Display name',
+              value: data.shownName,
+              onTap: onDisplayName),
+          MenuRow(
+              key: const Key('card-design'),
+              icon: Icons.palette_outlined,
+              title: 'Card design',
+              value: cardDesignOf(data.cardDesign, data.cardElement).label,
+              onTap: onCardDesign),
+        ]),
+        ..._section('Points', [
+          MenuRow(key: const Key('history'), icon: Icons.history, title: 'History', onTap: onHistory),
+          MenuRow(
+              key: const Key('pin'),
+              icon: Icons.lock_outline,
+              title: 'Points PIN',
+              value: access.pinSet ? 'Set' : 'Not set',
+              blocked: access.pinBlocked,
+              onTap: onPin),
+        ]),
+        ..._section('Club', [
+          MenuRow(key: const Key('me-news'), icon: Icons.newspaper, title: 'News', blocked: access.newsBlocked, onTap: onNews),
+          MenuRow(
+              key: const Key('me-offers'),
+              icon: Icons.confirmation_number_outlined,
+              title: 'My offers',
+              blocked: access.offersBlocked,
+              onTap: onOffers),
+        ]),
+        if (access.canOpenAdmin)
+          ..._section('Admin', [
+            MenuRow(key: const Key('admin'), icon: Icons.admin_panel_settings_outlined, title: 'Admin tools', onTap: onAdmin),
+          ]),
+        ..._section('Account', [
+          MenuRow(
+              key: const Key('registered-name'),
+              icon: Icons.person_outline,
+              title: 'Registered name',
+              subtitle: registeredNameNote,
+              value: data.registeredName),
+        ]),
+        const SizedBox(height: 10),
+        SoftCard.list(
+          child: MenuRow(key: const Key('log-out'), icon: Icons.logout, title: 'Log out', onTap: () => _logOut(context)),
+        ),
+      ]);
+
+  List<Widget> _section(String title, List<Widget> rows) =>
+      [CardHeading(title), SoftCard.list(child: Column(children: withLines(rows)))];
+
+  Widget _who() {
+    final name = data.shownName.trim();
+    final e = data.cardElement;
+    const small = TextStyle(fontSize: 13, color: AppColors.mute, fontFeatures: tabular);
+    return Row(children: [
+      ExcludeSemantics(
+        child: CircleAvatar(
+          radius: 32,
+          backgroundColor: AppColors.blue,
+          child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+              textScaler: TextScaler.noScaling,
+              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Colors.white)),
+        ),
+      ),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(name, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          Text('Earth Card ID No. ${formatMemberNo(access.memberNo)}', style: small),
+          Text(
+              access.isSuperAdmin
+                  ? '${access.roleName}, all elements'
+                  : [if (e != null) 'Element: ${e.label}', if (access.isAdmin) 'Admin'].join(', '),
+              style: small),
+        ]),
+      ),
+      if (e != null) ExcludeSemantics(child: ElementCoin(e)),
+    ]);
+  }
+}

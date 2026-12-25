@@ -1,0 +1,81 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'theme.dart';
+import 'widgets.dart';
+
+/// The five places in the bottom bar, in order.
+enum BarItem {
+  topUp('Top up', Icons.add_circle_outline),
+  scan('Scan', Icons.qr_code_scanner),
+  home('Home', null),
+  offers('Offers', Icons.confirmation_number_outlined),
+  me('Me', Icons.person_outline);
+
+  const BarItem(this.label, this.icon);
+  final String label;
+  final IconData? icon;
+}
+
+/// The bottom bar, with Home raised in the middle.
+class BottomBar extends StatelessWidget {
+  const BottomBar({super.key, required this.current, required this.onTap});
+
+  final BarItem current;
+  final ValueChanged<BarItem> onTap;
+
+  static const _raised = 24.0;
+
+  @override
+  Widget build(BuildContext context) => Stack(alignment: Alignment.topCenter, children: [
+        // The raised part is inside this widget's own height, or taps on the top of the button would miss.
+        Padding(
+          padding: const EdgeInsets.only(top: _raised),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+                boxShadow: [BoxShadow(color: Color(0x4D10294F), blurRadius: 20, spreadRadius: -12, offset: Offset(0, -6))]),
+            child: Material(
+              color: Colors.white,
+              child: SafeArea(
+                top: false,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final item in BarItem.values) Expanded(child: _slot(item)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        // The Home slot below already has the label, so screen readers meet Home once.
+        ExcludeSemantics(
+          child: GestureDetector(
+            onTap: () => onTap(BarItem.home),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: AppColors.softShadow),
+              child: const AppLogo(size: 56, round: true),
+            ),
+          ),
+        ),
+      ]);
+
+  Widget _slot(BarItem item) {
+    final on = item == current;
+    final color = on ? AppColors.blue : AppColors.mute;
+    return Semantics(
+      button: true,
+      selected: on,
+      child: InkResponse(
+        key: Key('bar-${item.name}'),
+        onTap: () => onTap(item),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(height: 32, child: item.icon == null ? null : Icon(item.icon, size: 24, color: color)),
+            Text(item.label,
+                maxLines: 1,
+                style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: color)),
+          ]),
+        ),
+      ),
+    );
+  }
+}

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_scope.dart';
 import '../code_view.dart';
 import '../format.dart';
+import '../make_code.dart';
 
 /// "Receive": the member asks for an amount; the payer scans and confirms
 /// with their own PIN. An admin scanning it can also top it up from stock.
@@ -22,7 +23,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   final _note = TextEditingController();
   final _key = RequestKey();
   bool _busy = false;
-  ({String id, String qr, DateTime expires, int amount})? _code;
+  MadeCode? _code;
 
   Future<void> _make() async {
     final amount = parsePoints(_amount.text);
@@ -32,30 +33,20 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     }
     setState(() => _busy = true);
     final api = AppScope.apiOf(context);
-    final note = _note.text.trim().isEmpty ? null : _note.text.trim();
-    final r = widget.stock
-        ? await api.createStockRequest(amount, note, _key.value)
-        : await api.createRequest(amount, note, _key.value);
-    _key.after(r.ok ? null : r.error);
+    final r = await makeCode(
+      api: api,
+      key: _key,
+      amount: amount,
+      noteText: _note.text,
+      create: widget.stock ? api.createStockRequest : api.createRequest,
+      stillHere: () => mounted,
+    );
     if (!mounted) return;
-    setState(() => _busy = false);
-    if (!r.ok) {
-      showMessage(context, r.message);
-      return;
-    }
-    final qr = r['qr'] as String?;
-    if (qr == null) {
-      // The server made it on an earlier try but shows a code only once.
-      await api.cancel(r['code_id'] as String);
-      if (mounted) showMessage(context, 'The connection dropped. Please make the code again.');
-      return;
-    }
-    setState(() => _code = (
-          id: r['code_id'] as String,
-          qr: qr,
-          expires: DateTime.parse(r['expires_at'] as String).toLocal(),
-          amount: amount,
-        ));
+    setState(() {
+      _busy = false;
+      _code = r.code;
+    });
+    if (r.problem != null) showMessage(context, r.problem!);
   }
 
   @override
@@ -64,7 +55,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.stock ? 'Ask for top-up stock' : 'Receive points')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         child: code != null
             ? CodeView(
                 codeId: code.id,
@@ -87,6 +78,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(labelText: widget.stock ? 'Top-up stock to ask for' : 'Points to receive'),
                   ),
+                  const SizedBox(height: 14),
                   TextField(
                     key: const Key('note'),
                     controller: _note,

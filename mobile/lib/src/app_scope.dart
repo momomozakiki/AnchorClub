@@ -1,19 +1,40 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'club_api.dart';
+import 'format.dart';
 import 'points_api.dart';
 
-/// Hands the points API to every screen, so tests can use a fake one.
-class AppScope extends InheritedWidget {
-  const AppScope({super.key, required this.api, required super.child});
+/// Hands the points and club APIs to every screen, so tests can use fake ones.
+class AppScope extends InheritedNotifier<ValueNotifier<bool>> {
+  const AppScope({super.key, required this.api, this.club, ValueNotifier<bool>? balanceHidden, required super.child})
+      : super(notifier: balanceHidden);
 
   final PointsApi api;
 
-  static PointsApi apiOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<AppScope>()!.api;
+  /// Only null in tests of screens that don't use it.
+  final ClubApi? club;
+
+  static AppScope _of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!;
+
+  static PointsApi apiOf(BuildContext context) => _of(context).api;
+  static ClubApi clubOf(BuildContext context) => _of(context).club!;
+
+  /// True while the member keeps their balance hidden (the eye on the Earth Card).
+  static bool balanceHiddenOf(BuildContext context) => _of(context).notifier?.value ?? false;
+  static void toggleBalance(BuildContext context) {
+    final hidden = _of(context).notifier;
+    if (hidden != null) hidden.value = !hidden.value;
+  }
 
   @override
-  bool updateShouldNotify(AppScope oldWidget) => api != oldWidget.api;
+  bool updateShouldNotify(AppScope oldWidget) =>
+      api != oldWidget.api || club != oldWidget.club || super.updateShouldNotify(oldWidget);
 }
+
+/// The member's own balance as text, or dots while it is hidden. Every screen that shows a balance
+/// uses this, so hiding it on the card hides it everywhere.
+String balanceText(BuildContext context, num value) =>
+    AppScope.balanceHiddenOf(context) ? hiddenBalance : formatPoints(value);
 
 void showMessage(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
@@ -23,16 +44,18 @@ void showMessage(BuildContext context, String text) {
 
 /// A 6-digit PIN box: digits only, hidden.
 class PinField extends StatelessWidget {
-  const PinField({super.key, required this.controller, this.label = 'Points PIN', this.onSubmitted});
+  const PinField({super.key, required this.controller, this.label = 'Points PIN', this.enabled = true, this.onSubmitted});
 
   final TextEditingController controller;
   final String label;
+  final bool enabled;
   final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      enabled: enabled,
       obscureText: true,
       keyboardType: TextInputType.number,
       maxLength: 6,

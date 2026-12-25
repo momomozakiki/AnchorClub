@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:anchorclub_mobile/src/points_api.dart';
 
 /// A small in-memory stand-in for the server, enough to drive the screens.
@@ -7,6 +9,25 @@ class FakePointsApi implements PointsApi {
   bool isAdmin = false;
   bool isSuperAdmin = false;
   int stock = 0;
+  bool frozen = false;
+  bool approved = true;
+  bool transfersOn = true;
+  int maxPerTransfer = 5000000;
+
+  /// Null: a server from before step 014, which sends no list.
+  List<String>? permissions;
+  bool offline = false;
+
+  List<LedgerEntry> rows = [
+    LedgerEntry(
+      createdAt: DateTime(2026, 12, 18, 9, 30),
+      amount: -200,
+      balanceAfter: 800,
+      kind: 'transfer_out',
+      counterparty: 'Bob (Earth Card ID No. 00000002)',
+      note: 'Lunch',
+    ),
+  ];
   String pin = '135790';
   final calls = <String>[];
   final keys = <String>[];
@@ -14,25 +35,74 @@ class FakePointsApi implements PointsApi {
   Map<String, dynamic>? scanned; // what preview() answers
   bool dropNextCreate = false;
 
+  /// The server does the next points action, but its answer never arrives.
+  bool loseNextReply = false;
+
+  /// Holds pay(), making codes and adminAdjust() open until completed.
+  Completer<void>? gate;
+
+  /// What the next points action and my() answer instead, without doing anything.
+  PointsResult? refuseNext;
+  PointsResult? myAnswer;
+
+  bool historyDown = false;
+  bool adminDown = false;
+  bool statusDown = false;
+  PointsResult? cancelAnswer;
+
+  /// Codes past their time on the server's clock. As in the database, their row says "open" until my() closes them.
+  final pastTime = <String>{};
+
+  static const lost = 'Couldn\'t reach AnchorClub. Check your connection and try again.';
+  final _ops = <String, (String, PointsResult)>{};
+
+  /// One-time keys, as _pt_idem_begin does them: the PIN is not part of the request.
+  Future<PointsResult> _once(String key, String request, PointsResult Function() act) async {
+    keys.add(key);
+    await gate?.future;
+    final refusal = refuseNext;
+    refuseNext = null;
+    if (refusal != null) return refusal;
+    final earlier = _ops[key];
+    if (earlier != null && earlier.$1 != request) {
+      return _err('key_reused', 'This request key was already used for something else.');
+    }
+    final res = earlier?.$2 ?? act();
+    _ops[key] = (request, res);
+    if (loseNextReply) {
+      loseNextReply = false;
+      return _err('network', lost);
+    }
+    return res;
+  }
+
   PointsResult _err(String e, String m) => PointsResult.failure(e, m);
 
   @override
-  Future<PointsResult> my() async => PointsResult({
+  Future<PointsResult> my() async {
+    if (offline) return _err('network', 'No connection.');
+    if (myAnswer != null) return myAnswer!;
+    for (final id in pastTime) {
+      if (codes[id]?['status'] == 'open') codes[id]!['status'] = 'expired';
+    }
+    return PointsResult({
         'ok': true,
         'balance': balance,
-        'frozen': false,
-        'can_use': true,
+        'frozen': frozen,
+        'can_use': approved && !frozen,
         'member_no': 7,
         'name': 'Alice',
         'is_admin': isAdmin,
         'is_super_admin': isSuperAdmin,
         'stock': stock,
         'pin_set': pinSet,
-        'transfers_enabled': true,
-        'max_per_transfer': 5000000,
+        'transfers_enabled': transfersOn,
+        'max_per_transfer': maxPerTransfer,
+        'permissions': ?permissions,
         'daily_send_limit': 10000000,
         'sent_24h': 0,
       });
+  }
 
   @override
   Future<PointsResult> setPin(String password, String newPin) async {
@@ -45,6 +115,7 @@ class FakePointsApi implements PointsApi {
 
   Future<PointsResult> _create(String kind, int amount, String key) async {
     keys.add(key);
+    await gate?.future;
     final id = 'code-${codes.length + 1}';
     codes[id] = {'status': 'open', 'kind': kind, 'amount': amount};
     final res = {
@@ -106,11 +177,12 @@ class FakePointsApi implements PointsApi {
   @override
   Future<PointsResult> pay(String qr, String pin, String key) async {
     calls.add('pay');
-    keys.add(key);
-    if (pin != this.pin) return _err('wrong_pin', 'Wrong PIN. 4 tries left.');
-    final amount = scanned!['amount'] as int;
-    balance -= amount;
-    return PointsResult({'ok': true, 'amount': amount, 'balance': balance});
+    return _once(key, 'pay:$qr', () {
+      if (pin != this.pin) return _err('wrong_pin', 'Wrong PIN. 4 tries left.');
+      final amount = scanned!['amount'] as int;
+      balance -= amount;
+      return PointsResult({'ok': true, 'amount': amount, 'balance': balance});
+    });
   }
 
   @override
@@ -125,27 +197,24 @@ class FakePointsApi implements PointsApi {
   @override
   Future<PointsResult> cancel(String codeId) async {
     calls.add('cancel:$codeId');
+    if (cancelAnswer != null) return cancelAnswer!;
     codes[codeId]?['status'] = 'cancelled';
     return PointsResult({'ok': true});
   }
 
   @override
-  Future<String?> codeStatus(String codeId) async => codes[codeId]?['status'] as String?;
+  Future<String?> codeStatus(String codeId) async => statusDown ? null : codes[codeId]?['status'] as String?;
 
   @override
-  Future<List<LedgerEntry>> history() async => [
-        LedgerEntry(
-          createdAt: DateTime(2026, 12, 18, 9, 30),
-          amount: -200,
-          balanceAfter: 800,
-          kind: 'transfer_out',
-          counterparty: 'Bob (Earth Card ID No. 00000002)',
-          note: 'Lunch',
-        ),
-      ];
+  Future<List<LedgerEntry>> history() async {
+    if (offline || historyDown) throw Exception('offline');
+    return rows;
+  }
 
   @override
-  Future<List<AdminAccount>> adminAccounts() async => [
+  Future<List<AdminAccount>> adminAccounts() async {
+    if (adminDown) throw Exception('offline');
+    return [
         AdminAccount({
           'member_id': 'u1',
           'name': 'Alice',
@@ -157,13 +226,16 @@ class FakePointsApi implements PointsApi {
           'pin_set': true,
         }),
       ];
+  }
 
   @override
   Future<PointsResult> adminAdjust(String memberId, int amount, String reason, String pin, String key) async {
     calls.add('adjust:$amount:$reason');
-    if (pin != this.pin) return _err('wrong_pin', 'Wrong PIN. 4 tries left.');
-    balance += amount;
-    return PointsResult({'ok': true});
+    return _once(key, 'adjust:$memberId:$amount:$reason', () {
+      if (pin != this.pin) return _err('wrong_pin', 'Wrong PIN. 4 tries left.');
+      balance += amount;
+      return PointsResult({'ok': true});
+    });
   }
 
   @override

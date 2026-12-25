@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'server_message.dart';
+
 /// The answer to every points call. The server decides everything; the app
 /// only shows [message] when [ok] is false.
 class PointsResult {
@@ -142,6 +144,16 @@ abstract class PointsApi {
   Future<PointsResult> adminSweep();
 }
 
+/// The answer when a call threw instead of answering. The database's own words are never shown.
+PointsResult failedCall(Object e) {
+  // A bare web status (2xx or 5xx) is from something between us and the database, such as a gateway that
+  // stopped waiting. The points may have moved, so it counts as a lost connection, not as an answer.
+  if (e is! PostgrestException || RegExp(r'^[25]\d\d$').hasMatch(e.code ?? '')) {
+    return PointsResult.failure('network', noConnection);
+  }
+  return PointsResult.failure('server', serverMessage(e.code));
+}
+
 class SupabasePointsApi implements PointsApi {
   SupabasePointsApi(this.client);
   final SupabaseClient client;
@@ -150,10 +162,8 @@ class SupabasePointsApi implements PointsApi {
     try {
       final r = await client.rpc(fn, params: params);
       return PointsResult(Map<String, dynamic>.from(r as Map));
-    } on PostgrestException catch (e) {
-      return PointsResult.failure('server', e.message);
-    } catch (_) {
-      return PointsResult.failure('network', 'Couldn\'t reach AnchorClub. Check your connection and try again.');
+    } catch (e) {
+      return failedCall(e);
     }
   }
 

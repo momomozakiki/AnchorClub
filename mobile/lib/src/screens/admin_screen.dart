@@ -3,17 +3,22 @@ import 'package:material_ui/material_ui.dart';
 import '../app_scope.dart';
 import '../format.dart';
 import '../points_api.dart';
+import '../widgets.dart';
+import 'admin_dialogs.dart';
 
 /// Admin tools. The server checks admin rights on every call; this screen
 /// only collects input and shows the answers.
 class AdminScreen extends StatefulWidget {
-  const AdminScreen({super.key, this.superAdmin = false, this.perms});
+  const AdminScreen({super.key, this.superAdmin = false, this.perms, this.keys});
 
   /// A Super Admin also gives and takes back admins' top-up stock.
   final bool superAdmin;
 
   /// What this person may do (Settings > Permissions on the website). Null: the defaults for their role.
   final Perms? perms;
+
+  /// Where the one-time keys for points and stock are kept. Null: only as long as this screen.
+  final RequestKeys? keys;
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -27,6 +32,14 @@ class _AdminScreenState extends State<AdminScreen> {
   PointsResult? _audit;
   String? _error;
 
+  late final _keys = widget.keys ?? RequestKeys();
+
+  /// A member action is on its way. No second one can start meanwhile.
+  bool _busy = false;
+
+  int _run = 0;
+  bool _loading = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -35,22 +48,35 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Future<void> _load() async {
     final api = AppScope.apiOf(context);
+    final run = ++_run;
+    _loading = true;
     try {
       final accounts = await api.adminAccounts();
       final settings = await api.settings();
       final audit = _can('points.audit')
           ? await api.adminAudit()
           : PointsResult.failure('not_admin', 'You don\'t have permission to run the points check.');
-      if (!mounted) return;
+      // An older, slower answer must not replace newer balances.
+      if (!mounted || run != _run) return;
       setState(() {
+        _loading = false;
         _accounts = accounts;
         _settings = settings;
         _audit = audit;
         _error = null;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Couldn\'t load the admin data.');
+      if (!mounted || run != _run) return;
+      setState(() {
+        _loading = false;
+        _error = 'Couldn\'t load the admin data.';
+      });
     }
+  }
+
+  void _reload() {
+    _load();
+    setState(() {}); // shows that it is loading
   }
 
   @override
@@ -62,11 +88,24 @@ class _AdminScreenState extends State<AdminScreen> {
           title: const Text('Admin: points'),
           bottom: const TabBar(tabs: [Tab(text: 'Members'), Tab(text: 'Settings'), Tab(text: 'Check')]),
         ),
-        body: _error != null
-            ? Center(child: Text(_error!))
-            : _accounts == null
-                ? const Center(child: CircularProgressIndicator())
-                : TabBarView(children: [_members(), _settingsTab(), _check()]),
+        body: LoadView(
+          ready: _accounts != null,
+          problem: _error,
+          onRetry: () {
+            setState(() => _error = null);
+            _load();
+          },
+          builder: (_) => Column(children: [
+            SizedBox(height: 4, child: _busy || _loading ? const LinearProgressIndicator() : null),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: NoticeCard('These figures may be old. $_error',
+                    icon: Icons.cloud_off_outlined, action: 'Try again', onAction: _loading ? null : _reload),
+              ),
+            Expanded(child: TabBarView(children: [_members(), _settingsTab(), _check()])),
+          ]),
+        ),
       ),
     );
   }
@@ -75,28 +114,32 @@ class _AdminScreenState extends State<AdminScreen> {
     final list = _accounts!;
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView.separated(
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         itemCount: list.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
-        itemBuilder: (_, i) {
-          final a = list[i];
-          return ListTile(
-            title: Text('${a.name} (${formatMemberNo(a.memberNo)})'),
-            subtitle: Text([
-              a.email,
-              a.status,
-              if (a.isSuperAdmin) 'Super Admin',
-              if (a.isAdmin && !a.isSuperAdmin) 'stock ${formatPoints(a.stock)}',
-              if (a.frozen) 'on hold',
-              if (!a.pinSet) 'no PIN',
-            ].join(' · ')),
-            trailing: Text(formatPoints(a.balance)),
-            onTap: () => _memberActions(a),
-          );
-        },
+        itemBuilder: (_, i) => _memberCard(list[i]),
       ),
     );
   }
+
+  Widget _memberCard(AdminAccount a) => SoftCard(
+        padding: EdgeInsets.zero,
+        margin: const EdgeInsets.only(bottom: 10),
+        child: ListTile(
+          title: Text('${a.name} (${formatMemberNo(a.memberNo)})', style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text([
+            a.email,
+            a.status,
+            if (a.isSuperAdmin) 'Super Admin',
+            if (a.isAdmin && !a.isSuperAdmin) 'stock ${formatPoints(a.stock)}',
+            if (a.frozen) 'on hold',
+            if (!a.pinSet) 'no PIN',
+          ].join(' · ')),
+          trailing: Text(formatPoints(a.balance), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          onTap: _busy ? null : () => _memberActions(a),
+        ),
+      );
 
   Future<void> _memberActions(AdminAccount a) async {
     final choice = await showModalBottomSheet<String>(
@@ -133,100 +176,53 @@ class _AdminScreenState extends State<AdminScreen> {
     );
     if (!mounted || choice == null) return;
     final api = AppScope.apiOf(context);
-    PointsResult? r;
     switch (choice) {
       case 'adjust':
-        final input = await _askAdjust(a, 'Points for ${a.name}', 'Top up', 'Take back');
+        final input = await askAdjust(context, 'Points for ${a.name}', 'Top up', 'Take back');
         if (input == null) return;
-        r = await api.adminAdjust(a.memberId, input.amount, input.reason, input.pin, newRequestKey());
+        await _submitKeyed('adjust', a, input, api.adminAdjust);
       case 'stock':
-        final input = await _askAdjust(a, 'Top-up stock for ${a.name}', 'Give', 'Take back');
+        final input = await askAdjust(context, 'Top-up stock for ${a.name}', 'Give', 'Take back');
         if (input == null) return;
-        r = await api.saStock(a.memberId, input.amount, input.reason, input.pin, newRequestKey());
+        await _submitKeyed('stock', a, input, api.saStock);
       case 'freeze':
-        final reason = await _askText(a.frozen ? 'Reason for taking off hold' : 'Reason for the hold');
+        final reason = await askText(context, a.frozen ? 'Reason for taking off hold' : 'Reason for the hold');
         if (reason == null) return;
-        r = await api.adminFreeze(a.memberId, !a.frozen, reason);
+        await _submit(() => api.adminFreeze(a.memberId, !a.frozen, reason));
       case 'clear_pin':
-        if (!await _sure('Clear ${a.name}\'s PIN?')) return;
-        r = await api.adminClearPin(a.memberId);
+        if (!await askSure(context, 'Clear ${a.name}\'s PIN?')) return;
+        await _submit(() => api.adminClearPin(a.memberId));
     }
-    if (!mounted || r == null) return;
+  }
+
+  /// Adds or takes back points or stock. After a lost answer, the same details use the same key again,
+  /// so the server can't do it twice.
+  Future<void> _submitKeyed(
+    String action,
+    AdminAccount a,
+    ({int amount, String reason, String pin}) input,
+    Future<PointsResult> Function(String memberId, int amount, String reason, String pin, String key) call,
+  ) {
+    final key = _keys.of((action, a.memberId, input.amount, input.reason));
+    return _submit(() async {
+      final r = await call(a.memberId, input.amount, input.reason, input.pin, key.value);
+      key.after(r.ok ? null : r.error);
+      return r.error != 'network'
+          ? r
+          : PointsResult.failure('network', 'We couldn\'t reach AnchorClub, so this may have been saved. '
+              'To try again safely, enter the same points and the same reason: it can\'t be done twice.');
+    });
+  }
+
+  Future<void> _submit(Future<PointsResult> Function() call) async {
+    if (_busy || !mounted) return;
+    setState(() => _busy = true);
+    final r = await call();
+    if (!mounted) return;
+    setState(() => _busy = false);
     showMessage(context, r.ok ? 'Saved.' : r.message);
-    _load();
+    _reload();
   }
-
-  Future<({int amount, String reason, String pin})?> _askAdjust(
-      AdminAccount a, String title, String addLabel, String removeLabel) async {
-    final amount = TextEditingController();
-    final reason = TextEditingController();
-    final pin = TextEditingController();
-    var remove = false;
-    return showDialog<({int amount, String reason, String pin})>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: Text(title),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            SegmentedButton<bool>(
-              segments: [
-                ButtonSegment(value: false, label: Text(addLabel)),
-                ButtonSegment(value: true, label: Text(removeLabel)),
-              ],
-              selected: {remove},
-              onSelectionChanged: (v) => set(() => remove = v.first),
-            ),
-            TextField(
-              controller: amount,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Points'),
-            ),
-            TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason (required)')),
-            PinField(key: const Key('adjust-pin'), controller: pin),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                final n = parsePoints(amount.text);
-                if (n == null || n < 1 || reason.text.trim().isEmpty) return;
-                if (!RegExp(r'^\d{6}$').hasMatch(pin.text)) return;
-                Navigator.pop(ctx, (amount: remove ? -n : n, reason: reason.text.trim(), pin: pin.text));
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<String?> _askText(String label) {
-    final c = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        content: TextField(controller: c, decoration: InputDecoration(labelText: label)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
-        ],
-      ),
-    );
-  }
-
-  Future<bool> _sure(String q) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          content: Text(q),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
-          ],
-        ),
-      ) ??
-      false;
 
   static const _labels = {
     'max_per_transfer': 'Most points in one transfer',
@@ -261,7 +257,7 @@ class _AdminScreenState extends State<AdminScreen> {
             title: Text(e.value),
             trailing: Text(formatPoints(s[e.key] as num)),
             onTap: () async {
-              final v = await _askText('${e.value} (now ${s[e.key]})');
+              final v = await askText(context, '${e.value} (now ${s[e.key]})');
               final n = v == null ? null : parsePoints(v);
               if (n != null) _saveSetting(e.key, n);
             },
@@ -302,7 +298,7 @@ class _AdminScreenState extends State<AdminScreen> {
           ),
         const SizedBox(height: 12),
         if (_can('points.sweep'))
-        OutlinedButton(
+          OutlinedButton(
           onPressed: () async {
             final r = await AppScope.apiOf(context).adminSweep();
             if (!mounted) return;

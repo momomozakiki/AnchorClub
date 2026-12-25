@@ -41,17 +41,20 @@ class _PinScreenState extends State<PinScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Points PIN')),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           const Text('You need this 6-digit PIN to pay a code or make a Send code. '
               'Your login password confirms it\'s you.'),
+          const SizedBox(height: 18),
           TextField(
             key: const Key('pin-password'),
             controller: _password,
             obscureText: true,
             decoration: const InputDecoration(labelText: 'Login password'),
           ),
+          const SizedBox(height: 14),
           PinField(key: const Key('pin-new'), controller: _pin, label: 'New 6-digit PIN'),
+          const SizedBox(height: 14),
           PinField(key: const Key('pin-again'), controller: _pin2, label: 'New PIN again'),
           const SizedBox(height: 20),
           FilledButton(onPressed: _busy ? null : _save, child: const Text('Save PIN')),
