@@ -1,6 +1,6 @@
 # AnchorClub roadmap
 
-**The only place that holds the order of the work.** Last changed 25 December 2026. Rules and details stay in their own files, and this page
+**The only place that holds the order of the work.** Last changed 26 December 2026. Rules and details stay in their own files, and this page
 links to them. If another file gives a different order, this one wins.
 
 - **Do next:** [stage 1](#stage-1-start-what-takes-time) and [stage 2](#stage-2-find-out-what-is-live-and-catch-up). They can run at the same time.
@@ -18,7 +18,7 @@ links to them. If another file gives a different order, this one wins.
 | [4. Safety fixes](#stage-4-safety-fixes) | 2, 3 | Not started |
 | [5. Two-step login for admins](#stage-5-two-step-login-for-admins) | 2, 3, 4 | Not started |
 | [6. Move the database to Singapore](#stage-6-move-the-database-to-singapore) | 1 (owner chosen), 2, 4, 5 | Not started |
-| [7. Own web address, new website host, email](#stage-7-own-web-address-new-website-host-email) | 1, 6 | Not started |
+| [7. Own web address, new website host, email](#stage-7-own-web-address-new-website-host-email) | 1, 6 | Cloudflare is prepared on its own branch, not connected. The rest is not started |
 | [8. First member version, as an APK, without chat](#stage-8-first-member-version-as-an-apk-without-chat) | 4 to 7, lawyer's answer, privacy notice | Not started |
 | [9. Google Play](#stage-9-google-play) | 8. Runs beside 10 and 11 | Not started |
 | [10. Chat on the server](#stage-10-chat-on-the-server) | 6 | Not started |
@@ -77,13 +77,20 @@ signing key and the move to Singapore.
 - **You:** create the project; choose a quiet hour; decide on the old copy of removed logins. Everyone logs in again.
 - **A move does not copy these, so we set them again:** the password-reset function, all login settings (Confirm email off,
   8 letters at least, site address), keys and live-signal settings. The website and the app also get the new address.
+- **If Cloudflare is already connected** (stage 7), change the database address in `public/_headers` too. Its check stops the publish if they don't match.
 - **Proof:** same member count; the points check adds up; an old password, a **new sign-up**, a reset and one admin's
   two-step login all work. Then save a copy of the old project and pause it.
 - **Why here:** the app has the address built in. After release, every member would need a new app.
 
 #### Stage 7: Own web address, new website host, email
 - **Goal:** weak point 5 is closed. **In it:** 24 to 26, 61. **First:** 1, 6.
+- **Ready:** the Cloudflare setup, the security headers and a check before each publish, on the branch
+  `claude/cloudflare-hosting-vgojgp`. Steps: [its guide](https://github.com/momomozakiki/AnchorClub/blob/claude/cloudflare-hosting-vgojgp/docs/cloudflare-hosting.md). When that branch is merged, link the file here instead.
+- **Can be done earlier:** parts A and B of the guide (connect, then test). **Careful:** the test address uses the real
+  database, so anything saved there is really saved. Part C, the switch-over, waits for this stage.
 - **You:** buy or name the domain; say yes to Cloudflare as the host (free, and it can send the headers).
+- **Before you buy the domain:** check that its nameservers (the setting that says who runs the address) can be moved to
+  Cloudflare. The prepared setup needs that. If they can't, the guide names another Cloudflare product that works.
 - **Proof:** the site and its headers show on the new address; a real confirmation email arrives.
 - **Why here:** the app download and the privacy page need a lasting address.
 
@@ -346,7 +353,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 58 | Calls, stories, public join links, bots | `other-apps.md:24`, `chat.md:33` | decided | - | Not planned |
 | 59 | Points inside a chat | `other-apps.md:24` | open | 2 | Not planned until a lawyer says yes |
 | 60 | Words kept on the server | `checks.md:103` | dropped | - | Not planned |
-| 61 | Move the website off GitHub Pages. Its rules don't allow running an online business or handling passwords, and our site has a login | new; `README.md:13,64-69` | open | 24 | 7 |
+| 61 | Move the website off GitHub Pages. Its rules don't allow running an online business or handling passwords, and our site has a login | new; `README.md:13,64-69`; branch `claude/cloudflare-hosting-vgojgp` | prepared, not connected | 24 | 7 |
 | 62 | Paid database plan with automatic backups. The free plan has none and pauses after a quiet week | new; `README.md:182` | open | 23, you (US$25 a month) | 8 |
 | 63 | The WhatsApp alert for a new sign-up is off: the Formspree id is empty | new; `.env.production`, `src/data/notify.ts:11`, `README.md:5,15` | open | you | 2 |
 | 64 | Each Super Admin sets a points PIN | `topups.md:79` | open | 8 | 2 |
