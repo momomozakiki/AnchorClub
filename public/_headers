@@ -1,0 +1,13 @@
+# Response headers sent by Cloudflare (GitHub Pages ignores this file).
+# What each line allows, and how to change it: docs/cloudflare-hosting.md
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://eeqctpkymuyeldxgiedi.supabase.co wss://eeqctpkymuyeldxgiedi.supabase.co https://formspree.io; frame-src https://www.youtube-nocookie.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Strict-Transport-Security: max-age=31536000
+
+# No long cache time for /assets/*: Cloudflare would put it on "not found" answers too, so a browser that asked
+# for a new file a moment too early could stay broken. The default (check for a newer copy) is quick and safe.

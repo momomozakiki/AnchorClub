@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:cloudflare": "npm run build && node scripts/check-live-build.mjs",
     "build:single": "tsc -b && vite build --mode single",
     "lint": "oxlint",
     "preview": "vite preview"
@@ -25,6 +26,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.3",
-    "vite-plugin-singlefile": "^2.3.4"
+    "vite-plugin-singlefile": "^2.3.4",
+    "wrangler": "4.177.0"
   }
 }

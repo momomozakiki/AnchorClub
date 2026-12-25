@@ -68,6 +68,8 @@ update auth.users set email_confirmed_at = now() where email = 'you@example.com'
 4. Push to `main`; `.github/workflows/deploy.yml` builds and publishes it to `https://<you>.github.io/<repo>/`.
 5. In Supabase → Authentication → URL Configuration, set the Site URL to that address.
 
+Moving the website to Cloudflare (set up, not live yet): [docs/cloudflare-hosting.md](docs/cloudflare-hosting.md).
+
 ## Admin password reset
 **Reset password** on the admin Clients page gives a member a random temporary password (shown once to the admin,
 with a WhatsApp message ready to send, and never saved). At their next login the member sees only **Set a new
