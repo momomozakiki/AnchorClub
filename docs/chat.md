@@ -1,11 +1,11 @@
 # Chat: the plan (for agents)
 
 **Status: planned, not built.** Third version, 25 December 2026, written new from the owner's decisions. Nothing here exists in the
-code or the database unless section 12 lists it. Build nothing until the owner asks.
+code or the database unless section 12 lists it. Build nothing until the owner asks. **The order of building is in [roadmap.md](roadmap.md)**, not here.
 
 **[decided]** the owner said it. **[suggested]** not answered yet: ask before building on it. The look, the layout and
 where Chat sits in the menu are decided too (D14): follow [design/chat/mockup.html](design/chat/mockup.html). If the mockup and a rule here disagree,
-the rule wins.
+the rule wins. The mockup still shows registered names; D15 was changed after it.
 
 This file is all you need to build. The folder [chat/](chat/README.md) has the rest, one file per question: why something was decided,
 what was tested and how to run it again, weak points in today's code, the backup for later, other chat apps, sources.
@@ -30,21 +30,22 @@ what was tested and how to run it again, weak points in today's code, the backup
 | D6 | An admin can fully remove any image or document, harmful or not. Voice messages follow the same rule | [decided] |
 | D7 | Voice messages, **2 minutes at most**. At 2 minutes recording stops, keeps what was said, and waits for Send or Cancel | [decided] |
 | D8 | **A lost phone means lost chats** in the first version. A backup to the member's own Google Drive is for later (section 13) | [decided] |
-| D9 | Voice and video calls stay out | [suggested] |
-| D10 | Phone app first. A website can't keep a lasting folder (section 9) | [suggested] |
-| D11 | Waiting on the server: words 30 days at most, files 14 days, then dropped | [suggested] |
-| D12 | The server keeps facts without words for 12 months: message id, sender, time, fingerprints | [suggested] |
-| D13 | A report puts a copy of the reported message on the server until it is handled (F6). The one exception to D3 | [suggested] |
+| D9 | Voice and video calls stay out | [decided] |
+| D10 | Phone app first. A website can't keep a lasting folder (section 9) | [decided] |
+| D11 | Waiting on the server: words 30 days at most, files 14 days, then dropped | [decided] |
+| D12 | The server keeps facts without words for 12 months: message id, sender, time, fingerprints | [decided] |
+| D13 | A report puts a copy of the reported message on the server until it is handled (F6). The one exception to D3 | [decided] |
 | D14 | The design is the clickable mockup. Bottom bar: **Chat**, Scan, Home, Offers, Me. Chat takes the place of Top up, and **Top up becomes a Home tile** in place of Offers. Change both in the same release, because the bar is a member's only way to Top up today | [decided] |
-| D15 | Chat shows the registered name, not the display name from step 016, so nobody can pose as someone else | [suggested] |
+| D15 | Chat shows the **display name** (step 016), or the registered name if there is none. **A tap on a person shows the registered name too**, with the Earth Card ID and the Staff mark. Points screens keep the registered name | [decided] |
 
 ## 3. Words used here
 
 - **Event**: anything passed on: a message, an edit, a delete, a system line. **no**: its number in its chat: 1, 2, 3.
 - **Waiting box**: events and sealed files that some phone hasn't fetched yet.
 - **Print**: a file's SHA-256 fingerprint. Same bytes, same print. **Pointer**: a `file_links` row.
-- **Owner**, **helper**: who runs a group, and a member the owner picked to help. **Staff**: from `_role_of()`.
-- **Club chat**: one member and the staff (stage 3).
+- **Owner**, **helper**: who runs a group, and a member the owner picked to help. No flow or screen uses the helper yet: leave it out of the first
+  version [suggested]. **Staff**: from `_role_of()`.
+- **Club chat**: one member and the staff. Built after groups, see [roadmap.md](roadmap.md).
 
 ## 4. Permissions: 5 new, 28 become 33, new group `chat`
 
@@ -79,7 +80,7 @@ Not the cache folder: both systems may empty it.
 create table meta(k text primary key, v any) without rowid;             -- phone id, removed_after, last safety copy
 create table chats(id text primary key, name text, stay text, state text not null,
   after_no integer not null default 0, gone_after integer not null default 0, read_no integer not null default 0);
-create table people(id text primary key, name text, element text, card_id text, staff integer not null default 0) without rowid;
+create table people(id text primary key, name text, registered_name text, element text, card_id text, staff integer not null default 0) without rowid;
 create table messages(id text primary key, chat_id text not null references chats(id), no integer, sender text not null,
   kind text not null check(kind in('text','file','voice','system')), body text, reply_to text, at integer not null,
   state text not null check(state in('waiting','sent','got','refused')), why text, salt blob,
@@ -138,7 +139,9 @@ On iPhone keep the folder's protection at "until first unlock", or a pull with t
 | Safety copy | At most once a day, when the app opens: `VACUUM INTO` a new file, rename, then empty the journal. No space: keep the old copy and the journal |
 | New database version | Copy first. One step per version, each in one transaction together with `PRAGMA user_version`. Never drop and make again. An older app refuses to open a newer database. Test from every old version |
 
-## 6. Data on the server (next step is 017; 016 is the latest today)
+## 6. Data on the server
+
+016 is the latest database step today. 017 is kept for the safety fixes in [roadmap.md](roadmap.md), so chat takes the next free number when it is built.
 
 | Table | Holds | Gone when |
 |---|---|---|
@@ -240,7 +243,7 @@ says "Chat is in the phone app" and has only the staff pages: groups, people, re
 
 ## 10. Flows
 
-**F1 Open a group.** `chat.open_groups` -> name, picture, who may write, people by hand or by element. Adding by element is once, skips anyone who
+**F1 Open a group.** `chat.open_groups` -> name, a colour (a picture comes with photos), who may write, people by hand or by element. Adding by element is once, skips anyone who
 left that group, and stops at 50 people. All in one transaction.
 
 **F2 Join.** Sees from now on; the server has nothing older.
@@ -258,7 +261,8 @@ pointer hidden for 7 days so it can still be reported, then wipes them; the next
 **F6 Report.** The reporter's phone sends the message, up to 5 before and after it, their `salt`s, and the reported file or voice message.
 Words are compared with the fingerprint, files with the print: "matches what was sent" or "can't be confirmed". The file goes from the server when
 the report is closed, the words 90 days after that. A report open for 14 days goes up to a Super Admin.
-The reported person isn't told who. Staff see "a member reported this"; only a Super Admin can open the name, and that is logged.
+The reported person isn't told who. Staff see "a member reported this"; only a Super Admin can open the name, and that is logged. A report always shows the registered name of the person
+reported, beside the display name.
 A report about an admin goes only to Super Admins, about a Super Admin only to the Developer: check the role now **and** then, on every look.
 
 **F7 Full removal by an admin (D6).** Files the admin can see, or reported ones. Give a reason, choose "may be shared again" or "never again".
@@ -301,13 +305,14 @@ app removed, means lost chats** (D8). An app isn't told before it is removed, so
 | Stolen or copied phone data | Database key in the phone's key store, app lock, no words in alerts, "Log out everywhere". Files rely on the phone's own lock |
 | Admin resets a password and logs in as the member | A new phone gets no old chats; the member's phone is told; chat is shut until a new password is set |
 | Admin misuse | D2 holds in SQL, not only on screen; reports opened, voices played in them and files removed are logged |
-| Posing as staff, points scams | Staff mark only from `_role_of()`; name changes logged; a fixed line: the club never asks for a password or PIN |
+| Posing as staff, points scams | Staff mark only from `_role_of()`; registered name one tap away (D15); every display name change logged; a fixed line: the club never asks for a password or PIN |
 | Spam | `chat_rate`: 20 a minute, 300 an hour, 10 reports a day; stop a person; pause all |
 | Bad links and files | Plain text, http and https only, full address shown, no previews; section 9 types |
 | Functions called directly, public live channels | `revoke` and a test that lists every chat function; Realtime "Allow public access" off |
 
-**Fix first, weak points in today's code** (found 25 December, not changed): `_pt_rate_hit()` is one counter for all actions, so chat
-would block points; the website's `sb.auth.signOut()` logs out every device; name changes aren't logged; nothing checks `must_change_password`;
+**Fix first, weak points in today's code** (found 25 December, not changed; details in [chat/weak-points.md](chat/weak-points.md)): `_pt_rate_hit()` is one
+counter for all actions, so chat would block points; the website's `sb.auth.signOut()` logs out every device; no name change is logged, and since 016 members
+can change their display name at any time; no database function checks `must_change_password`, and the phone app never asks for a new password;
 GitHub Pages has no security headers and a shared address; the phone app keeps its login in default storage with Android backup on.
 
 **Say it honestly:** while a message waits, whoever runs the database can read it. Don't call chat "encrypted" or "private".
@@ -317,16 +322,20 @@ all chats, one push, acks in one bundle; after a lost connection wait 1, 2, 4 up
 on the screen; load 50 at a time. Goals on a mid-range phone: open a chat under 0.3 s, own message at once, "sent" under 1 s, 100
 waiting messages under 2 s, a voice message starts playing under 0.3 s.
 
-## 12. Stages, and what to reuse
+## 12. What must pass, and what to reuse
 
-| Stage | Contains | Must pass |
+**The order, and which flow is built when, is only in [roadmap.md](roadmap.md#chat-flows-and-rules-by-stage).**
+
+| Part | Contains | Must pass |
 |---|---|---|
-| 1 Groups and words, phone app | Sections 5 to 7 without files; F1 to F14 | Every P and R rule by its own test, with a kill at every step on a real phone; upgrade from version 1; section 11 |
-| 2 Alerts, files, then voice messages | Sections 8 and 9, F7 | Six chats bring one file: one copy. A call at every second of a recording. A recording made on Android plays on iPhone and the other way round, also from the middle |
-| 3 Club chat, one to one, edit, mentions, pinned message | The member is told that all staff receive the club chat | A box unticked in Permissions is refused by the database |
+| Groups and words, phone app | Sections 5 to 7 without files; the words part of F1 to F14 | Every P and R rule for words by its own test, with a kill at every step on a real phone; upgrade from version 1; section 11 |
+| Alerts | "New message", never words | A closed app shows it. A tap opens the chat |
+| Files, then voice messages | Sections 8 and 9, F7, the file part of the other flows | Every P and R rule for files by its own test. Six chats bring one file: one copy. A call at every second of a recording. A recording made on Android plays on iPhone and the other way round, also from the middle |
+| Club chat, one to one, edit, mentions, pinned message | The member is told that all staff receive the club chat | A box unticked in Permissions is refused by the database |
+| Every new version | A kind of message that an older app doesn't know | The older app keeps it and says "Update the app to see this" [suggested]. An upgrade from every released version keeps all chats |
 
-Alerts need a Google Firebase account and an Apple developer account. Stores ask for report and block, terms before posting, a
-published contact, and a statement on recorded sound. Database tests run on a throwaway local Postgres; live signals and files need a
+Alerts need a Google Firebase account and, for iPhone, an Apple developer account. Stores ask for report and block, terms before posting, a
+published contact, and a statement on recorded sound. **Still to be written: a flow for one member blocking another, and one for the terms.** Database tests run on a throwaway local Postgres; live signals and files need a
 separate Supabase test project with made-up members. Keep both phones' automatic backups off for the app's `chat/` folder: its key
 stays in the old phone, so the copy couldn't be opened.
 
@@ -339,7 +348,7 @@ stays in the old phone, so the copy couldn't be opened.
 | Phone calls to the server with a fake for tests | `mobile/lib/src/points_api.dart`, `mobile/test/fake_api.dart` |
 | Local database tests | `supabase/tests/` |
 
-Members can read only their own `profiles` row, so names come from the chat functions: name, element, Earth Card ID, Staff mark. Never a
+Members can read only their own `profiles` row, so names come from the chat functions: display name, registered name, element, Earth Card ID, Staff mark. Never a
 phone number or email.
 
 ## 13. For later, and still open
@@ -357,16 +366,15 @@ true, so that it can be added without a rebuild. The reasons are in [chat/backup
 **Ask the owner:**
 
 1. When the backup's turn comes: iPhone members, Google Drive too or iCloud? The owner named only Google Drive.
-2. Everything marked [suggested], when its stage comes.
-3. How members install the app on Android and iPhone.
+2. Everything marked [suggested], when its turn comes.
+3. How members install the app on iPhone. Android is decided: an APK file first, then [Google Play](google-play/README.md).
 4. End-to-end encryption: not designed. It hides waiting messages from whoever runs the server and makes a second phone harder.
-5. Before stage 3: every staff phone keeps the club chats, also after that person stops being staff.
-6. Which Supabase project and region. A region can't be changed, so decide before chat starts.
-7. For the client's adviser: "never delete" on staff phones, recorded voices, and illegal content, under Singapore's and Malaysia's privacy laws.
+5. Before the club chat: every staff phone keeps the club chats, also after that person stops being staff.
+6. For the client's adviser: "never delete" on staff phones, recorded voices, and illegal content, under Singapore's and Malaysia's privacy laws.
 
 ## 14. How to work on this
 
-Work on the chat's own branch, never merge to `main` without the owner's yes, `[skip ci]` in commit messages. Plan and check first; if a rule
+The plan was merged into `feat/app-redesign` on 25 December 2026. Work on a branch, never merge to `main` without the owner's yes, `[skip ci]` in commit messages. Plan and check first; if a rule
 here looks wrong, say so before building it. After changing a rule, run `python docs/chat/trials/run_all.py`. When something is built, change its
 status here in the same pull request.
 

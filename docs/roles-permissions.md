@@ -65,6 +65,8 @@ or 015 is ever re-run).
 - **Display name** (`profiles.display_name`, optional): 1 to 30 characters, no hidden or text-direction characters, no
   "Earth Card". Set with `set_display_name(new_name)`; extra spaces are removed, and empty goes back to the registered
   name. Points screens, history and admin lists keep showing the **registered** name, so nobody can pose as someone else.
+  The planned chat will show the display name, with the registered name one tap away ([chat.md](chat.md), D15). Changes of the display name aren't logged yet
+  ([roadmap.md](roadmap.md#stage-4-safety-fixes), stage 4).
 - **Card design** (`profiles.card_design`, default `deep_sky`): `deep_sky`, `open_sky`, `my_element`, `clean_white` or
   `earth_night`. Set with `set_card_design(new_design)`. Accounts with no single element (Super Admin) can't choose
   `my_element`; the app shows `deep_sky` if the element goes away later.

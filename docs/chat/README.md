@@ -1,6 +1,6 @@
 # Chat: what is in this folder
 
-Start with [../chat.md](../chat.md). It holds the whole plan. Open a file here only when you have its question. Everything is from 25 December 2026,
+Start with [../chat.md](../chat.md). It holds the whole plan. **When each part is built: [../roadmap.md](../roadmap.md).** Open a file here only when you have its question. Everything is from 25 December 2026,
 and nothing of the chat is built yet.
 
 | Your question | File |

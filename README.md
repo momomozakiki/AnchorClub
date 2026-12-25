@@ -2,17 +2,19 @@
 
 > **Going live?** [Go-live cost and handover plan](https://claude.ai/artifact/FfcTho1N58btnxR3YK3VVR) (private: only the repository owner can open it). Costs, domain options and a handover checklist.
 
-Clients register → their details go into a real Postgres database → you get a WhatsApp message →
+> **What comes next?** [Roadmap](docs/roadmap.md): every stage in order. [Google Play and all costs](docs/google-play/README.md).
+
+Clients register → their details go into a real Postgres database → you get a WhatsApp message (once it is set up, see 2b) →
 each client sees only the promo codes for their element (金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth), which is their
 membership tier. There's also an admin page for searching clients, changing elements, managing promos and exporting a CSV.
 
-**Total cost: $0.** No server to rent or maintain.
+**Cost of this test set-up: $0.** No server to rent or maintain. What the finished app costs: [all costs](docs/google-play/3-all-costs.md).
 
 | Piece | Service (free tier) | Job |
 |---|---|---|
 | Website | GitHub Pages (or Cloudflare Pages / Netlify) | Serves the static React site |
 | Database + login | Supabase (Postgres + Auth) | Stores clients/promos, hashes passwords, **enforces the promo-by-element rules** |
-| WhatsApp alert | Formspree + its WhatsApp plugin | Forwards each new registration to your phone |
+| WhatsApp alert | Formspree + its WhatsApp plugin | Forwards each new registration to your phone. **Off until** `VITE_FORMSPREE_FORM_ID` is filled in; it is empty in `.env.production` today |
 | WhatsApp chat | WhatsApp click-to-chat link (`wa.me`) | The Join button also opens WhatsApp with the member's details pre-filled; they tap Send. Admins change the number on the Admin page (stored in `site_settings`) |
 
 Stack: React + TypeScript + Tailwind CSS (Vite). Rules live in `supabase/schema.sql` as Postgres Row Level Security.
@@ -169,7 +171,8 @@ ideas and the script that drew them are in `docs/brand/news-logo-ideas/`.
 
 ## Chat (planned, not built)
 A group chat for members is planned, with chats and files kept on each person's phone. Agents and developers: read
-[docs/chat.md](docs/chat.md) first for the decisions, rules, data, flows, voice messages, security and build stages.
+[docs/chat.md](docs/chat.md) first for the decisions, rules, data, flows, voice messages and security.
+When each part is built: [docs/roadmap.md](docs/roadmap.md).
 [docs/chat/](docs/chat/README.md) has the decisions, checks, test programs, weak points and sources behind it.
 
 ## Point transfers (phone app)

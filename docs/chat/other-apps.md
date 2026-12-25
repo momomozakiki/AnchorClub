@@ -13,7 +13,7 @@ Compared on 25 December 2026. Links are in [sources.md](sources.md).
 | Your message on the screen at once | Zulip shows it first and matches it to the server's copy later | The same |
 | Where a message is | Signal: sending, sent, delivered, read. Telegram: sent and read | Waiting, sent, received by all, seen |
 | Delete for everyone | Signal: 24 hours | Up to 12 months, words only. The file stays with those who have it |
-| Edit | WhatsApp: 15 minutes, marked | The same, in stage 3 |
+| Edit | WhatsApp: 15 minutes, marked | The same, later: see [../roadmap.md](../roadmap.md) |
 | Second device | Signal: linked devices get a copy of new messages | Two phones, each from the day it is added |
 | Voice messages | WhatsApp: listen before sending, pause a recording, 1.5x and 2x, play while in another chat | Listen before sending, 1.5x and 2x. A recording is never continued after a stop, and playing outside the chat comes later |
 | Reports | WhatsApp sends the reported message and a few before it | Up to 5 before and after, checked against a fingerprint |

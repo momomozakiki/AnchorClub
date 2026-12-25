@@ -14,8 +14,8 @@ Full research and plan: the Claude Doc "AnchorClub QR point transfers: research,
 - **History** shows every movement with the balance after it.
 
 ## Points balance
-The transferable balance is its own number. It starts at 0 for every member. From database step 013 only the Super Admin
-creates points, and admins top up members from a top-up stock the Super Admin gives them: see [topups.md](topups.md).
+The transferable balance is its own number. It starts at 0 for every member. From database step 013 only a Super Admin
+creates points, and admins top up members from a top-up stock a Super Admin gives them: see [topups.md](topups.md).
 From database step 015 an element (the membership tier) adds no points; it decides which promo codes a member gets.
 
 ## Security (all in `supabase/migrations/009_points_transfers.sql`)
@@ -26,7 +26,8 @@ From database step 015 an element (the membership tier) adds no points; it decid
 - A code is 24 random bytes. The database keeps only its SHA-256 hash, so a database leak doesn't leak working codes.
 - Paying or making a Send code needs the 6-digit PIN (stored with bcrypt). Wrong PINs lock it after 5 tries for 15 minutes.
   Setting a PIN needs the login password.
-- Limits: most per transfer, most sent per 24 hours, open codes per member, actions per minute. Admins change them in the app.
+- Limits: most per transfer, most sent per 24 hours, open codes per member, actions per minute. Whoever has the permission "Change points limits"
+  changes them in the app: Super Admins at first.
 - Each request has a one-time key, so a retry on a bad connection never pays twice.
 - Admins can freeze a member's points, clear a PIN, top up from their stock (never their own points; see topups.md), and run a check that
   all points add up. Every admin action is logged.
@@ -36,9 +37,11 @@ From database step 015 an element (the membership tier) adds no points; it decid
 Points must stay closed loyalty points: not bought with money, not cashed out, no ringgit value.
 Under the Financial Services Act 2013, issuing e-money needs Bank Negara Malaysia's approval, and limited-purpose
 e-money (including stored rewards) is exempt under conditions published from 2 January 2025.
-A lawyer should confirm that member-to-member transfers fit those conditions before launch.
+A lawyer should confirm that member-to-member transfers fit those conditions before launch. It is in [stage 1 of the roadmap](roadmap.md#stage-1-start-what-takes-time), and blocks stage 8.
 
 ## Going live (owner's decision)
+When each step comes: [roadmap.md](roadmap.md). Which database steps are live: [check first](roadmap.md#check-what-is-live).
+
 1. Run `supabase/migrations/009_points_transfers.sql` once in the Supabase SQL Editor (safe to run again).
 2. Build the app with the project's address and publishable key:
    run `mobile\scripts\build_apk.ps1` (see [mobile/README.md](../mobile/README.md#build-the-apk)).
