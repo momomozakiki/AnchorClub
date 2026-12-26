@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { problemsIn } from '../scripts/check-live-build.mjs'
 
-const ADDRESS = 'https://eeqctpkymuyeldxgiedi.supabase.co'
+const ADDRESS = 'https://andtpmncxiasfsxetgwi.supabase.co'
 const HTML = '<script type="module" crossorigin src="./assets/a.js"></script>'
 const dirs: string[] = []
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }) })

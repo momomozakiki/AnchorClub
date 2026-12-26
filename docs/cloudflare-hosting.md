@@ -3,7 +3,8 @@
 Cloudflare replaces **GitHub Pages** only. The code stays on GitHub, and members, logins and points stay in Supabase.
 Until the switch-over in part C, the live site stays on GitHub Pages and nothing changes for members.
 
-Status, 25 December 2026: the setup is on the branch `claude/cloudflare-hosting-vgojgp`. Not connected to Cloudflare yet.
+Status, 26 December 2026: the setup is on the branch `claude/cloudflare-hosting-vgojgp`, with the same website and Singapore database
+(`andtpmncxiasfsxetgwi`) as the live site. Not connected to Cloudflare yet.
 
 ## A. Connect the repo (once, about 10 minutes)
 
@@ -31,7 +32,7 @@ pick the branch above and turn **Enable Preview Builds** off. The next push to t
 
 ## B. Test the new address
 
-**The test address uses the real database.** Anything saved there is really saved. Do each check on a phone and a computer.
+**The test address uses the real database in Singapore.** Anything saved there is really saved. Do each check on a phone and a computer.
 
 - [ ] Home page: pictures show and the YouTube video plays, also full screen.
 - [ ] Log in as a member: offers, News and Profile open.
