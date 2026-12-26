@@ -1,5 +1,7 @@
 # Moving the database to Singapore
 
+> **The move is done, 26 December 2026. Never copy from the old project again:** steps 3 to 5 would replace everything saved in Singapore since.
+
 Supabase can't change a project's region, so the accounts are copied into a new project. The old one stays as it is, as the way back.
 
 | | Project | Region |
@@ -44,7 +46,7 @@ For way B: in the old project, reset the database password (letters and digits o
 In the new project's SQL Editor, run the way B line of step 5 with that address and password. Don't save the query. Then reset the password again.
 The website and the app don't use this password.
 
-### Copying again
+### Copying again (only before the switch)
 
 Members can go on using the old project after a trial copy. To bring the new one up to date, run steps 3 to 7 again: it **replaces** everything in the
 new project, tests included. It stops if somebody has registered only there.
@@ -59,14 +61,14 @@ new project, tests included. It stops if somebody has registered only there.
 | 3, 4, 5 | 3 logins, 3 members (2 admins), 0 points copied. Step 3 ran without the way B part |
 | 6 | Every line about members, rights and settings is the same. 13 functions differed only in their comments, which step 6 now ignores. The old project alone had the helper of step 9 |
 | 7 | The temporary function is gone from the old project |
-| 8 | Not yet: the copy tools stay until the last copy |
+| 8 | Done after the owner's first login: the copy tools are gone |
 | 9 | On in the new project |
 | Settings | Confirm email off and minimum password length 8, set by the owner |
 | `admin-reset-password` | Deployed to the new project with Verify JWT on (version 1). Not tried yet |
 
 | Switch of the website | On the owner's word, 26 December 2026, without a separate test first: pull request 35, commit `2d97860`. No second copy was needed, as nothing had changed in Ireland since the first. The version before it is `42f716d` |
 
-Not done yet: a real login, a real password reset, a phone app that uses Singapore, step 8. `feat/app-redesign` still names Ireland in
+The owner logged in on the live website: works. Not done yet: a real password reset, and a phone app that uses Singapore. `feat/app-redesign` still names Ireland in
 `.env.production` until `main` is merged into it (tried: no conflict).
 
 ### The phone app
@@ -81,7 +83,10 @@ cd ..\anchorclub-singapore\mobile
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_apk.ps1
 ```
 
-This makes a second folder, so work in the first one isn't touched. The file to install is `dist\anchorclub-android.apk`. If the phone refuses it because of
+Without that computer, the workflow **Test APK** (`.github/workflows/test-apk.yml`) builds the same version on GitHub. It has another signature,
+so the old app must be removed from the phone first.
+
+The commands above make a second folder, so work in the first one isn't touched. The file to install is `dist\anchorclub-android.apk`. If the phone refuses it because of
 another signature, remove the old app first: that only logs you out, as the app keeps nothing else on the phone.
 
 ## Set by hand in the new project
