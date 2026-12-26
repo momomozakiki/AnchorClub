@@ -62,12 +62,22 @@ jobs:
       - name: Use it
         run: |
           command -v psql > /dev/null || { echo "psql is missing"; exit 1; }
-          emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          sleep 5; kill -0 $! 2> /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
-          timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
-          adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
-          trap 'free -m; tail -30 "$RUNNER_TEMP/emulator.log"; sudo dmesg | grep -iE "killed|oom|segfault|trap" | tail -5' EXIT
-          supabase/tests/run_phone_try.sh mobile/build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/seen"
+          # Drawing without a graphics card: some ways crash the made-up phone itself (exit code 3), so then the next one gets its turn.
+          for way in swangle_indirect guest swiftshader_indirect; do
+            echo "== Drawing: $way"
+            emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu "$way" > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            phone=$!
+            result=3
+            if timeout 240 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; then
+              adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
+              result=0
+              supabase/tests/run_phone_try.sh mobile/build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/seen" || result=$?
+            fi
+            tail -8 "$RUNNER_TEMP/emulator.log"
+            [ $result = 3 ] || exit $result
+            kill -9 $phone 2> /dev/null || true; adb kill-server || true; sleep 3; rm -f "$HOME"/avd/phone.avd/*.lock
+          done
+          echo "The made-up phone crashed every time"; exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

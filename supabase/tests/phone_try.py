@@ -83,8 +83,8 @@ def part(name, fn):
     """One part of the try. When it breaks, the others still run."""
     print(f"-- {name}", flush=True)
     if adb("get-state").strip() != b"device":
-        check("the made-up phone is still there", False)
-        finish()
+        print("The made-up phone itself is gone")
+        sys.exit(3)
     try:
         fn()
     except Exception as e:
