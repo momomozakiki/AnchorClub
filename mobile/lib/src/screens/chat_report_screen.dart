@@ -1,0 +1,301 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../app_scope.dart';
+import '../chat/chat_api.dart';
+import '../chat/chat_hub.dart';
+import '../chat/chat_store.dart';
+import '../chat/chat_words.dart';
+import '../format.dart';
+import '../server_message.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'chat_parts.dart';
+
+/// A member reports a message (docs/chat.md, F6): why, a few words if they like, and what is sent along.
+class ChatReportForm extends StatefulWidget {
+  const ChatReportForm(this.message, {super.key});
+
+  final String message;
+
+  @override
+  State<ChatReportForm> createState() => _ChatReportFormState();
+}
+
+class _ChatReportFormState extends State<ChatReportForm> {
+  final _note = TextEditingController();
+
+  /// Made once, so that a second try after a lost answer is one report.
+  final _id = ChatStore.newId();
+  String? _reason;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send(ChatHub hub) async {
+    if (_reason == null) return showMessage(context, 'Pick a reason.');
+    final items = hub.store!.evidence(widget.message), m = hub.store!.message(widget.message);
+    if (items == null || m == null) return showMessage(context, 'The words of this message are gone.');
+    setState(() => _busy = true);
+    final ok = await tell(
+        context, hub.sync!.act('chat_report', {'id': _id, 'chat': m.chat, 'message': m.id, 'reason': _reason, 'note': _note.text, 'items': items}),
+        done: 'Thank you. The club looks at it.');
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => ChatGuard(builder: (context, hub) {
+        final m = hub.store!.message(widget.message), p = m?.sender == null ? null : hub.store!.person(m!.sender!);
+        final around = (hub.store!.evidence(widget.message)?.length ?? 1) - 1;
+        return Scaffold(
+          appBar: AppBar(title: const Text('Report a message')),
+          body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+            SoftCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(p?.name ?? 'Former member', style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text(m?.words ?? ''),
+              ]),
+            ),
+            Text(
+                'This message${around == 0 ? '' : ' and $around around it'} go${around == 0 ? 'es' : ''} to '
+                '${p?.staff == true ? 'a Super Admin only, because it is about staff' : 'the staff'}. ${p?.name ?? 'The person'} isn\'t told who reported.'),
+            const CardHeading('Why?'),
+            SoftCard.list(
+              child: RadioGroup<String>(
+                groupValue: _reason,
+                onChanged: (v) => setState(() => _reason = v),
+                child: Column(children: [
+                  for (final r in reportReasons.entries) RadioListTile(key: Key('reason-${r.key}'), value: r.key, title: Text(r.value), contentPadding: EdgeInsets.zero),
+                ]),
+              ),
+            ),
+            TextField(key: const Key('report-note'), controller: _note, maxLength: 300, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Anything to add? (optional)')),
+          ]),
+          bottomNavigationBar: SafeArea(
+            minimum: const EdgeInsets.all(16),
+            child: FilledButton(key: const Key('report-send'), onPressed: _busy ? null : () => _send(hub), child: const Text('Send report')),
+          ),
+        );
+      });
+}
+
+String _moment(int at) {
+  final t = DateTime.fromMillisecondsSinceEpoch(at);
+  return '${formatDay(t)} ${formatTime(t)}';
+}
+
+/// Asks the server once when it opens, and again on Try again.
+mixin _Ask<T extends StatefulWidget> on State<T> {
+  Map<String, dynamic>? answer;
+  String? problem;
+  bool _asked = false;
+
+  (String, Map<String, dynamic>) get question;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked) return;
+    _asked = true;
+    ask();
+  }
+
+  Future<void> ask() async {
+    final hub = AppScope.chatOf(context);
+    final (fn, args) = question;
+    Map<String, dynamic>? r;
+    String? p;
+    try {
+      r = await hub.api.call(fn, args);
+      if (r['ok'] != true) p = '${r['message']}';
+    } on ChatOffline {
+      p = noConnection;
+    }
+    if (!mounted) return;
+    setState(() {
+      problem = p;
+      if (p == null) answer = r;
+    });
+  }
+
+  Widget waiting() => problem == null
+      ? const Center(child: CircularProgressIndicator())
+      : ListView(padding: const EdgeInsets.all(16), children: [NoticeCard(problem!, icon: Icons.cloud_off_outlined, action: 'Try again', onAction: ask)]);
+}
+
+/// Staff: the open reports they may handle, the oldest first.
+class ChatReportsScreen extends StatefulWidget {
+  const ChatReportsScreen({super.key});
+
+  @override
+  State<ChatReportsScreen> createState() => _ChatReportsScreenState();
+}
+
+class _ChatReportsScreenState extends State<ChatReportsScreen> with _Ask {
+  @override
+  (String, Map<String, dynamic>) get question => ('chat_reports_list', const {});
+
+  @override
+  Widget build(BuildContext context) => ChatGuard(
+        builder: (context, hub) => Scaffold(
+          appBar: AppBar(title: const Text('Reports')),
+          body: answer == null
+              ? waiting()
+              : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+                  if ((answer!['reports'] as List).isEmpty)
+                    const SoftCard(child: Text('No open reports.', textAlign: TextAlign.center))
+                  else
+                    SoftCard.list(
+                      child: Column(
+                        children: withLines([
+                          for (final r in (answer!['reports'] as List).cast<Map<String, dynamic>>())
+                            MenuRow(
+                                key: Key('report-${r['id']}'),
+                                icon: Icons.flag_outlined,
+                                title: reportReasons[r['reason']] ?? 'Report',
+                                subtitle: '${r['shown']} in ${r['chat']}, ${chatWhen(r['at'] as int)}${r['late'] == true ? '. Open for more than 14 days' : ''}',
+                                onTap: () async {
+                                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatReportScreen(r['id'] as String)));
+                                  if (mounted) await ask();
+                                }),
+                        ]),
+                      ),
+                    ),
+                  const Text('Closed reports, the log and all groups are on the website, under Chat.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppColors.mute)),
+                ]),
+        ),
+      );
+}
+
+/// Staff: one report, with the words, and what can be done.
+class ChatReportScreen extends StatefulWidget {
+  const ChatReportScreen(this.id, {super.key});
+
+  final String id;
+
+  @override
+  State<ChatReportScreen> createState() => _ChatReportScreenState();
+}
+
+class _ChatReportScreenState extends State<ChatReportScreen> with _Ask {
+  @override
+  (String, Map<String, dynamic>) get question => ('chat_report_open', {'id': widget.id});
+  String? _reporter;
+
+  Future<void> _name(ChatHub hub) async {
+    if (!await askFirst(context, title: 'See who reported?', text: 'It is noted that you looked.', yes: 'Show name', red: false) || !mounted) return;
+    try {
+      final r = await hub.api.call('chat_report_name', {'id': widget.id});
+      if (!mounted) return;
+      r['ok'] == true ? setState(() => _reporter = '${r['name']} (Earth Card ID No. ${formatMemberNo(r['card'] as num?)})') : showMessage(context, '${r['message']}');
+    } on ChatOffline {
+      if (mounted) showMessage(context, noConnection);
+    }
+  }
+
+  Future<void> _close(ChatHub hub) async {
+    final words = await showDialog<String>(context: context, builder: (_) => const _CloseDialog());
+    if (words == null || !mounted) return;
+    if (await tell(context, hub.sync!.act('chat_report_close', {'id': widget.id, 'outcome': words}), done: 'Report closed.') && mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => ChatGuard(builder: (context, hub) {
+        final r = answer;
+        final stopped = r?['stopped'] as Map?;
+        return Scaffold(
+          appBar: AppBar(title: const Text('Report')),
+          body: r == null
+              ? waiting()
+              : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+                  SoftCard(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(reportReasons[r['reason']] ?? 'Report', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      Text('${r['chat']}, ${_moment(r['at'] as int)}', style: const TextStyle(color: AppColors.mute)),
+                      if (r['note'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('"${r['note']}"')),
+                      const SizedBox(height: 8),
+                      Text('About: ${r['shown']}${r['registered'] == null || r['registered'] == r['shown'] ? '' : ', registered as ${r['registered']}'}'
+                          '${r['card'] == null ? '' : ', Earth Card ID No. ${formatMemberNo(r['card'] as num)}'}'),
+                      if (stopped != null)
+                        Text(stopped['until'] == null
+                            ? 'Stopped from writing until staff lift it.'
+                            : 'Stopped from writing until ${formatDate(DateTime.fromMillisecondsSinceEpoch(stopped['until'] as int))}.'),
+                      Text(_reporter == null ? 'Reported by a member.' : 'Reported by $_reporter. It is noted that you looked.', key: const Key('reporter')),
+                      if (r['may_name'] == true && _reporter == null) TextButton(key: const Key('report-name'), onPressed: () => _name(hub), child: const Text('Show who reported')),
+                    ]),
+                  ),
+                  const CardHeading('The message and what was around it'),
+                  if (r['items'] == null) const NoticeCard('The words are gone. They are kept for 90 days after a report is closed.'),
+                  for (final i in ((r['items'] as List?) ?? const []).cast<Map<String, dynamic>>()) _item(i, r['message'] == i['id'], r['gone'] == true),
+                  const SizedBox(height: 8),
+                  if (r['gone'] != true)
+                    FilledButton(
+                        key: const Key('report-remove'),
+                        style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+                        onPressed: () async {
+                          if (await askFirst(context, title: 'Remove this message?', text: 'It goes from the chat on every phone, the next time each phone connects.', yes: 'Remove message') &&
+                              context.mounted &&
+                              await tell(context, hub.sync!.act('chat_message_remove', {'id': r['message']}), done: 'Message removed.')) {
+                            await ask();
+                          }
+                        },
+                        child: const Text('Remove message')),
+                  const SizedBox(height: 10),
+                  if (r['person'] != null && stopped == null)
+                    OutlinedButton(
+                        key: const Key('report-stop'),
+                        style: OutlinedButton.styleFrom(foregroundColor: AppColors.red),
+                        onPressed: () async => await stopPerson(context, hub, r['person'] as String, '${r['shown']}') ? ask() : null,
+                        child: const Text('Stop this person from writing')),
+                  const SizedBox(height: 10),
+                  if (r['closed'] == null) OutlinedButton(key: const Key('report-close'), onPressed: () => _close(hub), child: const Text('Close report')),
+                ]),
+        );
+      });
+
+  Widget _item(Map<String, dynamic> i, bool it, bool gone) => SoftCard(
+        margin: const EdgeInsets.only(bottom: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (it) Padding(padding: const EdgeInsets.only(bottom: 6), child: Tag(gone ? 'Reported message, removed' : 'Reported message', icon: Icons.flag)),
+          Text('${i['shown']}, ${_moment(i['at'] as int)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          Text('${i['body']}'),
+          const SizedBox(height: 4),
+          Text(switch (i['match']) { true => 'These are the words that were sent.', false => 'NOT the words that were sent.', _ => 'It can\'t be checked whether these words were sent.' },
+              style: TextStyle(fontSize: 12, fontWeight: i['match'] == true ? FontWeight.w400 : FontWeight.w700, color: i['match'] == true ? AppColors.mute : AppColors.red)),
+        ]),
+      );
+}
+
+class _CloseDialog extends StatefulWidget {
+  const _CloseDialog();
+
+  @override
+  State<_CloseDialog> createState() => _CloseDialogState();
+}
+
+class _CloseDialogState extends State<_CloseDialog> {
+  final _words = TextEditingController();
+
+  @override
+  void dispose() {
+    _words.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Close this report?'),
+        content: TextField(
+            key: const Key('close-words'), controller: _words, maxLength: 200, autofocus: true, decoration: const InputDecoration(labelText: 'What was done?', hintText: 'For example: talked to them')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(key: const Key('close-yes'), onPressed: () => Navigator.pop(context, _words.text), child: const Text('Close report')),
+        ],
+      );
+}

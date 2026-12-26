@@ -1,0 +1,103 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:anchorclub_mobile/src/chat/chat_api.dart';
+import 'package:anchorclub_mobile/src/chat/chat_store.dart';
+import 'package:anchorclub_mobile/src/chat/chat_sync.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// The app's own chat code against a throwaway project with Supabase's real programs, live signals included.
+/// Skipped unless supabase/tests/run_chat_app_tests.sh starts it (it sets GATE_PORT and ANON).
+void main() {
+  final port = Platform.environment['GATE_PORT'], anon = Platform.environment['ANON'];
+  final skip = port == null || anon == null ? 'needs supabase/tests/run_chat_app_tests.sh' : null;
+
+  test('two phones and an admin, over the real server', () async {
+    final base = Directory.systemTemp.createTempSync('livechat');
+    Future<(SupabaseClient, ChatSync)> phone(String mail, String name) async {
+      final c = SupabaseClient('http://127.0.0.1:$port', anon!, authOptions: const AuthClientOptions(autoRefreshToken: false));
+      await c.auth.signInWithPassword(email: mail, password: 'Test-pass-1234');
+      final dir = Directory('${base.path}/$name'), key = ChatStore.newKey(), me = c.auth.currentUser!.id;
+      ChatStore open() => ChatStore.open(dir, key, me);
+      return (c, ChatSync(open(), SupabaseChatApi(c), phoneName: name, reopen: open));
+    }
+
+    List<String?> words(ChatSync s, String chat) => [for (final m in s.store.messages(chat, limit: 999)) if (m.kind == 'text') m.body];
+    Future<void> until(bool Function() done, String what) async {
+      final end = DateTime.now().add(const Duration(seconds: 10));
+      while (!done()) {
+        if (DateTime.now().isAfter(end)) fail('Waited 10 seconds for: $what');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+
+    final (_, admin) = await phone('gallen@demo.test', 'Gallen');
+    final (amyClient, amy) = await phone('amy@demo.test', 'Amy');
+    final (_, bob) = await phone('bob@demo.test', 'Bob');
+    for (final p in [admin, amy, bob]) {
+      p.wake();
+    }
+    await until(() => [admin, amy, bob].every((p) => p.state == ChatState.open), 'three phones');
+    // The chat rules (step 024) come with the first pull, and nobody writes before they said yes.
+    final rules = (jsonDecode(amy.store.note('care')!) as Map)['rules'] as Map;
+    expect(rules['text'], contains('Be kind'));
+    for (final p in [admin, amy, bob]) {
+      expect(await p.act('chat_agree', {'rev': rules['rev']}), isNull);
+    }
+
+    final club = ChatStore.newId();
+    expect(await admin.act('chat_open', {'chat': club, 'name': 'Live club', 'colour': 1, 'who': 'all', 'people': [amy.store.me, bob.store.me]}), isNull);
+    await until(() => amy.store.group(club) != null && bob.store.group(club) != null, 'the group on both phones, by signal alone');
+    expect(amy.store.people(club).map((p) => p.name), containsAll(['Gallen Tan', 'Amy Four', 'Bob Five']));
+
+    final watch = Stopwatch()..start();
+    final id = amy.send(club, 'Hello from Amy 👋');
+    await until(() => words(bob, club).contains('Hello from Amy 👋'), 'the message on the other phone');
+    // ignore: avoid_print
+    print('From one phone to the other: ${watch.elapsedMilliseconds} ms');
+    expect(amy.store.message(id)!.state, 'sent');
+
+    bob.send(club, 'Hello Amy', replyTo: id);
+    await until(() => words(amy, club).length == 2, 'the answer');
+    expect(amy.store.messages(club).last.replyTo, id);
+    bob.read(club);
+    await until(() => bob.store.readToTell.isEmpty, 'read');
+    // Alerts: the address is kept, and nothing is offered while the club has no sender (supabase/tests/run_chat_alert_tests.sh has the rest).
+    expect(await SupabaseChatApi(amyClient).call('chat_alert_set', {'phone': amy.store.phoneId, 'address': 'a-number-at-google'}), {'ok': true, 'on': false});
+    final seen = await SupabaseChatApi(amyClient).call('chat_seen', {'chat': club});
+    expect((seen['people'] as List).cast<Map>().firstWhere((p) => p['id'] == bob.store.me)['read'], amy.store.group(club)!.lastNo);
+
+    expect(await amy.deleteForAll(id), isNull);
+    await until(() => bob.store.message(id)!.body == null, 'the delete');
+
+    // In the back nothing comes in; back in front it catches up.
+    bob.sleep();
+    for (var i = 0; i < 15; i++) {
+      amy.send(club, 'While you were away $i');
+    }
+    await until(() => amy.store.outbox.isEmpty, '15 sent');
+    bob.wake();
+    await until(() => words(bob, club).where((w) => w != null && w.startsWith('While')).length == 15, '15 received');
+    expect(words(bob, club).whereType<String>().skip(1).toList(), [for (var i = 0; i < 15; i++) 'While you were away $i']);
+
+    // A report from the app: every word it sends along is proven to be the one that was sent. The website's test handles it.
+    bob.send(club, 'Something rude');
+    await until(() => words(amy, club).contains('Something rude'), 'the rude words');
+    final rude = amy.store.messages(club).last;
+    expect(await amy.act('chat_report', {'id': ChatStore.newId(), 'chat': club, 'message': rude.id, 'reason': 'rude', 'note': '', 'items': amy.store.evidence(rude.id)}), isNull);
+    expect(await amy.act('chat_block', {'person': bob.store.me, 'hide': true}), isNull);
+    expect(((jsonDecode(amy.store.note('care')!) as Map)['blocked'] as List).single['name'], 'Bob Five');
+
+    expect(await amy.act('chat_leave', {'chat': club}), isNull);
+    expect(amy.store.group(club)!.state, 'left');
+    final late = amy.send(club, 'Too late');
+    await until(() => amy.store.message(late)!.state == 'refused', 'the refusal');
+    expect(amy.store.message(late)!.why, 'You are not in this group any more.');
+    for (final p in [admin, amy, bob]) {
+      p.dispose();
+      p.store.close();
+    }
+    base.deleteSync(recursive: true);
+  }, skip: skip);
+}

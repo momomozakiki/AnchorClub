@@ -4,6 +4,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Chat alerts: the club's Firebase file, which isn't in the repository (docs/chat-alerts.md). Without it the app is built without alerts.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "club.anchorclub.anchorclub_mobile"
     compileSdk = flutter.compileSdkVersion

@@ -45,10 +45,12 @@ function makeTempPassword(): string {
   }
 }
 
-// Supabase provides the secret key to every Edge Function: the new SUPABASE_SECRET_KEYS (a JSON list of
-// named keys), or the older SUPABASE_SERVICE_ROLE_KEY.
-function secretKey(): string {
-  const keys = Deno.env.get('SUPABASE_SECRET_KEYS')
+// Supabase provides its keys to every Edge Function: the new SUPABASE_SECRET_KEYS and SUPABASE_PUBLISHABLE_KEYS (JSON lists
+// of named keys), or the older SUPABASE_SERVICE_ROLE_KEY and SUPABASE_ANON_KEY.
+const secretKey = () => keyFrom('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY')
+const publicKey = () => keyFrom('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY')
+function keyFrom(list: string, older: string): string {
+  const keys = Deno.env.get(list)
   if (keys) {
     try {
       const named = JSON.parse(keys) as Record<string, string>
@@ -56,9 +58,9 @@ function secretKey(): string {
       if (typeof key === 'string' && key) return key
     } catch { /* fall through to the older key */ }
   }
-  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  const legacy = Deno.env.get(older)
   if (legacy) return legacy
-  throw new Error('No secret key available to the function')
+  throw new Error(`${older} is not available to the function`)
 }
 
 type Member = { id: string; email: string; is_admin: boolean; status: string }
@@ -86,14 +88,18 @@ Deno.serve(async (req) => {
     const pick = 'id, email, is_admin, status'
     const caller = (await db.from('profiles').select(pick).eq('id', who.user.id).maybeSingle()).data as Member | null
     if (!caller?.is_admin || caller.status !== 'approved') return reply(403, { error: 'Only admins can reset passwords.' })
-    // Roles and permissions (supabase/migrations/014_roles_permissions.sql): the admin also needs
-    // "Reset a member's password". Before 014 is in, the admin check above is the whole rule.
-    const allowed = await db.rpc('member_has_perm', { member: caller.id, k: 'members.reset_password' })
-    if (allowed.error && allowed.error.code !== 'PGRST202') {
-      console.error('member_has_perm failed', allowed.error.code, allowed.error.message)
+    // Roles and permissions (014) and two-step login (022): the admin also needs "Reset a member's password", and their second
+    // step when they have one. Asked with the caller's OWN login, because only that says whether the code was typed.
+    const asCaller = createClient(Deno.env.get('SUPABASE_URL')!, publicKey(), {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    })
+    const allowed = await asCaller.rpc('has_perm', { k: 'members.reset_password' })
+    if (allowed.error) {
+      console.error('has_perm failed', allowed.error.code, allowed.error.message)
       return reply(500, { error: TRY_AGAIN })
     }
-    if (!allowed.error && allowed.data !== true) return reply(403, { error: "You don't have permission to reset passwords." })
+    if (allowed.data !== true) return reply(403, { error: "You don't have permission to reset passwords. If you use two-step login, log in with your code first." })
 
     // 2. Never your own password (use Change password on the Profile page) or another admin's.
     if (memberId === caller.id) return reply(400, { error: 'To change your own password, use Change password on your Profile page.' })

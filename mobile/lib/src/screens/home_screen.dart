@@ -24,6 +24,7 @@ class HomeScreen extends StatelessWidget {
     required this.onBusiness,
     required this.onHistory,
     required this.onSetPin,
+    this.onTopUp,
   });
 
   final Access access;
@@ -37,6 +38,9 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onBusiness;
   final VoidCallback onHistory;
   final VoidCallback onSetPin;
+
+  /// Given while Chat has Top up's place in the bottom bar: then Top up is a tile, in place of Offers.
+  final VoidCallback? onTopUp;
 
   @override
   Widget build(BuildContext context) => RefreshIndicator(
@@ -117,7 +121,10 @@ class HomeScreen extends StatelessWidget {
         if (access.hasSend) tile('send', Icons.send_outlined, 'Send', AppColors.pale, AppColors.skyTop, access.sendBlocked, onSend),
         tile('receive', Icons.download, 'Receive', AppColors.navy, Colors.white, access.blocked, onReceive),
         if (access.hasNews) tile('news', Icons.newspaper, 'News', AppColors.gold, AppColors.navy, access.newsBlocked, onNews),
-        if (access.hasOffers) tile('offers', Icons.confirmation_number_outlined, 'Offers', AppColors.blue, Colors.white, access.offersBlocked, onOffers),
+        if (onTopUp != null)
+          tile('top-up', Icons.add_circle_outline, 'Top up', AppColors.blue, Colors.white, null, onTopUp!)
+        else if (access.hasOffers)
+          tile('offers', Icons.confirmation_number_outlined, 'Offers', AppColors.blue, Colors.white, access.offersBlocked, onOffers),
       ],
     );
   }

@@ -17,6 +17,11 @@ abstract final class AppColors {
   static const mute = Color(0xC010294F);
   static const line = Color(0x2910294F);
 
+  /// The round picture of a chat group: Sky top, the deep shades of Wood, Earth and Water, and the heart's dark edge.
+  /// White keeps 5.6 to 1 or better on each. The number is saved on the server, so never change the order.
+  static const groups = [skyTop, Color(0xFF297347), Color(0xFF815326), red, Color(0xFF1E5A91)];
+  static const groupNames = ['Blue', 'Green', 'Brown', 'Red', 'Sea blue'];
+
   /// White text keeps 5.6 to 1 or better on it.
   static const ticketGradient =
       LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [skyTop, blue]);

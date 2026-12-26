@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:anchorclub_mobile/main.dart';
 import 'package:anchorclub_mobile/src/app_scope.dart';
+import 'package:anchorclub_mobile/src/chat/chat_hub.dart';
 import 'package:anchorclub_mobile/src/club_api.dart';
 import 'package:anchorclub_mobile/src/companies_api.dart';
 import 'package:anchorclub_mobile/src/introductions_api.dart';
@@ -46,6 +47,34 @@ class FakeAuth implements AuthGate {
     return refuseChange;
   }
 
+  /// The codes that were typed, and the one that is right.
+  final codes = <String>[];
+  String rightCode = '123456';
+  void Function()? onRightCode;
+
+  @override
+  Future<String?> verifyCode(String code) async {
+    codes.add(code);
+    if (code != rightCode) return 'Wrong code. Type the newest 6 digits.';
+    onRightCode?.call();
+    return null;
+  }
+
+  @override
+  String? get memberId => _in ? member : null;
+  String member = 'amy';
+
+  /// Can't be reached for it.
+  bool offline = false;
+  int everywhere = 0;
+
+  @override
+  Future<void> signOutEverywhere() async {
+    if (offline) throw Exception('offline');
+    everywhere++;
+    await signOut();
+  }
+
   @override
   Future<void> signOut() async {
     _in = false;
@@ -65,7 +94,7 @@ Widget wrap(PointsApi api, Widget child, {ClubApi? club, CompaniesApi? companies
 
 /// The whole app, signed in unless [auth] says otherwise, with a stand-in for the camera.
 Widget app(PointsApi api,
-        {ClubApi? club, CompaniesApi? companies, RewardsApi? rewards, IntroductionsApi? introductions, AuthGate? auth, ScannerBuilder? scanner}) =>
+        {ClubApi? club, CompaniesApi? companies, RewardsApi? rewards, IntroductionsApi? introductions, AuthGate? auth, ChatHub? chat, ScannerBuilder? scanner}) =>
     AnchorClubApp(
       api: api,
       club: club ?? FakeClubApi(),
@@ -73,6 +102,7 @@ Widget app(PointsApi api,
       rewards: rewards ?? FakeRewardsApi(),
       introductions: introductions ?? FakeIntroductionsApi(),
       auth: auth ?? FakeAuth(signedIn: true),
+      chat: chat,
       scanner: scanner ?? (_) => const FakeCamera(),
     );
 
@@ -85,13 +115,13 @@ class FakeCamera extends StatelessWidget {
 
 /// Opens the app at the size of a usual phone, unless the test chose a size itself.
 Future<void> start(WidgetTester tester, PointsApi api,
-    {ClubApi? club, CompaniesApi? companies, RewardsApi? rewards, IntroductionsApi? introductions, ScannerBuilder? scanner}) async {
+    {ClubApi? club, CompaniesApi? companies, RewardsApi? rewards, IntroductionsApi? introductions, AuthGate? auth, ChatHub? chat, ScannerBuilder? scanner}) async {
   if (tester.view.devicePixelRatio != 1) {
     tester.view.physicalSize = const Size(412, 892);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
   }
-  await tester.pumpWidget(app(api, club: club, companies: companies, rewards: rewards, introductions: introductions, scanner: scanner));
+  await tester.pumpWidget(app(api, club: club, companies: companies, rewards: rewards, introductions: introductions, auth: auth, chat: chat, scanner: scanner));
   await tester.pumpAndSettle();
 }
 

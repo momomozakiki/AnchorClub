@@ -2,6 +2,62 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.12.0+13] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat alerts on Android: "New message" while the app is closed, never the words. Each member turns them on. A tap opens the chat.
+
+### Needs
+- Database step `025_chat_alerts.sql`, the function `chat-alert`, and the club's Firebase file (`docs/chat-alerts.md`).
+  Without them nothing of it shows, and the app builds and works as before.
+
+## [0.11.0+12] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: report a message, block a member, and the chat rules before the first message.
+- Staff: handle reports, remove a message, stop somebody from writing, pause all chat.
+
+### Needs
+- Works after database step `024_chat_care.sql`. Until then nothing of it shows, and chat works without it.
+
+## [0.10.0+11] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat in groups. Staff open a group and choose who is in it and who may write. Send, reply, copy, delete for me or for everyone, and see who has read a message.
+- The chats are kept only on the phone, encrypted. They open without a connection, and what is written then goes out later.
+- Chat settings: a lock with the phone's fingerprint, face or PIN, and the second phone.
+- Me > Log out everywhere, for a lost phone. Log out asks whether the chats stay on the phone.
+
+### Changed
+- With chat, the bar at the bottom shows Chat, Scan, Home, Offers and Me. Top up is a tile on Home. While chat is off, both are as before.
+
+### Needs
+- Works after database step `023_chat.sql`, for members who have the permission "Use chat". Until then nothing of it shows.
+
+## [0.9.0+10] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Two-step login for staff who set it up on the website: after the password the app asks for the 6 digits of their authenticator app, or a recovery code when the phone is lost. "Not now" opens the app as a member sees it.
+
+### Needs
+- Works after database step `022_two_step_login.sql`. Until then nothing asks for a code.
+- Setting it up, recovery codes and phones are on the website, under Profile.
+- Older versions can't ask for the code: staff who use it see there what a member sees.
+
+## [0.8.0+9] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Changed
+- The login is kept in the phone's key store. It moves over at the first start, so nobody has to log in again.
+- Android no longer copies the app's data to a backup or to a new phone. On a new phone you log in.
+
+### Needs
+- Nothing. Database step `021_safety_fixes.sql` works with this version and with every older one.
+
 ## [0.7.0+8] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

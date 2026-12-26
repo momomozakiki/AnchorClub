@@ -47,10 +47,11 @@ Future<bool> openInBrowser(Uri uri) => launchUrl(uri, mode: LaunchMode.externalA
 /// Text whose web addresses can be tapped. The address itself is the link text, so nobody is
 /// sent somewhere they can't read first.
 class LinkText extends StatefulWidget {
-  const LinkText(this.text, {super.key, this.open = openInBrowser});
+  const LinkText(this.text, {super.key, this.open = openInBrowser, this.linkColor = AppColors.blue});
 
   final String text;
   final OpenLink open;
+  final Color linkColor;
 
   @override
   State<LinkText> createState() => _LinkTextState();
@@ -109,7 +110,7 @@ class _LinkTextState extends State<LinkText> {
           TextSpan(
             text: p.text,
             recognizer: p.link == null ? null : _taps[i],
-            style: p.link == null ? null : const TextStyle(color: AppColors.blue, decoration: TextDecoration.underline),
+            style: p.link == null ? null : TextStyle(color: widget.linkColor, decoration: TextDecoration.underline, decorationColor: widget.linkColor),
           ),
       ]));
 }

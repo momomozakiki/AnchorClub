@@ -11,6 +11,7 @@ import { sortNews, validateNews } from '../domain/news'
 import { stockError, topUpError } from '../domain/topups'
 import { demoCompanies, demoCompanyList, type DemoCompany } from './demoCompanies'
 import { demoIntroductions, type DemoBusiness } from './demoIntroductions'
+import { demoChat } from './demoChat'
 import { demoRewards, demoRewardsData, type DemoRewards } from './demoRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
@@ -139,7 +140,7 @@ const roleOfUser = (u: Db['users'][number]): Role | null => roleOf({ status: sta
 // Mirrors has_perm() in 017: the feature's switch first, then locked cells, then the grid, then the defaults.
 function holds(db: Db, u: Db['users'][number], key: PermissionKey): boolean {
   const role = roleOfUser(u)
-  if (!role) return false
+  if (!role || u.mustChangePassword) return false // a temporary password opens nothing (021)
   const feature = featureOf(key)
   if (feature && db.features?.[feature]?.on === false) return false
   const lock = lockOf(role, key)
@@ -167,11 +168,17 @@ const desk = {
   owner: (db: Db, id: string) => { const u = db.users.find((x) => x.id === id); return u ? { ...strip(u), approved: statusOf(u) === 'approved' } : null },
 }
 
+const noTwoStep = async (): Promise<never> => { throw new Error('There is no two-step login in demo mode.') }
+
 // PURE: a call in the middle of this list would otherwise keep the whole demo in the live build (check.yml looks for it).
 export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
   ...demoCompanies<Db>(desk),
+  ...demoChat(),
   ...demoRewards<Db>({ ...desk, async passwordFits(db, id, password) { return db.users.find((x) => x.id === id)?.passwordHash === await hash(password) } }),
   ...demoIntroductions<Db>({ ...desk, byCard(db, no) { const u = db.users.find((x) => x.memberNo === no); return u ? desk.owner(db, u.id) : null } }),
+  // Demo logins have no second step: the site finds none and shows nothing of it.
+  startTwoStep: noTwoStep, verifyTwoStep: noTwoStep, newRecoveryCodes: noTwoStep, recoverTwoStep: noTwoStep, removePhone: noTwoStep, helpTwoStep: noTwoStep, requireTwoStep: noTwoStep,
+  async twoStepStaff() { return null },
   mode: 'demo',
   async currentProfile() {
     const db = await load()

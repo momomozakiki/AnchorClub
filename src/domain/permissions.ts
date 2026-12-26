@@ -10,20 +10,21 @@ export type Role = (typeof ROLES)[number]
 export const roleLabel: Record<Role, string> = { developer: 'Developer', super_admin: 'Super Admin', admin: 'Admin', member: 'Member' }
 export const roleShort: Record<Role, string> = { developer: 'Dev', super_admin: 'SA', admin: 'Admin', member: 'Member' }
 
-export type PermGroup = 'members' | 'points' | 'news' | 'companies' | 'promos' | 'settings'
+export type PermGroup = 'members' | 'points' | 'news' | 'companies' | 'promos' | 'chat' | 'settings'
 export const groupLabel: Record<PermGroup, string> = {
   members: 'Members (Clients page)',
   points: 'Points',
   news: 'News',
   companies: 'Companies, introductions and deals',
   promos: 'Offers and rewards',
+  chat: 'Chat',
   settings: 'Settings',
 }
 
 type Defaults = { super_admin: boolean; admin: boolean; member: boolean }
 const d = (super_admin: boolean, admin: boolean, member: boolean): Defaults => ({ super_admin, admin, member })
 
-/** The 40 permissions, in the order the Permissions page shows them. A key is never renamed. */
+/** The 44 permissions, in the order the Permissions page shows them. A key is never renamed. */
 export const PERMISSIONS = [
   { key: 'clients.view', group: 'members', label: 'See the Clients list and member details', defaults: d(true, true, false) },
   { key: 'clients.export', group: 'members', label: 'Export the Clients list as a CSV file', defaults: d(true, true, false) },
@@ -62,6 +63,10 @@ export const PERMISSIONS = [
   { key: 'partner_offers.use', group: 'promos', label: 'Swap points for partner offers', defaults: d(true, true, true) },
   { key: 'rewards.manage', group: 'promos', label: 'Add and change rewards, partners and their offers', defaults: d(true, true, false) },
   { key: 'rewards.confirm', group: 'promos', label: 'Confirm rewards at the counter, or cancel one and give its points back', defaults: d(true, true, false) },
+  { key: 'chat.use', group: 'chat', label: 'Use chat in the phone app', defaults: d(true, true, true) },
+  { key: 'chat.open_groups', group: 'chat', label: 'Open chat groups and choose who is in them', defaults: d(true, true, false) },
+  { key: 'chat.moderate', group: 'chat', label: 'Handle chat reports, remove messages and stop somebody from writing', defaults: d(true, true, false) },
+  { key: 'chat.settings', group: 'chat', label: 'Change the chat rules and the contact, and pause all chat', defaults: d(true, false, false) },
   { key: 'settings.whatsapp', group: 'settings', label: 'Business WhatsApp number', defaults: d(true, true, false) },
   { key: 'features.manage', group: 'settings', label: 'Turn features on or off', defaults: d(true, false, false) },
   { key: 'permissions.manage', group: 'settings', label: 'Permissions page', defaults: d(true, false, false) },

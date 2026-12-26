@@ -12,6 +12,7 @@ tested on a local copy of the database with `supabase/tests/run_security_tests.s
 **Since then (25 December 2026):** the findings below stay as written on 19 December. The fixes for M2, L1 and L2 are in the code (011, 016); whether they are
 live isn't confirmed. One more gap was found next to L2: the phone app never asks for the new password. When the open points are done: H1 stages 1
 and 8, M1 and L3 stage 10, L4 stage 11 of the [roadmap](../roadmap.md).
+**26 December 2026:** 011 and 016 are live. Step 021 closes the gap next to L2 in the database too: [safety-fixes.md](../safety-fixes.md).
 
 ## Summary
 
@@ -59,6 +60,7 @@ last signed in on 14 Dec 2026; `auth.mfa_factors` is empty, so nobody uses two-s
 **Fix (owner, Supabase dashboard / Clients page):** take Admin off "testing" on the Clients page, then
 delete the user in Supabase > Authentication > Users (it has 0 points). Later: two-step login for
 admins (Supabase TOTP is free; needs a small website change).
+**Built on 26 December 2026**, database step 022: [two-step-login.md](../two-step-login.md). It closes this finding once every staff member uses it.
 
 ### M1. Anyone can sign up with someone else's email (Medium)
 

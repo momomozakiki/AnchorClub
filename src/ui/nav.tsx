@@ -1,6 +1,7 @@
 import { opensCompanies, opensDeals, opensIntroductions, opensNews, opensRewards, seesOffers } from '../domain/features'
 import type { Business } from '../domain/introductions'
 import type { Counter } from '../domain/rewards'
+import { opensChatCare } from '../domain/chatCare'
 import { can, settingsKeys } from '../domain/permissions'
 import type { ReactNode } from 'react'
 import { config } from '../config'
@@ -10,11 +11,12 @@ import { MembershipBadge } from './kit'
 // Navigation for logged-in users: a side bar on screens 768px and wider (Tailwind `md`),
 // and a top bar plus a bottom tab bar on phones. Visitors who aren't logged in keep the top header in App.tsx.
 
-type IconName = 'home' | 'news' | 'companies' | 'offers' | 'clients' | 'promos' | 'settings' | 'logout' | 'profile'
+type IconName = 'home' | 'news' | 'companies' | 'offers' | 'chat' | 'clients' | 'promos' | 'settings' | 'logout' | 'profile'
 /** dot: something new; its words are for screen readers. */
 type NavItem = { href: string; label: string; short: string; icon: IconName; active: (path: string) => boolean; dot?: string | false }
-/** What the menu marks with a red dot. companies: how many wait for this person's check. business: their introductions and deals. */
-export type Dots = { news?: boolean; companies?: number; business?: Business }
+/** What the menu marks with a red dot. companies: how many wait for this person's check. business: their introductions and deals.
+ *  reports: open chat reports they may handle. */
+export type Dots = { news?: boolean; companies?: number; business?: Business; reports?: number }
 /** What this member still has to use, and whether they confirm other people's codes. */
 export type MyRewards = { open: number; counter: Counter }
 
@@ -33,6 +35,7 @@ function navItems(me: Profile, dots: Dots = {}, mine?: MyRewards): { main: NavIt
   const admin: NavItem[] = [
     ...(can(me, 'clients.view') ? [{ href: '#admin/clients', label: 'Clients', short: 'Clients', icon: 'clients', active: (p: string) => p === '/admin' || p === '/admin/clients' } as NavItem] : []),
     ...(can(me, 'promos.manage') ? [{ href: '#admin/promos', label: 'Promo codes', short: 'Promos', icon: 'promos', active: (p: string) => p === '/admin/promos' } as NavItem] : []),
+    ...(opensChatCare(me) ? [{ href: '#admin/chat', label: 'Chat', short: 'Chat', icon: 'chat', active: (p: string) => p.startsWith('/admin/chat'), dot: !!dots.reports && 'open reports' } as NavItem] : []),
     ...(settingsKeys.some((k) => can(me, k)) ? [{ href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p: string) => ['/admin/settings', '/admin/features', '/admin/permissions', '/admin/reasons'].includes(p) } as NavItem] : []),
   ]
   return { main, admin }
@@ -52,6 +55,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   news: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
   companies: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12.5h18M12 11.5v2" /></>,
   offers: <><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4Z" /><path d="M14 7v10" strokeDasharray="2 2" /></>,
+  chat: <><path d="M4 5h16v11H9l-5 4Z" /><path d="M8 9h8M8 12h5" /></>,
   clients: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.5A5 5 0 0 1 21.5 20" /></>,
   promos: <><path d="M3 12V3h9l9 9-9 9Z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
   settings: <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,

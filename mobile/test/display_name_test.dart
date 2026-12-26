@@ -38,7 +38,7 @@ void main() {
 
   test('a profile without the new columns has no display name or design', () {
     MyProfile of(ClubElement? element, {String? name, String? design, bool reset = false}) =>
-        (element: element, displayName: name, cardDesign: design, mustChangePassword: reset);
+        (element: element, displayName: name, cardDesign: design, mustChangePassword: reset, twoStep: null);
     expect(profileFromRow({'membership_type': 'wood'}), of(ClubElement.wood));
     expect(profileFromRow({'membership_type': 'air', 'display_name': 'Ace', 'card_design': 'open_sky'}),
         of(null, name: 'Ace', design: 'open_sky'));

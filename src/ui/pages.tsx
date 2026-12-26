@@ -6,6 +6,8 @@ import { MSG, type MemberChange, type MemberStatus, type PointAccount, type Prof
 import { ALL_ELEMENTS, earthCardLabel, earthCardNo, elementName, formatPoints, MEMBERSHIP_TYPES, membershipLabel, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import { memberStart, opensRewards, seesCompanies, seesOffers, seesRewards } from '../domain/features'
 import { can, isStaff } from '../domain/permissions'
+import { twoStepChange } from '../domain/twoStep'
+import { TwoStepCard } from './twoStep'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
 import { elementsText, formatDiscount, isForAllElements, isForMember, sortElements } from '../domain/tiers'
 import { validatePasswordChange, validateRegistration, type PasswordChangeInput, type RegistrationForm, type RegistrationInput } from '../domain/validation'
@@ -301,7 +303,7 @@ export function Account({ me }: { me: Profile }) {
 }
 
 /** #profile: the member's details and Change password. */
-export function ProfilePage({ me, onLogoutEverywhere }: { me: Profile; onLogoutEverywhere: () => Promise<void> }) {
+export function ProfilePage({ me, onLogoutEverywhere, onTwoStepChanged, onTwoStepAsk }: { me: Profile; onLogoutEverywhere: () => Promise<void>; onTwoStepChanged: () => Promise<unknown>; onTwoStepAsk: () => void }) {
   // The member's one points balance (points come from top-ups). Undefined while loading, null if not available.
   const [points, setPoints] = useState<number | null | undefined>(undefined)
   useEffect(() => { backend.myPointsBalance().then(setPoints).catch(() => setPoints(null)) }, [])
@@ -330,6 +332,7 @@ export function ProfilePage({ me, onLogoutEverywhere }: { me: Profile; onLogoutE
           ))}
         </dl>
       </Card>
+      {me.twoStep && <TwoStepCard me={me} t={me.twoStep} onChanged={onTwoStepChanged} onAsk={onTwoStepAsk} />}
       <ChangePassword />
       <PointsPin />
       <LogoutEverywhere onLogout={onLogoutEverywhere} />
@@ -740,7 +743,7 @@ export function AdminClients({ me }: { me: Profile }) {
       {changes && (
         <Card className="!p-4 md:!p-6">
           <h2 className="text-lg font-semibold">Recent changes</h2>
-          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, element, nationality, admin and password changes.</p>
+          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, element, nationality, name, admin, password and two-step login changes.</p>
           <ul className="mt-4 divide-y divide-slate-100 text-sm">
             {changes.map((ch) => (
               <li key={ch.id} className="py-2">
@@ -838,6 +841,10 @@ function changeText(ch: MemberChange, who: string) {
   if (ch.field === 'developer') return ch.newValue === 'true' ? `${who} was made the Developer` : `${who} is no longer the Developer`
   if (ch.field === 'card_id') return `${who}: Earth Card ID No. ${ch.oldValue ?? ''} → ${ch.newValue ?? ''}`
   if (ch.field === 'nationality') return `${who}: nationality ${countryName(ch.oldValue) || 'not set'} → ${countryName(ch.newValue) || 'not set'}`
+  if (ch.field === 'two_step') return twoStepChange(who, ch.newValue, ch.oldValue)
+  // Names, from database step 021 on. An empty display name means the registered name.
+  if (ch.field === 'name') return `${who}: registered name ${ch.oldValue ?? ''} → ${ch.newValue ?? ''}`
+  if (ch.field === 'display_name') return `${who}: display name ${ch.oldValue ?? 'not set'} → ${ch.newValue ?? 'not set'}`
   return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`
 }
 
@@ -996,6 +1003,13 @@ export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; 
           <h2 className="text-lg font-semibold">Permissions</h2>
           <p className="mt-1 text-sm text-slate-600">Choose what each role can see and do.</p>
           <a href="#admin/permissions" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Permissions</a>
+        </Card>
+      )}
+      {can(me, 'permissions.manage') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Two-step login</h2>
+          <p className="mt-1 text-sm text-slate-600">See which staff use a code from their phone, require it, or help somebody who lost theirs.</p>
+          <a href="#admin/two-step" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Two-step login</a>
         </Card>
       )}
     </div>

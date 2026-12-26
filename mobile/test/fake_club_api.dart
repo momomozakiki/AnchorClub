@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:anchorclub_mobile/src/club_api.dart';
 import 'package:anchorclub_mobile/src/element.dart';
+import 'package:anchorclub_mobile/src/two_step.dart';
 
 /// A small in-memory stand-in for the club's news, offers and profile.
 class FakeClubApi implements ClubApi {
@@ -13,6 +14,10 @@ class FakeClubApi implements ClubApi {
   String? displayName;
   String? cardDesign;
   bool mustChangePassword = false;
+  TwoStep? twoStep;
+
+  /// The recovery code that is accepted. It leaves them to set two-step login up again.
+  String recoveryCode = 'ABCD-2345';
 
   /// Every call fails with this message while it is set.
   String? failure;
@@ -56,7 +61,14 @@ class FakeClubApi implements ClubApi {
   @override
   Future<MyProfile> myProfile() async {
     _call('myProfile');
-    return (element: element, displayName: displayName, cardDesign: cardDesign, mustChangePassword: mustChangePassword);
+    return (element: element, displayName: displayName, cardDesign: cardDesign, mustChangePassword: mustChangePassword, twoStep: twoStep);
+  }
+
+  @override
+  Future<void> recoverTwoStep(String code) async {
+    _call('recoverTwoStep:$code');
+    if (code != recoveryCode) throw const ClubError('This recovery code is wrong or was used already.');
+    twoStep = const TwoStep(on: true, setUp: false, done: false, due: 'set_up');
   }
 
   @override

@@ -3,10 +3,14 @@
 Cloudflare replaces **GitHub Pages** only. The code stays on GitHub, and members, logins and points stay in Supabase.
 Until the switch-over in part C, the live site stays on GitHub Pages and nothing changes for members.
 
-Status, 26 December 2026: the setup is on the branch `claude/cloudflare-hosting-vgojgp`, with the same website and Singapore database
-(`andtpmncxiasfsxetgwi`) as the live site. Not connected to Cloudflare yet.
+Status, 26 December 2026: **connected.** The setup is in `main` (pull request 36). Cloudflare follows `main`, so every merge publishes there and on
+GitHub Pages at once, with the same Singapore database (`andtpmncxiasfsxetgwi`). Preview builds for other branches are off. The Cloudflare address,
+https://anchorclub.kbsim2004.workers.dev, is for testing; members still use GitHub Pages.
+Part A is done, part B is the owner's, and part C waits for the owner's word.
 
-## A. Connect the repo (once, about 10 minutes)
+## A. Connect the repo (done on 26 December 2026)
+
+Kept for another project. The production branch is `main` now.
 
 The Cloudflare account, its terms and the sign-in are the owner's to do. Names of buttons are from Cloudflare's guides, so a
 screen may look a little different.
@@ -49,8 +53,8 @@ If something doesn't work, press F12 on a computer and look in **Console** for a
 **First choose the address.** The free `workers.dev` address works, but Cloudflare advises an own domain for a business site. An own
 domain needs its nameservers moved to Cloudflare; then add it in the project under **Settings > Domains & Routes**.
 
-1. Merge the branch into `main` by pull request. GitHub Pages also publishes that build, and works as before.
-2. In Cloudflare, **Settings > Build > Branch control**: change the production branch to `main`. From now on each update to `main` goes live there by itself.
+1. Done: the branch is merged into `main`. GitHub Pages also publishes that build, and works as before.
+2. Done: Cloudflare's production branch is `main`. Each update to `main` goes there by itself.
 3. In Supabase, **Authentication > URL Configuration**:
    - **Site URL:** the new address.
    - **Redirect URLs:** add the new address, and keep the old one until GitHub Pages is turned off.
@@ -64,7 +68,7 @@ Members log in once more at the new address, because a browser keeps logins per 
 
 ## D. Go back
 
-- **Before the switch-over:** nothing to undo. Delete the Cloudflare project if it isn't wanted.
+- **Before the switch-over:** nothing to undo. Members don't use the Cloudflare address yet. Delete the Cloudflare project if it isn't wanted.
 - **One bad update on Cloudflare:** **Deployments**, the three-dot menu on the last good version, **Rollback**. Then fix `main`, or the next update brings the problem back.
 - **Leave Cloudflare:** share the GitHub Pages address again and set the Supabase Site URL back to it. This works at once as long as GitHub Pages is still on.
 

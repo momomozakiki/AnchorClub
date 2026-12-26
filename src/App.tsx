@@ -9,6 +9,7 @@ import { Account, AdminClients, AdminPromos, AdminSettings, Home, Login, Privacy
 import { whatsappLink } from './domain/whatsapp'
 import { hasUnseenNews, lastSeenNews, markNewsSeen } from './domain/news'
 import { NewsPage } from './ui/news'
+import { ChatStaffPage } from './ui/chatStaff'
 import { FeaturesPage } from './ui/featuresPage'
 import { CompaniesPage } from './ui/companies'
 import { DealsPage } from './ui/deals'
@@ -18,6 +19,8 @@ import { RewardsPage } from './ui/rewards'
 import { ReasonsPage } from './ui/rewardsManage'
 import { PermissionsPage } from './ui/permissionsPage'
 import { memberStart, opensCompanies, opensNews, seesOffers } from './domain/features'
+import { twoStepScreen } from './domain/twoStep'
+import { TwoStepGate, TwoStepPage } from './ui/twoStep'
 import { can, isStaff, settingsKeys, type PermissionKey } from './domain/permissions'
 
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
@@ -31,6 +34,8 @@ export default function App() {
   const [waNumber, setWaNumber] = useState(config.whatsappNumber)
   // The password typed at login, kept in memory only for the "Set a new password" screen after an admin reset.
   const [loginPassword, setLoginPassword] = useState<string | null>(null)
+  // Two-step login: 'later' is "Not now", so they go on as a member; 'now' is the button on their Profile page.
+  const [code, setCode] = useState<'later' | 'now' | null>(null)
 
   useEffect(() => {
     const on = () => { setPath(currentPath()); window.scrollTo(0, 0) }
@@ -70,8 +75,13 @@ export default function App() {
   const askBusiness = useCallback(() => { if (me && !me.mustChangePassword) backend.introductionsMe().then(setBusiness).catch(() => {}); else setBusiness(undefined) }, [me])
   useEffect(askBusiness, [askBusiness, path])
 
+  // Open chat reports this staff member may handle.
+  const [reports, setReports] = useState(0)
+  const askReports = useCallback(() => { if (can(me, 'chat.moderate')) backend.chatReportsOpen().then(setReports).catch(() => {}); else setReports(0) }, [me])
+  useEffect(askReports, [askReports, path])
+
   const go = useCallback((p: string) => { window.location.hash = p.replace(/^\//, '') }, [])
-  const logout = async (everywhere = false) => { await backend.logout(everywhere); setMe(null); setLoginPassword(null); go('/') }
+  const logout = async (everywhere = false) => { await backend.logout(everywhere); setMe(null); setLoginPassword(null); setCode(null); go('/') }
   const onLogin = (p: Profile, password: string) => { setMe(p); setLoginPassword(p.mustChangePassword ? password : null) }
 
   // An admin page for those who hold any of these permissions (the database checks each action again).
@@ -80,7 +90,7 @@ export default function App() {
   // A link or an open page may still lead to a feature that was turned off.
   const switchedOff = <p>This part of the club is turned off for now. <a href="#" className="font-medium text-brand-600 underline">Go to Home</a></p>
   // After a switch: this person's own menu follows at once. Others see it when they next open the site.
-  const reloadMe = useCallback(() => backend.currentProfile().then((p) => { if (p) setMe(p) }).catch(() => {}), [])
+  const reloadMe = useCallback(async () => { const p = await backend.currentProfile().catch(() => null); if (p) setMe(p); return p }, [])
 
   let page
   if (!ready) page = <p className="text-slate-500">Loading…</p>
@@ -95,12 +105,14 @@ export default function App() {
   else if (path === '/deals' || path.startsWith('/deals/')) page = me ? <DealsPage key={me.id} me={me} path={path} business={business} onChanged={askBusiness} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   // Always opens, and says itself when it is turned off: somebody who uses their last one then must still see that it is used.
   else if (path === '/rewards' || path.startsWith('/rewards/')) page = me ? <RewardsPage key={me.id} me={me} path={path} onChanged={askMine} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
-  else if (path === '/profile') page = me ? <ProfilePage me={me} onLogoutEverywhere={() => logout(true)} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/profile') page = me ? <ProfilePage me={me} onLogoutEverywhere={() => logout(true)} onTwoStepChanged={reloadMe} onTwoStepAsk={() => setCode('now')} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = allowed(['clients.view'], me && <AdminClients me={me} />)
   else if (path === '/admin/promos') page = allowed(['promos.manage'], me && <AdminPromos me={me} />)
+  else if (path === '/admin/chat' || path.startsWith('/admin/chat/')) page = allowed(['chat.moderate', 'chat.settings', 'chat.open_groups'], me && <ChatStaffPage key={me.id} me={me} path={path} onChanged={askReports} />)
   else if (path === '/admin/settings') page = allowed(settingsKeys, me && <AdminSettings me={me} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
   else if (path === '/admin/features') page = allowed(['features.manage'], <FeaturesPage onChanged={reloadMe} />)
   else if (path === '/admin/reasons') page = allowed(['points.reasons'], <ReasonsPage />)
+  else if (path === '/admin/two-step') page = allowed(['permissions.manage'], <TwoStepPage />)
   else if (path === '/admin/permissions') page = allowed(['permissions.manage'], <PermissionsPage />)
   else page = <Home go={go} me={me} mine={mine} business={business} />
 
@@ -117,8 +129,16 @@ export default function App() {
     </footer>
   )
 
-  // After an admin reset their password, a member sees only "Set a new password" until they've chosen one.
-  if (me?.mustChangePassword) {
+  // One thing to do before the rest opens: the code of two-step login for staff, or a new password after a reset.
+  const start = (p: Profile | null) => go(isStaff(p) ? '/admin' : memberStart(p))
+  const step = twoStepScreen(me, code)
+  const first = !me ? null
+    : step ? <TwoStepGate key={me.id} me={me} screen={step} onSkip={() => setCode('later')}
+        onChanged={async () => { const p = await reloadMe(); if (p && !p.mustChangePassword && !twoStepScreen(p)) { setCode(null); if (!isStaff(me)) start(p) } }} />
+    : me.mustChangePassword ? <SetNewPassword me={me} knownPassword={loginPassword}
+        onDone={() => { const done = { ...me, mustChangePassword: false }; setMe(done); setLoginPassword(null); reloadMe().then((p) => start(p ?? done)) }} />
+    : null
+  if (first) {
     return (
       <div className="flex min-h-screen flex-col">
         {demoBanner}
@@ -128,10 +148,7 @@ export default function App() {
             <Button variant="ghost" onClick={() => logout()}>Log out</Button>
           </nav>
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
-          <SetNewPassword me={me} knownPassword={loginPassword}
-            onDone={() => { setMe({ ...me, mustChangePassword: false }); setLoginPassword(null); go(isStaff(me) ? '/admin' : memberStart(me)) }} />
-        </main>
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">{first}</main>
         {footer}
       </div>
     )
@@ -141,14 +158,14 @@ export default function App() {
   if (me) {
     return (
       <div className="md:flex">
-        <SideNav me={me} path={path} onLogout={() => logout()} dots={{ news: newsDot, companies: waiting, business }} mine={mine} />
+        <SideNav me={me} path={path} onLogout={() => logout()} dots={{ news: newsDot, companies: waiting, business, reports }} mine={mine} />
         <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
           {demoBanner}
           <MobileTopBar me={me} path={path} onLogout={() => logout()} />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-10">{page}</main>
           <div className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">{footer}</div>
         </div>
-        <BottomNav me={me} path={path} dots={{ news: newsDot, companies: waiting, business }} mine={mine} />
+        <BottomNav me={me} path={path} dots={{ news: newsDot, companies: waiting, business, reports }} mine={mine} />
       </div>
     )
   }

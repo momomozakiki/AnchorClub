@@ -141,6 +141,10 @@ $stableApk = Join-Path $dist 'anchorclub-android.apk'
 $versionedApk = Join-Path $dist "anchorclub-android-$version.apk"
 Assert-VersionNotBuilt $versionedApk
 
+# Chat alerts need the club's Firebase file (docs/chat-alerts.md). Without it the app is built all the same, without alerts.
+if (Test-Path -LiteralPath (Join-Path $mobile 'android\app\google-services.json')) { Write-Host 'Chat alerts: the Firebase file is there.' }
+else { Write-Warning 'Chat alerts: no android\app\google-services.json, so this build has no alerts.' }
+
 # Recorded before the build, so it describes the source that goes into it.
 $commit = Invoke-Native 'git rev-parse' { git -C $repo rev-parse HEAD }
 $changes = Invoke-Native 'git status' { git -C $repo status --porcelain }

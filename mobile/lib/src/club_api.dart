@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'element.dart';
 import 'server_message.dart';
+import 'two_step.dart';
 
 /// A problem with a message a member can read. Anything the server said beyond that is dropped.
 class ClubError implements Exception {
@@ -110,15 +111,17 @@ String? _textOrNull(Object? v) => _text(v).isEmpty ? null : _text(v);
 DateTime? _time(Object? v) => v == null ? null : DateTime.tryParse('$v')?.toLocal();
 
 /// The parts of the member's own profile that points_my doesn't have.
-typedef MyProfile = ({ClubElement? element, String? displayName, String? cardDesign, bool mustChangePassword});
+typedef MyProfile = ({ClubElement? element, String? displayName, String? cardDesign, bool mustChangePassword, TwoStep? twoStep});
 
 /// Reads the whole row, so a column the database doesn't have yet is just missing.
-MyProfile profileFromRow(Map<String, dynamic>? r) {
+/// [twoStep] comes from the server's own question, asked for staff only.
+MyProfile profileFromRow(Map<String, dynamic>? r, [TwoStep? twoStep]) {
   return (
     element: ClubElement.parse(r?['membership_type']),
     displayName: _textOrNull(r?['display_name']),
     cardDesign: _textOrNull(r?['card_design']),
     mustChangePassword: r?['must_change_password'] == true,
+    twoStep: twoStep,
   );
 }
 
@@ -132,6 +135,9 @@ abstract class ClubApi {
   Future<Set<String>> myRedemptions();
   Future<void> redeem(String offerId);
   Future<MyProfile> myProfile();
+
+  /// Two-step login: the phone with the codes is lost. A recovery code takes it away.
+  Future<void> recoverTwoStep(String code);
 
   /// Saves the name on the member's own card (empty: back to the registered name). Returns what was saved.
   Future<String?> setDisplayName(String name);
@@ -187,8 +193,23 @@ class SupabaseClubApi implements ClubApi {
       _run(() async => client.from('promo_redemptions').insert({'user_id': _uid, 'promo_id': offerId}));
 
   @override
-  Future<MyProfile> myProfile() =>
-      _run(() async => profileFromRow(await client.from('profiles').select().eq('id', _uid).maybeSingle()));
+  Future<MyProfile> myProfile() => _run(() async {
+        final row = await client.from('profiles').select().eq('id', _uid).maybeSingle();
+        return profileFromRow(row, row?['is_admin'] == true ? await _twoStep() : null);
+      });
+
+  /// Null while database step 022 isn't there. Any other failure counts as "couldn't load".
+  Future<TwoStep?> _twoStep() async {
+    try {
+      return TwoStep.parse(await client.rpc('two_step_me'));
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202') return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> recoverTwoStep(String code) => _run(() async => savedValue(await client.rpc('two_step_recover', params: {'code': code}), 'codes_left'));
 
   @override
   Future<String?> setDisplayName(String name) =>

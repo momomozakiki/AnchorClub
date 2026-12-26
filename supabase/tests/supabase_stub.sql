@@ -5,6 +5,7 @@
 --
 -- * roles anon / authenticated / service_role
 -- * auth.users, auth.sessions, auth.refresh_tokens (only the columns used)
+-- * auth.mfa_factors and auth.jwt(), for step 022 (empty: nobody has two-step login here)
 -- * auth.uid(): reads the "request.jwt.claim.sub" setting, which the tests
 --   set with  select set_config('request.jwt.claim.sub', '<uuid>', false);
 -- * pgcrypto in the "extensions" schema, as on Supabase
@@ -45,6 +46,19 @@ create table if not exists auth.refresh_tokens (
   id      bigserial primary key,
   user_id text
 );
+
+create table if not exists auth.mfa_factors (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references auth.users (id) on delete cascade,
+  friendly_name text,
+  status        text not null default 'unverified',
+  created_at    timestamptz not null default now()
+);
+
+create or replace function auth.jwt() returns jsonb
+language sql stable as $$
+  select nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+$$;
 
 create or replace function auth.uid() returns uuid
 language sql stable as $$

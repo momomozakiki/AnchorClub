@@ -5035,7 +5035,7 @@ on conflict (key) do update set label = excluded.label, about = excluded.about, 
 
 alter table public.permission_keys drop constraint if exists permission_keys_grp_check;
 alter table public.permission_keys add constraint permission_keys_grp_check
-  check (grp in ('members', 'points', 'news', 'companies', 'promos', 'settings'));
+  check (grp in ('members', 'points', 'news', 'companies', 'promos', 'chat', 'settings'));
 insert into public.permission_keys (key, grp, label, sort, default_super_admin, default_admin, default_member) values
   ('companies.use',   'companies', 'See member companies and list their own',                   350, true, true, true),
   ('companies.check', 'companies', 'Check member companies: approve, send back or take down',   360, true, true, false)
@@ -7406,6 +7406,2547 @@ begin
     'public.deals_all(date, date)', 'public.deal_manage(uuid, integer, text, jsonb)'] loop
     execute format('revoke all on function %s from public, anon, service_role', f);
     execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+
+-- Make the Supabase API see the new functions at once.
+notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------------
+-- Safety fixes (same as migrations/021_safety_fixes.sql).
+-- ---------------------------------------------------------------------------
+-- =====================================================================
+-- AnchorClub — safety fixes before real members join (stage 7)
+-- (run once in Supabase -> SQL Editor, AFTER 020). Safe to re-run.
+--
+-- 1. A temporary password opens nothing. After an admin reset, somebody else knows the
+--    password. Until now only the screens asked for a new one: whoever called the
+--    database directly could still pay, set a points PIN or redeem. Now the database
+--    says no to everything except reading the member's own details and choosing a new
+--    password (finish_password_change(), from 011).
+-- 2. Every change of a registered name or a display name is written to the change log,
+--    with the old and the new name. A display name can change 10 times in 24 hours.
+--
+-- No on/off switch: turning a safety rule off would be the hole itself.
+-- What a member did BEFORE the reset stays: an open Send code can still be collected,
+-- and it still gives the points back when it expires.
+--
+-- RUN THIS FILE AGAIN after re-running any of 009-020. They can put back a version of
+-- these functions that doesn't ask. The check at the end says so.
+-- =====================================================================
+
+-- True while the member still has to replace a temporary password.
+create or replace function public._new_password_due(member uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select must_change_password from public.profiles where id = member), false);
+$$;
+revoke all on function public._new_password_due(uuid) from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+-- 1. The questions every other function and row rule asks
+-- ---------------------------------------------------------------------
+-- No role means no permission: has_perm(), my_permissions(), companies, rewards, introductions, deals and staff all follow.
+create or replace function public._role_of(member uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+           when p.status <> 'approved' or p.must_change_password then null
+           when p.is_developer and p.is_super_admin and p.is_admin then 'developer'
+           when p.is_super_admin and p.is_admin then 'super_admin'
+           when p.is_admin then 'admin'
+           else 'member'
+         end
+  from public.profiles p where p.id = member;
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_admin and status = 'approved' and not must_change_password from public.profiles where id = auth.uid()), false);
+$$;
+
+create or replace function public.is_super_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_super_admin and is_admin and status = 'approved' and not must_change_password
+                   from public.profiles where id = auth.uid()), false);
+$$;
+
+create or replace function public.is_approved_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select status = 'approved' and not must_change_password from public.profiles where id = auth.uid()), false);
+$$;
+
+-- ---------------------------------------------------------------------
+-- 2. What doesn't ask one of those
+-- ---------------------------------------------------------------------
+create or replace function public._pt_actor_check(actor uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if actor is null then
+    return public._pt_err('not_signed_in', 'Please log in.');
+  end if;
+  if public._new_password_due(actor) then
+    return public._pt_err('not_allowed', 'Choose your own password first. The club gave you a temporary one.');
+  end if;
+  if not (select transfers_enabled from public.point_settings) then
+    return public._pt_err('transfers_off', 'Point transfers are switched off for now.');
+  end if;
+  if not public._pt_member_ok(actor) then
+    return public._pt_err('not_allowed', 'Your points can''t be used right now. Please contact the club.');
+  end if;
+  if not public._pt_rate_hit(actor) then
+    return public._pt_err('too_fast', 'Too many tries. Please wait a minute.');
+  end if;
+  return null;
+end;
+$$;
+
+create or replace function public.points_cancel(code_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  c public.point_codes;
+  bal bigint;
+begin
+  if me is null then
+    return public._pt_err('not_signed_in', 'Please log in.');
+  end if;
+  if public._new_password_due(me) then
+    return public._pt_err('not_allowed', 'Choose your own password first. The club gave you a temporary one.');
+  end if;
+  if not public._pt_rate_hit(me) then
+    return public._pt_err('too_fast', 'Too many tries. Please wait a minute.');
+  end if;
+  select * into c from public.point_codes where id = code_id and creator_id = me for update;
+  if not found then
+    return public._pt_err('not_found', 'Code not found.');
+  end if;
+  if c.status <> 'open' then
+    return public._pt_err(c.status, 'This code has already been ' || c.status || '.');
+  end if;
+  update public.point_codes
+  set status = case when c.expires_at <= now() then 'expired' else 'cancelled' end, closed_at = now()
+  where id = c.id;
+  if c.kind = 'gift' then
+    perform 1 from public.point_accounts where member_id = me for update;
+    bal := public._pt_post(me, c.amount, 'gift_refund', null, c.id, 'Send code cancelled');
+  end if;
+  perform public._pt_sweep_own(me);
+  return jsonb_build_object('ok', true, 'refunded', case when c.kind = 'gift' then c.amount else 0 end,
+                            'balance', (select balance from public.point_accounts where member_id = me));
+end;
+$$;
+
+create or replace function public.points_set_pin(password text, new_pin text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  s public.point_settings;
+  p public.point_pins;
+  enc text;
+begin
+  if me is null then
+    return public._pt_err('not_signed_in', 'Please log in.');
+  end if;
+  if not exists (select 1 from public.profiles where id = me and status = 'approved') then
+    return public._pt_err('not_allowed', 'Your account must be approved first.');
+  end if;
+  if public._new_password_due(me) then
+    return public._pt_err('not_allowed', 'Choose your own password first. The club gave you a temporary one.');
+  end if;
+  if not public._pt_rate_hit(me) then
+    return public._pt_err('too_fast', 'Too many tries. Please wait a minute.');
+  end if;
+  if new_pin is null or new_pin !~ '^[0-9]{6}$' then
+    return public._pt_err('bad_pin', 'The PIN must be 6 digits.');
+  end if;
+  if new_pin ~ '^(\d)\1{5}$' or new_pin in ('123456', '654321', '012345', '543210') then
+    return public._pt_err('weak_pin', 'Please choose a PIN that is harder to guess.');
+  end if;
+  select * into s from public.point_settings;
+  insert into public.point_pins (member_id) values (me) on conflict (member_id) do nothing;
+  select * into p from public.point_pins where member_id = me for update;
+  if p.locked_until is not null and p.locked_until > now() then
+    return public._pt_err('pin_locked', public._pt_pin_message('pin_locked'));
+  end if;
+  select encrypted_password into enc from auth.users where id = me;
+  if enc is null or password is null or extensions.crypt(password, enc) <> enc then
+    if p.failed_tries + 1 >= s.pin_max_tries then
+      update public.point_pins
+      set failed_tries = 0, locked_until = now() + make_interval(mins => s.pin_lock_minutes)
+      where member_id = me;
+      return public._pt_err('pin_locked', public._pt_pin_message('pin_locked'));
+    end if;
+    update public.point_pins set failed_tries = failed_tries + 1 where member_id = me;
+    return public._pt_err('wrong_password', 'Wrong password.');
+  end if;
+  update public.point_pins
+  set pin_hash = extensions.crypt(new_pin, extensions.gen_salt('bf', 10)),
+      failed_tries = 0, locked_until = null, updated_at = now()
+  where member_id = me;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.points_my()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  me uuid := auth.uid();
+  a public.point_accounts;
+  p public.point_pins;
+  s public.point_settings;
+begin
+  if me is null then
+    return public._pt_err('not_signed_in', 'Please log in.');
+  end if;
+  perform public._pt_sweep_own(me);
+  select * into a from public.point_accounts where member_id = me;
+  select * into p from public.point_pins where member_id = me;
+  select * into s from public.point_settings;
+  return jsonb_build_object(
+    'ok', true,
+    'balance', coalesce(a.balance, 0),
+    'stock', coalesce(a.stock, 0),
+    'frozen', coalesce(a.frozen, false),
+    'can_use', public._pt_member_ok(me) and not public._new_password_due(me),
+    'member_no', (select member_no from public.profiles where id = me),
+    'name', (select name from public.profiles where id = me),
+    'is_admin', public.is_admin(),
+    'is_super_admin', public.is_super_admin(),
+    'is_developer', public.is_developer(),
+    'role', public.my_role(),
+    'permissions', to_jsonb(public.my_permissions()),
+    'pin_set', p.pin_hash is not null,
+    'pin_locked_until', case when p.locked_until > now() then p.locked_until end,
+    'transfers_enabled', s.transfers_enabled,
+    'max_per_transfer', s.max_per_transfer,
+    'daily_send_limit', s.daily_send_limit,
+    'sent_24h', public._pt_sent_24h(me),
+    'request_minutes', s.request_minutes,
+    'gift_minutes', s.gift_minutes
+  );
+end;
+$function$;
+
+create or replace function public.reward_use_now(target uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  c public.reward_claims;
+begin
+  if public._new_password_due(auth.uid()) then
+    return public._pt_err('not_allowed', 'Choose your own password first. The club gave you a temporary one.');
+  end if;
+  if not public._pt_member_ok(auth.uid()) then
+    return public._pt_err('not_allowed', 'Your points and rewards can''t be used right now. Please contact the club.');
+  end if;
+  select * into c from public.reward_claims where id = target and member_id = auth.uid() for update;
+  if not found then
+    return public._pt_err('not_found', 'This isn''t there any more.');
+  elsif c.partner_id is null then
+    return public._pt_err('staff_only', 'Club staff confirm this one. Show them the code.');
+  end if;
+  return public._rw_use(c);
+end;
+$$;
+
+create or replace function public.set_card_design(new_design text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  p  public.profiles;
+begin
+  if me is null then
+    return public._pt_err('not_signed_in', 'Please sign in first.');
+  end if;
+  if public._new_password_due(me) then
+    return public._pt_err('not_allowed', 'Choose your own password first. The club gave you a temporary one.');
+  end if;
+  if new_design is null
+     or new_design not in ('deep_sky', 'open_sky', 'my_element', 'clean_white', 'earth_night') then
+    return public._pt_err('bad_design', 'Please choose one of the card designs.');
+  end if;
+  select * into p from public.profiles where id = me;
+  if not found then
+    return public._pt_err('no_profile', 'We couldn''t find your member account.');
+  end if;
+  -- Super Admins have all five elements, so no single one to colour the card (015).
+  -- Only checked when choosing: the app shows deep_sky if the element goes away later.
+  if new_design = 'my_element' and (p.is_super_admin or p.membership_type is null) then
+    return public._pt_err('bad_design', 'Your account has no single element, so please choose another design.');
+  end if;
+  update public.profiles set card_design = new_design where id = me;
+  return jsonb_build_object('ok', true, 'card_design', new_design);
+end;
+$$;
+
+create or replace function public.guard_profile_columns() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if current_user in ('authenticated', 'anon') and old.must_change_password then
+    raise exception 'Choose your own password first.';
+  end if;
+  if current_user in ('authenticated', 'anon')
+     and (new.id, new.name, new.email, new.status, new.is_admin, new.membership_type,
+          new.must_change_password, new.registered_at, new.consent_at, new.nationality,
+          new.is_super_admin, new.is_developer, new.display_name,
+          new.card_design)
+         is distinct from
+         (old.id, old.name, old.email, old.status, old.is_admin, old.membership_type,
+          old.must_change_password, old.registered_at, old.consent_at, old.nationality,
+          old.is_super_admin, old.is_developer, old.display_name,
+          old.card_design) then
+    raise exception 'You can only change your phone here.';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.guard_profile_columns() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- 3. Name changes in the change log
+-- ---------------------------------------------------------------------
+alter table public.member_changes drop constraint if exists member_changes_field_check;
+alter table public.member_changes add constraint member_changes_field_check
+  check (field in ('joined', 'status', 'admin', 'tier', 'password', 'type', 'nationality',
+                   'super_admin', 'developer', 'card_id', 'name', 'display_name',
+                   'two_step'));                                       -- two_step comes with 022; here too, so this file can run again after it
+create index if not exists member_changes_member on public.member_changes (member_id, changed_at desc);
+
+create or replace function public.log_member_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  who uuid := auth.uid();
+  who_email text := (select email from public.profiles where id = auth.uid());
+begin
+  if tg_op = 'INSERT' then
+    insert into public.member_changes (changed_by, changed_by_email, member_id, member_email, field, new_value)
+    values (who, who_email, new.id, new.email, 'joined', new.status::text);
+    return new;
+  end if;
+  if new.status is distinct from old.status then
+    insert into public.member_changes (changed_by, changed_by_email, member_id, member_email, field, old_value, new_value)
+    values (who, who_email, new.id, new.email, 'status', old.status::text, new.status::text);
+  end if;
+  if new.is_admin is distinct from old.is_admin then
+    insert into public.member_changes (changed_by, changed_by_email, member_id, member_email, field, old_value, new_value)
+    values (who, who_email, new.id, new.email, 'admin', old.is_admin::text, new.is_admin::text);
+  end if;
+  if new.membership_type is distinct from old.membership_type then
+    insert into public.member_changes (changed_by, changed_by_email, member_id, member_email, field, old_value, new_value)
+    values (who, who_email, new.id, new.email, 'type', old.membership_type::text, new.membership_type::text);
+  end if;
+  if new.nationality is distinct from old.nationality then
+    insert into public.member_changes (changed_by, changed_by_email, member_id, member_email, field, old_value, new_value)
+    values (who, who_email, new.id, new.email, 'nationality', old.nationality, new.nationality);
+  end if;
+  if new.name is distinct from old.name then
+    insert into public.member_changes (changed_by, changed_by_email, member_id, member_email, field, old_value, new_value)
+    values (who, who_email, new.id, new.email, 'name', old.name, new.name);
+  end if;
+  if new.display_name is distinct from old.display_name then
+    insert into public.member_changes (changed_by, changed_by_email, member_id, member_email, field, old_value, new_value)
+    values (who, who_email, new.id, new.email, 'display_name', old.display_name, new.display_name);
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.log_member_change() from public, anon, authenticated;
+drop trigger if exists log_member_change on public.profiles;
+create trigger log_member_change
+  after insert or update of status, is_admin, membership_type, nationality, name, display_name on public.profiles
+  for each row execute function public.log_member_change();
+
+create or replace function public.set_display_name(new_name text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  was text;
+  n  text;
+begin
+  if me is null then
+    return public._pt_err('not_signed_in', 'Please sign in first.');
+  end if;
+  if public._new_password_due(me) then
+    return public._pt_err('not_allowed', 'Choose your own password first. The club gave you a temporary one.');
+  end if;
+  n := nullif(btrim(regexp_replace(coalesce(new_name, ''),
+         '[\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+', ' ', 'g'), ' '), '');
+  if char_length(n) > 30 then
+    return public._pt_err('too_long', 'Keep your display name to 30 characters.');
+  end if;
+  if n ~ '[\u0001-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]' then
+    return public._pt_err('hidden_characters', 'Please remove the hidden characters from your display name.');
+  end if;
+  if normalize(n, NFKC) ~* 'earth\s*card' then
+    return public._pt_err('reserved_words', 'Your display name can''t contain "Earth Card".');
+  end if;
+  -- One change at a time, so the count below can't be passed by many calls at once.
+  select display_name into was from public.profiles where id = me for update;
+  if not found then
+    return public._pt_err('no_profile', 'We couldn''t find your member account.');
+  end if;
+  if n is not distinct from was then
+    return jsonb_build_object('ok', true, 'display_name', n);
+  end if;
+  -- Every change is a line in the change log, so nobody may fill the log with them.
+  if (select count(*) from public.member_changes
+      where member_id = me and changed_by = me and field = 'display_name' and changed_at > now() - interval '24 hours') >= 10 then
+    return public._pt_err('too_many', 'You changed your display name 10 times today. Please try again tomorrow.');
+  end if;
+  update public.profiles set display_name = n where id = me;
+  return jsonb_build_object('ok', true, 'display_name', n);
+end;
+$$;
+
+-- Make the Supabase API see the new functions at once.
+notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------------
+-- Two-step login for staff (same as migrations/022_two_step_login.sql).
+-- ---------------------------------------------------------------------------
+-- =====================================================================
+-- AnchorClub — two-step login for staff (stage 8)
+-- (run once in Supabase -> SQL Editor, AFTER 021). Safe to re-run: switches,
+-- recovery codes and settings stay as they are.
+--
+-- Staff (Admin, Super Admin, Developer) add an authenticator app on their phone. From
+-- then on their password alone gives them a MEMBER's rights: until the 6-digit code is
+-- typed, every staff permission is refused here, in the database, whatever screen asks.
+-- Supabase's own login service keeps the app's secret and checks the code. It writes
+-- "aal2" into the login; this step only reads that, and asks whether the login still lives.
+--
+-- Two positions, besides the feature's own switch (Settings > Features > Two-step login):
+--  * at first: whoever set it up is asked for the code, others log in as before;
+--  * required (Settings > Two-step login): staff who haven't set it up are members until they do.
+--    It can only be turned on by somebody who is logged in with the code and has recovery codes.
+--
+-- Nobody can be locked out for good. In this order:
+--  1. one of 10 recovery codes, each works once;
+--  2. a Super Admin removes an admin's, the Developer anybody's;
+--  3. the owner of the Supabase project, who logs in there and not here:
+--     supabase/rescue/two_step_one_person.sql or two_step_off.sql.
+-- Members' rights never depend on any of this.
+--
+-- RUN THIS FILE AGAIN after re-running any of 009-021. The check at the end says so.
+-- =====================================================================
+
+insert into public.features (key, label, about, sort) values
+  ('two_step', 'Two-step login', 'Staff log in with their password alone. Nobody is asked for a code.', 90)
+on conflict (key) do update set label = excluded.label, about = excluded.about, sort = excluded.sort;
+
+create table if not exists public.two_step_settings (
+  id               boolean primary key default true check (id),   -- one row
+  required         boolean not null default false,
+  changed_at       timestamptz,
+  changed_by_email text
+);
+insert into public.two_step_settings (id) values (true) on conflict (id) do nothing;
+
+-- must_set_up: this person's was taken away, so their password alone gives no staff rights until they set it up again.
+create table if not exists public.staff_two_step (
+  member_id   uuid primary key references public.profiles (id) on delete cascade,
+  must_set_up boolean not null default false,
+  tries       integer not null default 0,        -- wrong recovery codes since tries_from
+  tries_from  timestamptz not null default now()
+);
+create table if not exists public.staff_recovery_codes (
+  id        bigint generated always as identity primary key,
+  member_id uuid not null references public.profiles (id) on delete cascade,
+  code_hash text not null,                       -- never the code
+  made_at   timestamptz not null default now(),
+  used_at   timestamptz
+);
+create index if not exists staff_recovery_codes_member on public.staff_recovery_codes (member_id);
+alter table public.two_step_settings enable row level security;
+alter table public.staff_two_step enable row level security;
+alter table public.staff_recovery_codes enable row level security;
+-- No policies and no rights: everything goes through the functions below.
+revoke all on public.two_step_settings, public.staff_two_step, public.staff_recovery_codes from anon, authenticated;
+
+alter table public.member_changes drop constraint if exists member_changes_field_check;
+alter table public.member_changes add constraint member_changes_field_check
+  check (field in ('joined', 'status', 'admin', 'tier', 'password', 'type', 'nationality',
+                   'super_admin', 'developer', 'card_id', 'name', 'display_name', 'two_step'));
+
+-- ---------------------------------------------------------------------
+-- 1. Is the second step done, and is it due?
+-- ---------------------------------------------------------------------
+-- True when THIS request comes from a login that passed the code, and that login hasn't been ended since.
+-- A login token lives up to an hour after its login is ended, so the token alone isn't enough.
+create or replace function public._second_step_done(member uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(member = auth.uid() and auth.jwt() ->> 'aal' = 'aal2'
+    and exists (select 1 from auth.sessions s where s.user_id = member and s.id::text = auth.jwt() ->> 'session_id'), false);
+$$;
+
+create or replace function public._two_step_set_up(member uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from auth.mfa_factors f where f.user_id = member and f.status::text = 'verified');
+$$;
+
+-- What a staff member still has to do before their staff rights count: 'code', 'set_up' or null.
+create or replace function public._second_step_due(member uuid) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case
+    when not coalesce((select is_on from public.features where key = 'two_step'), false) then null
+    when public._two_step_set_up(member) then case when public._second_step_done(member) then null else 'code' end
+    when (select required from public.two_step_settings)
+      or exists (select 1 from public.staff_two_step t where t.member_id = member and t.must_set_up) then 'set_up'
+  end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- 2. The questions every staff function and row rule asks
+-- ---------------------------------------------------------------------
+create or replace function public._role_of(member uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+           when p.status <> 'approved' or p.must_change_password then null
+           when p.is_admin and public._second_step_due(p.id) is not null then 'member'
+           when p.is_developer and p.is_super_admin and p.is_admin then 'developer'
+           when p.is_super_admin and p.is_admin then 'super_admin'
+           when p.is_admin then 'admin'
+           else 'member'
+         end
+  from public.profiles p where p.id = member;
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_admin and status = 'approved' and not must_change_password and public._second_step_due(id) is null from public.profiles where id = auth.uid()), false);
+$$;
+
+create or replace function public.is_super_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_super_admin and is_admin and status = 'approved' and not must_change_password and public._second_step_due(id) is null
+                   from public.profiles where id = auth.uid()), false);
+$$;
+
+-- As in 017, with a guard for this one switch.
+create or replace function public.feature_set(feature_key text, turn_on boolean, reason text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  mail text := (select email from public.profiles where id = me);
+  was boolean;
+begin
+  if not public.has_perm('features.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to turn features on or off.');
+  end if;
+  if reason is null or char_length(trim(reason)) < 3 or char_length(reason) > 200 then
+    return public._pt_err('bad_reason', 'Give a reason (3 to 200 characters).');
+  end if;
+  -- It protects everybody's staff rights, so an admin who was given the switches can't turn it.
+  if feature_key = 'two_step' and public.my_role() not in ('developer', 'super_admin') then
+    return public._pt_err('not_admin', 'Only the Developer and Super Admins turn two-step login on or off.');
+  end if;
+  select is_on into was from public.features where key = feature_key for update;
+  if not found or turn_on is null then
+    return public._pt_err('not_found', 'Unknown feature.');
+  end if;
+  if was <> turn_on then
+    update public.features set is_on = turn_on, updated_at = now(), updated_by_email = mail where key = feature_key;
+    insert into public.permission_changes (changed_by, changed_by_email, role, perm, old_value, new_value, reason)
+    values (me, mail, 'feature', feature_key, was, turn_on, trim(reason));
+  end if;
+  return jsonb_build_object('ok', true, 'on', turn_on, 'changed', was <> turn_on);
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- 3. For the person themselves
+-- ---------------------------------------------------------------------
+create or replace function public._two_step_log(member uuid, what text, reason text default null) returns void
+language sql security definer set search_path = public, pg_temp as $$
+  insert into public.member_changes (changed_by, changed_by_email, member_id, member_email, field, old_value, new_value)
+  select auth.uid(), (select email from public.profiles where id = auth.uid()), p.id, p.email, 'two_step', reason, what
+  from public.profiles p where p.id = member;
+$$;
+
+-- Approved staff by their flags, whatever step of the login they are at. A temporary password counts too: Supabase changes a
+-- password only for a login that passed the code, so they must be able to type it, or use a recovery code, before the new password.
+create or replace function public._is_staff_account(member uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select is_admin and status = 'approved' from public.profiles where id = member), false);
+$$;
+
+-- due: 'code' or 'set_up' when their staff rights wait for it.
+create or replace function public.two_step_me() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+begin
+  if not public._is_staff_account(me) then
+    return jsonb_build_object('ok', true, 'staff', false);
+  end if;
+  return jsonb_build_object('ok', true, 'staff', true,
+    'on', coalesce((select is_on from public.features where key = 'two_step'), false),
+    'required', (select required from public.two_step_settings),
+    'set_up', public._two_step_set_up(me),
+    'done', public._second_step_done(me),
+    'due', public._second_step_due(me),
+    'codes_left', (select count(*) from public.staff_recovery_codes where member_id = me and used_at is null),
+    'phones', (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'name', f.friendly_name, 'since', f.created_at) order by f.created_at), '[]'::jsonb)
+               from auth.mfa_factors f where f.user_id = me and f.status::text = 'verified'));
+end;
+$$;
+
+-- Ten new recovery codes. Shown once: only their fingerprints are kept, and the old codes stop working.
+create or replace function public.two_step_codes_new() returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  first boolean;
+  codes text[];
+begin
+  if not public._is_staff_account(me) or not public._second_step_done(me) then
+    return public._pt_err('not_allowed', 'Log in with the code from your authenticator app first.');
+  end if;
+  insert into public.staff_two_step (member_id) values (me) on conflict (member_id) do nothing;
+  perform 1 from public.staff_two_step where member_id = me for update;
+  first := not exists (select 1 from public.staff_recovery_codes where member_id = me);
+  delete from public.staff_recovery_codes where member_id = me;
+  -- The same letters as reward codes: without 0, O, 1, I and L.
+  select array_agg(public._rw_new_code()) into codes from generate_series(1, 10);
+  insert into public.staff_recovery_codes (member_id, code_hash)
+  select me, extensions.crypt(c, extensions.gen_salt('bf', 8)) from unnest(codes) c;
+  update public.staff_two_step set must_set_up = false, tries = 0 where member_id = me;
+  perform public._two_step_log(me, case when first then 'set_up' else 'codes' end);
+  return jsonb_build_object('ok', true, 'codes', (select jsonb_agg(substr(c, 1, 4) || '-' || substr(c, 5)) from unnest(codes) c));
+end;
+$$;
+
+-- The phone is lost: one recovery code takes the authenticator away, so a new one can be set up at once.
+-- Until that is done they have no staff rights. Every other login of theirs ends.
+create or replace function public.two_step_recover(code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  typed text := regexp_replace(upper(coalesce(code, '')), '[^A-Z0-9]', '', 'g');
+  s public.staff_two_step;
+  hit bigint;
+begin
+  if not public._is_staff_account(me) or not public._two_step_set_up(me) then
+    return public._pt_err('not_allowed', 'There is nothing to recover for this account.');
+  end if;
+  insert into public.staff_two_step (member_id) values (me) on conflict (member_id) do nothing;
+  select * into s from public.staff_two_step where member_id = me for update;
+  if s.tries_from < now() - interval '15 minutes' then
+    s.tries := 0;
+    update public.staff_two_step set tries = 0, tries_from = now() where member_id = me;
+  end if;
+  if s.tries >= 5 then
+    return public._pt_err('too_fast', 'Too many wrong codes. Please wait 15 minutes.');
+  end if;
+  select c.id into hit from public.staff_recovery_codes c
+  where c.member_id = me and c.used_at is null and char_length(typed) = 8 and extensions.crypt(typed, c.code_hash) = c.code_hash
+  limit 1;
+  if hit is null then
+    update public.staff_two_step set tries = tries + 1, tries_from = case when tries = 0 then now() else tries_from end where member_id = me;
+    if s.tries = 4 then perform public._two_step_log(me, 'wrong_codes'); end if;
+    return public._pt_err('wrong_code', 'This recovery code is wrong or was used already.');
+  end if;
+  update public.staff_recovery_codes set used_at = now() where id = hit;
+  update public.staff_two_step set must_set_up = true, tries = 0 where member_id = me;
+  delete from auth.mfa_factors where user_id = me;
+  delete from auth.sessions where user_id = me and id::text is distinct from auth.jwt() ->> 'session_id';
+  perform public._two_step_log(me, 'recovered');
+  return jsonb_build_object('ok', true, 'codes_left', (select count(*) from public.staff_recovery_codes where member_id = me and used_at is null));
+end;
+$$;
+
+-- Removes one of the caller's own authenticator apps, for example after setting up a new phone.
+create or replace function public.two_step_remove(factor_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  n integer;
+begin
+  if not public._is_staff_account(me) or not public._second_step_done(me) then
+    return public._pt_err('not_allowed', 'Log in with the code from your authenticator app first.');
+  end if;
+  insert into public.staff_two_step (member_id) values (me) on conflict (member_id) do nothing;
+  perform 1 from public.staff_two_step where member_id = me for update;   -- two at once can't both be "not the last one"
+  if not exists (select 1 from auth.mfa_factors f where f.id = factor_id and f.user_id = me and f.status::text = 'verified') then
+    return public._pt_err('not_found', 'This one isn''t there any more.');
+  end if;
+  select count(*) into n from auth.mfa_factors f where f.user_id = me and f.status::text = 'verified';
+  if n = 1 and (select required from public.two_step_settings) then
+    return public._pt_err('required', 'Two-step login is required for staff. Set it up on another phone first, then remove this one.');
+  end if;
+  delete from auth.mfa_factors where id = factor_id and user_id = me;
+  if n = 1 then
+    delete from public.staff_recovery_codes where member_id = me;
+    update public.staff_two_step set must_set_up = false where member_id = me;
+  end if;
+  perform public._two_step_log(me, case when n = 1 then 'off' else 'phone_removed' end);
+  return jsonb_build_object('ok', true, 'left', n - 1);
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- 4. For the Developer and Super Admins
+-- ---------------------------------------------------------------------
+create or replace function public.two_step_staff() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  mine text := public.my_role();
+begin
+  if mine is null or mine not in ('developer', 'super_admin') then
+    return public._pt_err('not_admin', 'Only the Developer and Super Admins see this.');
+  end if;
+  return jsonb_build_object('ok', true,
+    'on', coalesce((select is_on from public.features where key = 'two_step'), false),
+    'required', (select required from public.two_step_settings),
+    'changed_at', (select changed_at from public.two_step_settings), 'changed_by', (select changed_by_email from public.two_step_settings),
+    'can_require', public._second_step_done(auth.uid())
+      and exists (select 1 from public.staff_recovery_codes where member_id = auth.uid() and used_at is null),
+    'staff', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'me', p.id = auth.uid(),
+        'role', case when p.is_developer then 'developer' when p.is_super_admin then 'super_admin' else 'admin' end,
+        'set_up', public._two_step_set_up(p.id),
+        'codes_left', (select count(*) from public.staff_recovery_codes c where c.member_id = p.id and c.used_at is null),
+        'can_help', p.id <> auth.uid() and public._two_step_set_up(p.id) and (mine = 'developer' or not p.is_super_admin))
+        order by p.is_developer desc, p.is_super_admin desc, p.name), '[]'::jsonb)
+      from public.profiles p where p.is_admin and p.status = 'approved'));
+end;
+$$;
+
+-- Somebody lost their phone and their codes. Whoever does this has checked that it is really them.
+-- It ends all their logins, and they have no staff rights until they set it up again.
+create or replace function public.two_step_help(target uuid, reason text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  mine text := public.my_role();
+  t public.profiles;
+begin
+  if mine is null or mine not in ('developer', 'super_admin') then
+    return public._pt_err('not_admin', 'Only the Developer and Super Admins do this.');
+  end if;
+  if reason is null or char_length(trim(reason)) < 3 or char_length(reason) > 200 then
+    return public._pt_err('bad_reason', 'Give a reason (3 to 200 characters).');
+  end if;
+  select * into t from public.profiles where id = target;
+  if not found or not public._two_step_set_up(target) then
+    return public._pt_err('not_found', 'This person has no two-step login.');
+  elsif target = auth.uid() then
+    return public._pt_err('self', 'Use your own Profile page, or a recovery code.');
+  elsif t.is_super_admin and mine <> 'developer' then
+    return public._pt_err('not_allowed', 'Only the Developer does this for a Super Admin.');
+  end if;
+  insert into public.staff_two_step (member_id, must_set_up) values (target, true)
+  on conflict (member_id) do update set must_set_up = true, tries = 0;
+  delete from public.staff_recovery_codes where member_id = target;
+  delete from auth.mfa_factors where user_id = target;
+  perform public.end_member_sessions(target);
+  perform public._two_step_log(target, 'helped', trim(reason));
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Required for all staff, or not. Turning it on needs a login with the code and recovery codes, so whoever does it
+-- has proven that both ways work for them.
+create or replace function public.two_step_require(turn_on boolean, reason text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  mine text := public.my_role();
+  mail text := (select email from public.profiles where id = auth.uid());
+  was boolean;
+begin
+  if mine is null or mine not in ('developer', 'super_admin') then
+    return public._pt_err('not_admin', 'Only the Developer and Super Admins change this.');
+  end if;
+  if turn_on is null or reason is null or char_length(trim(reason)) < 3 or char_length(reason) > 200 then
+    return public._pt_err('bad_reason', 'Give a reason (3 to 200 characters).');
+  end if;
+  if turn_on and not coalesce((select is_on from public.features where key = 'two_step'), false) then
+    return public._pt_err('off', 'Turn on Two-step login under Settings > Features first.');
+  end if;
+  if turn_on and not public._second_step_done(auth.uid()) then
+    return public._pt_err('set_up_first', 'Set up your own two-step login first, and log in with it.');
+  end if;
+  if turn_on and not exists (select 1 from public.staff_recovery_codes where member_id = auth.uid() and used_at is null) then
+    return public._pt_err('codes_first', 'Make your recovery codes first, and keep them somewhere other than your phone.');
+  end if;
+  select required into was from public.two_step_settings for update;
+  if was <> turn_on then
+    update public.two_step_settings set required = turn_on, changed_at = now(), changed_by_email = mail where id;  -- Supabase refuses an update without "where"
+    insert into public.permission_changes (changed_by, changed_by_email, role, perm, old_value, new_value, reason)
+    values (auth.uid(), mail, 'feature', 'two_step_required', was, turn_on, trim(reason));
+  end if;
+  return jsonb_build_object('ok', true, 'required', turn_on);
+end;
+$$;
+
+-- Whoever stops being staff is a member with a password, like all the others: nothing on the members' side asks for a code.
+create or replace function public._two_step_leave() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from auth.mfa_factors where user_id = new.id;
+  delete from public.staff_recovery_codes where member_id = new.id;
+  delete from public.staff_two_step where member_id = new.id;
+  return null;
+end;
+$$;
+drop trigger if exists two_step_leave on public.profiles;
+create trigger two_step_leave after update of is_admin on public.profiles
+  for each row when (old.is_admin and not new.is_admin) execute function public._two_step_leave();
+
+do $$
+declare f text;
+begin
+  foreach f in array array['public._two_step_leave()', 'public._second_step_done(uuid)', 'public._two_step_set_up(uuid)', 'public._second_step_due(uuid)',
+    'public._two_step_log(uuid, text, text)', 'public._is_staff_account(uuid)'] loop
+    execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
+  end loop;
+  foreach f in array array['public.two_step_me()', 'public.two_step_codes_new()', 'public.two_step_recover(text)', 'public.two_step_remove(uuid)',
+    'public.two_step_staff()', 'public.two_step_help(uuid, text)', 'public.two_step_require(boolean, text)'] loop
+    execute format('revoke all on function %s from public, anon, service_role', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+
+-- Make the Supabase API see the new functions at once.
+notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------------
+-- Chat on the server (same as migrations/023_chat.sql).
+-- ---------------------------------------------------------------------------
+-- =====================================================================
+-- AnchorClub — chat on the server (stage 12)
+-- (run once in Supabase -> SQL Editor, AFTER 022). Safe to re-run: groups, phones, waiting
+-- messages, the switch and the permissions somebody set are kept.
+--
+-- Each phone is the home of its own messages. The server only passes them on, and drops the
+-- words when every phone has them, or after 30 days. docs/chat.md is the plan; the numbers
+-- (R1, F3, D11) are the ones there. docs/chat-server.md says what is built and why.
+--
+-- * chats         one row a group. last_no: the newest number given. dropped_no: up to here some
+--                 words are gone, so a phone that has less is missing something.
+-- * chat_people   who is in, from which number (from_no), and stay: new at each joining.
+-- * chat_phones   the app on one phone. At most two for a person.
+-- * chat_got      for each phone and group: everything up to got_no is saved there.
+-- * chat_waiting  THE WORDS, only until every phone has them.
+-- * chat_facts    who, when, which number, a fingerprint. Never words. 12 months, delete marks as long as the group.
+-- * chat_log      what was done to groups and by whom. 12 months.
+-- * chat_rate     chat's own speed counter, so writing never stops paying with points.
+-- * The tables are closed. Everything goes through the functions below.
+-- * Order of locks everywhere: the group's row first, several groups by id, then the speed counter.
+--
+-- RUN THIS FILE AGAIN after re-running 014, 018 or 019: they put back a list of permission groups or
+-- a lock that doesn't know chat. The check at the end says so.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------------
+-- 1. Tables
+-- ---------------------------------------------------------------------------
+create table if not exists public.chat_settings (
+  id       boolean primary key default true check (id),   -- one row
+  swept_at timestamptz not null default now()
+);
+insert into public.chat_settings (id) values (true) on conflict (id) do nothing;
+
+create table if not exists public.chats (
+  id         uuid primary key,                            -- made by the phone that opens it, so a repeat opens it once
+  name       text not null check (char_length(name) between 2 and 40),
+  colour     smallint not null default 0 check (colour between 0 and 4),
+  who        text not null default 'all' check (who in ('all', 'staff')),   -- who may write
+  owner_id   uuid references public.profiles (id) on delete set null,
+  last_no    bigint not null default 0,
+  dropped_no bigint not null default 0,
+  gone_no    bigint not null default 0,                   -- numbers the delete marks
+  rev        bigint not null default 1,                   -- goes up when the name, the people or a person's name change
+  opened_at  timestamptz not null default now(),
+  closed_at  timestamptz
+) with (fillfactor = 50);
+create index if not exists chats_owner on public.chats (owner_id);
+
+create table if not exists public.chat_people (
+  chat_id   uuid not null references public.chats (id) on delete cascade,
+  person_id uuid not null references public.profiles (id) on delete cascade,
+  stay      uuid not null default gen_random_uuid(),
+  from_no   bigint not null default 0,                    -- sees only what is newer
+  read_no   bigint not null default 0,
+  joined_at timestamptz not null default now(),
+  left_at   timestamptz,                                  -- null: in it now
+  left_no   bigint,
+  left_how  text check (left_how in ('left', 'removed')),
+  shut_at   timestamptz,                                  -- not approved any more since then
+  primary key (chat_id, person_id)
+) with (fillfactor = 70);
+create index if not exists chat_people_person on public.chat_people (person_id);
+
+create table if not exists public.chat_phones (
+  id         uuid primary key,                            -- a random number the app made and keeps with its messages
+  person_id  uuid not null references public.profiles (id) on delete cascade,
+  name       text not null check (char_length(name) between 1 and 40),
+  session_id uuid,                                        -- the login it uses
+  added_at   timestamptz not null default now(),
+  seen_at    timestamptz not null default now(),
+  out_at     timestamptz                                  -- logged out
+) with (fillfactor = 70);
+create index if not exists chat_phones_person on public.chat_phones (person_id);
+
+create table if not exists public.chat_got (
+  phone_id uuid not null references public.chat_phones (id) on delete cascade,
+  chat_id  uuid not null references public.chats (id) on delete cascade,
+  got_no   bigint not null default 0,
+  primary key (phone_id, chat_id)
+) with (fillfactor = 70);
+create index if not exists chat_got_chat on public.chat_got (chat_id);
+
+create table if not exists public.chat_waiting (
+  chat_id  uuid not null references public.chats (id) on delete cascade,
+  no       bigint not null,
+  id       uuid not null,
+  sender   uuid references public.profiles (id) on delete cascade,
+  kind     text not null,                                 -- text, system; later steps add their own
+  body     text,                                          -- null: deleted while it waited
+  salt     text,                                          -- made by the sender's phone; with it the fingerprint can be checked
+  reply_to uuid,                                          -- only the id: the phone shows its own copy (R10)
+  data     jsonb,                                         -- for the app, in a system line
+  at       timestamptz not null default now(),
+  primary key (chat_id, no)
+);
+create index if not exists chat_waiting_at on public.chat_waiting (at);
+
+create table if not exists public.chat_facts (
+  id      uuid primary key,
+  chat_id uuid not null references public.chats (id) on delete cascade,
+  no      bigint not null,
+  sender  uuid,                                           -- stays when the account is gone: a number without a name
+  kind    text not null,
+  print   text,                                           -- sha256 of id, salt and words
+  at      timestamptz not null default now(),
+  gone_no bigint,                                         -- the delete mark
+  gone_by text check (gone_by in ('sender', 'staff')),
+  unique (chat_id, no)
+);
+create index if not exists chat_facts_gone on public.chat_facts (chat_id, gone_no) where gone_no is not null;
+create index if not exists chat_facts_at on public.chat_facts (at);
+
+create table if not exists public.chat_log (
+  id      bigint generated always as identity primary key,
+  at      timestamptz not null default now(),
+  by_id   uuid,
+  by_name text,
+  chat_id uuid,
+  chat    text,                                           -- its name then
+  what    text not null,
+  person  text,
+  note    text
+);
+create index if not exists chat_log_at on public.chat_log (at);
+
+create table if not exists public.chat_rate (
+  person_id uuid primary key references public.profiles (id) on delete cascade,
+  minute_at timestamptz not null default now(), minute_n integer not null default 0,
+  hour_at   timestamptz not null default now(), hour_n   integer not null default 0,
+  acts_at   timestamptz not null default now(), acts_n   integer not null default 0   -- everything but sending
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['chat_settings', 'chats', 'chat_people', 'chat_phones', 'chat_got', 'chat_waiting', 'chat_facts', 'chat_log', 'chat_rate'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 2. The switch and the permissions
+-- ---------------------------------------------------------------------------
+insert into public.features (key, label, about, sort) values
+  ('chat', 'Chat', 'Nobody can write or receive messages. Chats stay on the phones, and waiting messages wait up to 30 days.', 100)
+on conflict (key) do update set label = excluded.label, about = excluded.about, sort = excluded.sort;
+
+alter table public.permission_keys drop constraint if exists permission_keys_grp_check;
+alter table public.permission_keys add constraint permission_keys_grp_check
+  check (grp in ('members', 'points', 'news', 'companies', 'promos', 'chat', 'settings'));
+insert into public.permission_keys (key, grp, label, sort, default_super_admin, default_admin, default_member) values
+  ('chat.use',         'chat', 'Use chat in the phone app',                                470, true, true, true),
+  ('chat.open_groups', 'chat', 'Open chat groups and choose who is in them',               475, true, true, false)
+on conflict (key) do update set grp = excluded.grp, label = excluded.label, sort = excluded.sort,
+  default_super_admin = excluded.default_super_admin, default_admin = excluded.default_admin,
+  default_member = excluded.default_member;
+update public.permission_keys set feature = 'chat' where key = 'chat.use';
+insert into public.role_permissions (role, perm, granted)
+select r.role, k.key, case r.role when 'super_admin' then k.default_super_admin when 'admin' then k.default_admin else k.default_member end
+from public.permission_keys k cross join (values ('super_admin'), ('admin'), ('member')) r(role)
+where k.key in ('chat.use', 'chat.open_groups')
+on conflict (role, perm) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- 3. Helpers
+-- ---------------------------------------------------------------------------
+-- The caller, while their login lives. A login token works up to an hour after its login is ended; chat doesn't.
+create or replace function public._chat_me() returns uuid
+language sql stable security definer set search_path = '' as $$
+  select p.id from public.profiles p
+  where p.id = (select auth.uid())
+    and exists (select 1 from auth.sessions s where s.user_id = p.id and s.id::text = (select auth.jwt()) ->> 'session_id');
+$$;
+
+create or replace function public._chat_no(what text default null) returns jsonb
+language sql immutable set search_path = '' as $$
+  select public._pt_err('not_allowed', coalesce(what, 'Chat isn''t open to you right now.'));
+$$;
+-- The same words for "doesn't exist" and "not yours".
+create or replace function public._chat_unknown() returns jsonb
+language sql immutable set search_path = '' as $$ select public._pt_err('not_found', 'This group isn''t there any more.'); $$;
+
+create or replace function public._chat_name(p public.profiles) returns text
+language sql immutable set search_path = '' as $$ select coalesce(nullif(p.display_name, ''), p.name); $$;
+
+create or replace function public._chat_ms(t timestamptz) returns bigint
+language sql immutable set search_path = '' as $$ select floor(extract(epoch from t) * 1000)::bigint; $$;
+
+create or replace function public._chat_print(id uuid, salt text, body text) returns text
+language sql immutable set search_path = '' as $$
+  select encode(extensions.digest(convert_to(id::text || ':' || salt || ':' || body, 'UTF8'), 'sha256'), 'hex');
+$$;
+
+-- 20 messages a minute and 300 an hour; 60 other things a minute.
+create or replace function public._chat_fast(person uuid, sends boolean) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare r public.chat_rate;
+begin
+  insert into public.chat_rate (person_id) values (person) on conflict (person_id) do nothing;
+  select * into r from public.chat_rate where person_id = person for update;
+  if sends then
+    if r.minute_at < now() - interval '1 minute' then r.minute_at := now(); r.minute_n := 0; end if;
+    if r.hour_at < now() - interval '1 hour' then r.hour_at := now(); r.hour_n := 0; end if;
+    if r.minute_n >= 20 or r.hour_n >= 300 then return true; end if;
+    r.minute_n := r.minute_n + 1; r.hour_n := r.hour_n + 1;
+  else
+    if r.acts_at < now() - interval '1 minute' then r.acts_at := now(); r.acts_n := 0; end if;
+    if r.acts_n >= 60 then return true; end if;
+    r.acts_n := r.acts_n + 1;
+  end if;
+  update public.chat_rate set minute_at = r.minute_at, minute_n = r.minute_n, hour_at = r.hour_at, hour_n = r.hour_n, acts_at = r.acts_at, acts_n = r.acts_n
+  where person_id = person;
+  return false;
+end;
+$$;
+
+-- "Look now": only the group's id and a number, only to people in it now whose app was here in the last 3 minutes, each on a
+-- channel of their own. Supabase keeps these for days, so never words. A lost one does no harm: the next pull catches up.
+create or replace function public._chat_signal(p_chat uuid, p_no bigint, also uuid default null) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if to_regprocedure('realtime.send(jsonb,text,text,boolean)') is null then return; end if;
+  execute $q$
+    select realtime.send(jsonb_build_object('chat', $1, 'no', $2), 'chat', 'inbox:' || w.id, true)
+    from (select person_id as id from public.chat_people where chat_id = $1 and left_at is null and shut_at is null union select $3 where $3 is not null) w
+    where exists (select 1 from public.chat_phones f where f.person_id = w.id and f.out_at is null and f.seen_at > now() - interval '3 minutes')
+  $q$ using p_chat, p_no, also;
+end;
+$$;
+
+-- Drops what every phone has. Call it with the group's row locked. A phone counts while its person is in the group, for 24 hours
+-- after they left (they can undo), and for 90 days after it was last seen.
+create or replace function public._chat_trim(p_chat uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  low bigint;
+begin
+  select min(g.got_no) into low
+  from public.chat_got g
+  join public.chat_phones f on f.id = g.phone_id and f.out_at is null and f.seen_at > now() - interval '90 days'
+  join public.chat_people p on p.chat_id = g.chat_id and p.person_id = f.person_id and (p.left_at is null or p.left_at > now() - interval '24 hours')
+  where g.chat_id = p_chat;
+  if low is null then select last_no into low from public.chats where id = p_chat; end if;
+  delete from public.chat_waiting where chat_id = p_chat and no <= low;
+  update public.chats set dropped_no = least(low, last_no) where id = p_chat and dropped_no < least(low, last_no);
+end;
+$$;
+
+-- Gives the next number and puts an event in the box. The update locks the group's row, so numbers have no gaps and no doubles (R3).
+create or replace function public._chat_put(p_chat uuid, p_id uuid, p_sender uuid, p_kind text, p_body text, p_salt text, p_reply uuid, p_data jsonb) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare n bigint;
+begin
+  update public.chats set last_no = last_no + 1 where id = p_chat returning last_no into n;
+  insert into public.chat_facts (id, chat_id, no, sender, kind, print) values (p_id, p_chat, n, p_sender, p_kind,
+    case when p_salt is not null then public._chat_print(p_id, p_salt, p_body) end);
+  insert into public.chat_waiting (chat_id, no, id, sender, kind, body, salt, reply_to, data) values (p_chat, n, p_id, p_sender, p_kind, p_body, p_salt, p_reply, p_data);
+  perform public._chat_signal(p_chat, n);
+  return n;
+end;
+$$;
+
+-- A line everybody in the group sees, like "Gallen added Mei", and the same for the club's log.
+create or replace function public._chat_line(p_chat uuid, line text, p_data jsonb, what text, person text default null) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if line is not null then
+    perform public._chat_put(p_chat, gen_random_uuid(), (select id from public.profiles where id = (select auth.uid())), 'system', line, null, null, p_data);
+  end if;
+  insert into public.chat_log (by_id, by_name, chat_id, chat, what, person)
+  select (select auth.uid()), (select name from public.profiles where id = (select auth.uid())), c.id, c.name, _chat_line.what, _chat_line.person
+  from public.chats c where c.id = p_chat;
+end;
+$$;
+
+-- Puts somebody in, seeing from now on (F2). Their phones start here too. Call it with the group's row locked.
+create or replace function public._chat_join(p_chat uuid, person uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare n bigint := (select last_no from public.chats where id = p_chat);
+begin
+  insert into public.chat_people (chat_id, person_id, from_no, read_no) values (p_chat, person, n, n)
+  on conflict (chat_id, person_id) do update set stay = gen_random_uuid(), from_no = n, read_no = n, joined_at = now(), left_at = null, left_no = null, left_how = null, shut_at = null;
+  insert into public.chat_got (phone_id, chat_id, got_no) select f.id, p_chat, n from public.chat_phones f where f.person_id = person and f.out_at is null
+  on conflict (phone_id, chat_id) do update set got_no = n;
+end;
+$$;
+
+-- What somebody else's role may do in chat, by their account and not by how they are logged in (a colleague's code can't be asked here).
+create or replace function public._chat_may(person uuid, k text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select coalesce(public._perm_lock(r.role, k), (select granted from public.role_permissions x where x.role = r.role and x.perm = k), false)
+    from (select case when p.is_developer then 'developer' when p.is_super_admin then 'super_admin' when p.is_admin then 'admin' else 'member' end as role
+          from public.profiles p where p.id = person and p.status = 'approved') r), false);
+$$;
+
+-- The owner left, lost the role or isn't approved any more: another staff member in the group runs it, the one who is in it longest.
+-- With none there, a Super Admin is put in, from now on. A line says so (F9). Call it with the group's row locked.
+create or replace function public._chat_next_owner(p_chat uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  c public.chats;
+  heir uuid; shown text;
+begin
+  select * into c from public.chats where id = p_chat;
+  select p.id into heir
+  from public.profiles p left join public.chat_people m on m.chat_id = p_chat and m.person_id = p.id and m.left_at is null
+  where p.is_admin and public._chat_may(p.id, 'chat.open_groups') and p.id is distinct from c.owner_id and (m.person_id is not null or p.is_super_admin)
+  order by (m.person_id is null), m.joined_at, p.is_developer, p.registered_at limit 1;
+  update public.chats set owner_id = heir, rev = rev + 1 where id = p_chat;
+  if heir is null then return; end if;
+  if not exists (select 1 from public.chat_people where chat_id = p_chat and person_id = heir and left_at is null) then
+    perform public._chat_join(p_chat, heir);
+  end if;
+  select public._chat_name(p) into shown from public.profiles p where p.id = heir;
+  perform public._chat_line(p_chat, shown || ' runs this group now', jsonb_build_object('what', 'owner', 'who', heir), 'owner', shown);
+end;
+$$;
+
+-- Everything about a group that a phone shows. Never a phone number or an email address.
+create or replace function public._chat_info(c public.chats, me uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('name', c.name, 'colour', c.colour, 'who', c.who, 'owner', c.owner_id, 'rev', c.rev,
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', public._chat_name(p), 'registered', p.name, 'card', p.member_no,
+        'element', case when not p.is_super_admin then p.membership_type end, 'staff', public._is_staff_account(p.id)) order by m.joined_at, p.name), '[]'::jsonb)
+      from public.chat_people m join public.profiles p on p.id = m.person_id
+      where m.chat_id = c.id and m.left_at is null and p.status = 'approved'));
+$$;
+
+-- May the caller run this group? Only a group they are in themselves: nobody adds themselves to read along (D2).
+create or replace function public._chat_runs(p_chat uuid, me uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select me is not null and public.has_perm('chat.use') and public.has_perm('chat.open_groups')
+    and exists (select 1 from public.chat_people where chat_id = p_chat and person_id = me and left_at is null);
+$$;
+
+-- Three places where step 024 (care and control) adds its own rules: why somebody can't write anywhere right now, what every pull also
+-- brings, and what else time takes away. Made only when they are missing, so running this file again never switches those rules off.
+do $$
+begin
+  if to_regprocedure('public._chat_halt(uuid)') is null then
+    execute 'create function public._chat_halt(me uuid) returns jsonb language sql stable security definer set search_path = '''' as ''select null::jsonb''';
+  end if;
+  if to_regprocedure('public._chat_care(uuid)') is null then
+    execute 'create function public._chat_care(me uuid) returns jsonb language sql stable security definer set search_path = '''' as ''select null::jsonb''';
+  end if;
+  if to_regprocedure('public._chat_care_sweep()') is null then
+    execute 'create function public._chat_care_sweep() returns void language sql security definer set search_path = '''' as ''select''';
+  end if;
+end $$;
+
+-- What time takes away. A pull starts it, at most once an hour, so nothing has to be set up in Supabase.
+create or replace function public._chat_sweep() returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  c record;
+begin
+  perform 1 from public.chat_settings where swept_at < now() - interval '1 hour' for update skip locked;
+  if not found then return; end if;
+  update public.chat_settings set swept_at = now() where id;
+  delete from public.chats where closed_at < now() - interval '30 days';
+  for c in select k.id, (select max(w.no) from public.chat_waiting w where w.chat_id = k.id and w.at < now() - interval '30 days') as old
+           from public.chats k order by k.id for update of k loop
+    if c.old is not null then                                                       -- D11: 30 days, then dropped
+      delete from public.chat_waiting where chat_id = c.id and no <= c.old;
+      update public.chats set dropped_no = greatest(dropped_no, c.old) where id = c.id;
+    end if;
+    -- F10: a wrong tap on Reject costs nothing for 7 days.
+    delete from public.chat_people where chat_id = c.id and shut_at < now() - interval '7 days';
+    if found then update public.chats set rev = rev + 1 where id = c.id; end if;
+    perform public._chat_trim(c.id);
+  end loop;
+  delete from public.chat_phones where greatest(seen_at, out_at) < now() - interval '400 days';
+  delete from public.chat_facts where at < now() - interval '12 months' and gone_no is null;   -- D12
+  delete from public.chat_log where at < now() - interval '12 months';
+  perform public._chat_care_sweep();
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4. Phones
+-- ---------------------------------------------------------------------------
+create or replace function public._chat_my_phones(me uuid, this uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'this', f.id = this, 'added', public._chat_ms(f.added_at), 'seen', public._chat_ms(f.seen_at)) order by f.added_at), '[]'::jsonb)
+  from public.chat_phones f where f.person_id = me and f.out_at is null and f.seen_at > now() - interval '90 days';
+$$;
+
+-- The app calls this at each login and first start. A phone starts empty: from now on (F14).
+create or replace function public.chat_phone_add(phone uuid, phone_name text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  sid uuid := ((select auth.jwt()) ->> 'session_id')::uuid;
+  f public.chat_phones;
+  shown text := left(coalesce(nullif(trim(regexp_replace(phone_name, '[[:cntrl:]]', '', 'g')), ''), 'Phone'), 40);
+  c record;
+begin
+  if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
+  if phone is null then return public._pt_err('not_valid', 'Missing phone.'); end if;
+  -- Wait for the groups first, so that nothing is dropped between here and this phone's own numbers.
+  for c in select k.id from public.chats k join public.chat_people m on m.chat_id = k.id and m.person_id = me and m.left_at is null order by k.id for update of k loop end loop;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;   -- also: one at a time for a person
+  select * into f from public.chat_phones where id = phone;
+  if found and f.person_id <> me then return public._pt_err('not_valid', 'This phone belongs to another account.'); end if;
+  if f.id is not null and f.out_at is not null and f.session_id = sid then
+    return public._pt_err('phone_out', 'This phone was logged out. Please log in again.');
+  end if;
+  if f.id is null or f.out_at is not null or f.seen_at < now() - interval '90 days' then
+    if (select count(*) from public.chat_phones x where x.person_id = me and x.id <> phone and x.out_at is null and x.seen_at > now() - interval '90 days') >= 2 then
+      return public._pt_err('two_phones', 'Chat works on two phones at most. Log one of them out first.') || jsonb_build_object('phones', public._chat_my_phones(me, null));
+    end if;
+  end if;
+  insert into public.chat_phones (id, person_id, name, session_id) values (phone, me, shown, sid)
+  on conflict (id) do update set name = shown, session_id = sid, seen_at = now(), out_at = null,
+    added_at = case when chat_phones.out_at is null then chat_phones.added_at else now() end;
+  insert into public.chat_got (phone_id, chat_id, got_no)
+  select phone, k.id, k.last_no from public.chats k join public.chat_people m on m.chat_id = k.id and m.person_id = me and m.left_at is null
+  on conflict (phone_id, chat_id) do nothing;
+  return jsonb_build_object('ok', true, 'phones', public._chat_my_phones(me, phone));
+end;
+$$;
+
+-- Logs one of the caller's phones out: this one (its own login ends in the app), or a lost one, whose login ends here at once.
+create or replace function public.chat_phone_out(phone uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  f public.chat_phones;
+  c record;
+begin
+  if me is null then return public._chat_no(); end if;
+  for c in select k.id from public.chats k join public.chat_got g on g.chat_id = k.id and g.phone_id = phone order by k.id for update of k loop end loop;
+  update public.chat_phones set out_at = now() where id = phone and person_id = me and out_at is null returning * into f;
+  if not found then return jsonb_build_object('ok', true); end if;
+  for c in select chat_id from public.chat_got where phone_id = phone loop perform public._chat_trim(c.chat_id); end loop;
+  delete from public.chat_got where phone_id = phone;
+  if f.session_id::text is distinct from (select auth.jwt()) ->> 'session_id' then
+    delete from auth.sessions where id = f.session_id and user_id = me;
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 5. Passing on
+-- ---------------------------------------------------------------------------
+-- Why this person can't write in this group now, or null.
+create or replace function public._chat_why_not(p_chat uuid, me uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  c public.chats;
+  halt jsonb;
+begin
+  if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
+  select * into c from public.chats k where k.id = p_chat
+    and exists (select 1 from public.chat_people m where m.chat_id = k.id and m.person_id = me and m.left_at is null);
+  if not found then
+    if exists (select 1 from public.chat_people m where m.chat_id = p_chat and m.person_id = me) then return public._pt_err('not_in', 'You are not in this group any more.'); end if;
+    return public._chat_unknown();
+  end if;
+  if c.closed_at is not null then return public._pt_err('closed', 'This group is closed.'); end if;
+  halt := public._chat_halt(me);
+  if halt is not null then return halt; end if;
+  if c.who = 'staff' and coalesce(public.my_role(), 'member') = 'member' then return public._pt_err('staff_only', 'Only staff can write here.'); end if;
+  return null;
+end;
+$$;
+
+-- One message. The phone makes the id and the salt. The same id again gets the first answer (R1, R2).
+create or replace function public.chat_push(chat uuid, id uuid, body text, salt text, reply_to uuid default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  old public.chat_facts;
+  no jsonb;
+  n bigint;
+begin
+  if me is null then return public._chat_no(); end if;
+  perform 1 from public.chats k where k.id = chat and exists (select 1 from public.chat_people m where m.chat_id = k.id and m.person_id = me) for update;
+  select * into old from public.chat_facts f where f.id = chat_push.id;
+  if found then
+    if old.sender = me and old.chat_id = chat then return jsonb_build_object('ok', true, 'no', old.no, 'at', public._chat_ms(old.at)); end if;
+    return public._pt_err('not_valid', 'This message can''t be sent.');
+  end if;
+  no := public._chat_why_not(chat, me);
+  if no is not null then return no; end if;
+  if chat_push.id is null or salt is null or salt !~ '^[0-9a-f]{32}$' then return public._pt_err('not_valid', 'This message can''t be sent.'); end if;
+  if body is null or trim(body) = '' then return public._pt_err('not_valid', 'Write something first.'); end if;
+  if char_length(body) > 2000 then return public._pt_err('not_valid', 'This message is too long (2,000 characters at most).'); end if;
+  if public._chat_fast(me, true) then return public._pt_err('too_fast', 'You were sending too fast. Please wait a minute.'); end if;
+  n := public._chat_put(chat, chat_push.id, me, 'text', body, salt, reply_to, null);
+  return jsonb_build_object('ok', true, 'no', n, 'at', public._chat_ms(now()));
+exception when unique_violation then
+  return public._pt_err('not_valid', 'This message can''t be sent.');   -- the same id at the same moment in another group
+end;
+$$;
+
+-- "Everything up to this number is saved on my phone": [{"chat", "stay", "no"}, ...]. Said only after the phone has saved it (P3).
+create or replace function public._chat_ack(phone uuid, me uuid, got jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare a record;
+begin
+  for a in
+    select k.id, k.last_no, x.no from public.chats k
+    join lateral (select max((e ->> 'no')::numeric)::bigint as no, min(e ->> 'stay') as stay
+                  from jsonb_array_elements(got) e where e ->> 'chat' = k.id::text and e ->> 'no' ~ '^[0-9]{1,15}$') x on x.no is not null
+    join public.chat_people m on m.chat_id = k.id and m.person_id = me and m.stay::text = x.stay
+    join public.chat_got g on g.chat_id = k.id and g.phone_id = phone and g.got_no < least(x.no, k.last_no)
+    order by k.id for update of k
+  loop
+    update public.chat_got set got_no = greatest(got_no, least(a.no, a.last_no)) where phone_id = phone and chat_id = a.id;
+    perform public._chat_trim(a.id);
+  end loop;
+end;
+$$;
+create or replace function public.chat_ack(phone uuid, got jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not exists (select 1 from public.chat_phones f where f.id = phone and f.person_id = me and f.out_at is null) then
+    return public._pt_err('phone_out', 'This phone was logged out. Please log in again.');
+  elsif jsonb_typeof(got) is distinct from 'array' or jsonb_array_length(got) > 500 then
+    return public._pt_err('not_valid', 'Something went wrong. Please try again.');
+  end if;
+  perform public._chat_ack(phone, me, got);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Everything new for this phone, in all its groups, in one call. have: [{"chat", "stay", "no", "gone", "rev"}, ...], the phone's own
+-- numbers: they count, not what the server believes, so an older copy of the phone's store catches up by itself.
+-- open false: chat is shut for this person. Delete marks still come (R4, F10), so somebody who left or was rejected doesn't keep
+-- on showing what was deleted.
+create or replace function public.chat_pull(phone uuid, have jsonb default '[]') returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  may boolean;
+  f public.chat_phones;
+  mine jsonb;
+  events jsonb;
+  marks jsonb;
+begin
+  select * into f from public.chat_phones x where x.id = phone and x.person_id = me and x.out_at is null;
+  if me is null or not found then return public._pt_err('phone_out', 'This phone was logged out. Please log in again.'); end if;
+  if jsonb_typeof(have) is distinct from 'array' or jsonb_array_length(have) > 500 then return public._pt_err('not_valid', 'Something went wrong. Please try again.'); end if;
+  if f.seen_at < now() - interval '90 days' then
+    -- Its place was given up. It goes on from its own numbers, and the gap is shown (R6).
+    return public._pt_err('phone_new', 'This phone was away for a long time.');
+  end if;
+  if f.seen_at < now() - interval '30 seconds' then update public.chat_phones set seen_at = now() where id = phone; end if;
+  may := public.has_perm('chat.use');
+  if may then
+    perform public._chat_sweep();
+    perform public._chat_ack(phone, me, have);
+  end if;
+
+  -- The groups first: a message that comes in after this line is then never skipped.
+  select coalesce(jsonb_agg(g.j order by g.id), '[]'::jsonb) into mine from (
+    select k.id, jsonb_build_object('id', k.id, 'stay', m.stay, 'state', case when m.left_at is not null then m.left_how when k.closed_at is not null then 'closed' else 'open' end,
+        'last', case when m.left_at is null then k.last_no else m.left_no end, 'read', m.read_no,
+        'from', case when h.stay = m.stay::text then greatest(least(h.no, k.last_no), m.from_no) else coalesce(g.got_no, m.from_no) end,
+        'missing', m.left_at is null and case when h.stay = m.stay::text then greatest(least(h.no, k.last_no), m.from_no) else coalesce(g.got_no, m.from_no) end < k.dropped_no,
+        'gone', case when h.gone is null then k.gone_no else h.gone end,
+        'undo', case when m.left_how = 'left' and m.left_at > now() - interval '24 hours' and k.closed_at is null then public._chat_ms(m.left_at + interval '24 hours') end)
+      || case when m.left_at is null and may and h.rev is distinct from k.rev then jsonb_build_object('info', public._chat_info(k, me)) else '{}'::jsonb end as j
+    from public.chat_people m
+    join public.chats k on k.id = m.chat_id
+    left join public.chat_got g on g.phone_id = phone and g.chat_id = k.id
+    left join lateral (select e ->> 'stay' as stay, (e ->> 'no')::bigint as no, (e ->> 'gone')::bigint as gone, (e ->> 'rev')::bigint as rev
+                       from jsonb_array_elements(have) e
+                       where e ->> 'chat' = k.id::text and e ->> 'no' ~ '^[0-9]{1,15}$' and e ->> 'gone' ~ '^[0-9]{1,15}$' and coalesce(e ->> 'rev', '0') ~ '^[0-9]{1,15}$' limit 1) h on true
+    where m.person_id = me
+  ) g;
+
+  if may then
+    select coalesce(jsonb_agg(e.j order by e.chat_id, e.no), '[]'::jsonb) into events from (
+      select w.chat_id, w.no, jsonb_strip_nulls(jsonb_build_object('chat', w.chat_id, 'no', w.no, 'id', w.id, 'by', w.sender, 'kind', w.kind, 'body', w.body, 'salt', w.salt,
+        're', w.reply_to, 'data', w.data, 'at', public._chat_ms(w.at), 'gone', case when w.body is null and w.kind <> 'system' then coalesce(x.gone_by, 'sender') end)) as j
+      from jsonb_array_elements(mine) c
+      join public.chat_waiting w on w.chat_id = (c ->> 'id')::uuid and w.no > (c ->> 'from')::bigint
+      left join public.chat_facts x on x.id = w.id and w.body is null
+      where c ->> 'state' in ('open', 'closed')
+      order by w.chat_id, w.no limit 101) e;
+  else
+    events := '[]'::jsonb;
+  end if;
+  select coalesce(jsonb_agg(d.j order by d.chat_id, d.gone_no), '[]'::jsonb) into marks from (
+    select x.chat_id, x.gone_no, jsonb_build_object('chat', x.chat_id, 'id', x.id, 'gone', x.gone_no, 'by', x.gone_by) as j
+    from jsonb_array_elements(mine) c
+    join public.chat_facts x on x.chat_id = (c ->> 'id')::uuid and x.gone_no > (c ->> 'gone')::bigint and x.no <= (c ->> 'last')::bigint
+    order by x.chat_id, x.gone_no limit 501) d;
+
+  return jsonb_build_object('ok', true, 'open', may, 'chats', mine,
+    'events', case when jsonb_array_length(events) > 100 then events - 100 else events end,
+    'gone', case when jsonb_array_length(marks) > 500 then marks - 500 else marks end,
+    'more', jsonb_array_length(events) > 100 or jsonb_array_length(marks) > 500,
+    'phones', public._chat_my_phones(me, phone), 'at', public._chat_ms(now()), 'care', case when may then public._chat_care(me) end);
+end;
+$$;
+
+-- Only goes up, and never past what there is (R11). Shared by the person's own phones.
+create or replace function public.chat_read(chat uuid, no bigint) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
+  update public.chat_people m set read_no = least(chat_read.no, k.last_no) from public.chats k
+  where k.id = m.chat_id and m.chat_id = chat and m.person_id = me and m.left_at is null and m.read_no < least(chat_read.no, k.last_no);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- How far everybody has received and read, asked for when a chat is open. got null: no phone with chat yet.
+create or replace function public.chat_seen(chat uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
+  if not exists (select 1 from public.chat_people m where m.chat_id = chat and m.person_id = me and m.left_at is null) then return public._chat_unknown(); end if;
+  return jsonb_build_object('ok', true, 'people', (select coalesce(jsonb_agg(jsonb_build_object('id', m.person_id, 'from', m.from_no, 'read', m.read_no,
+      'got', (select max(g.got_no) from public.chat_got g join public.chat_phones f on f.id = g.phone_id where f.person_id = m.person_id and g.chat_id = m.chat_id))), '[]'::jsonb)
+    from public.chat_people m where m.chat_id = chat and m.left_at is null and m.shut_at is null and m.person_id <> me));
+end;
+$$;
+
+-- "For everyone", by the person who wrote it, up to 12 months. The words go from the box at once, the mark tells every phone (F5, R4, R5).
+create or replace function public._chat_gone(p_id uuid, p_by text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  c uuid := (select chat_id from public.chat_facts where id = p_id);
+  n bigint;
+begin
+  update public.chats set gone_no = gone_no + 1 where id = c returning gone_no into n;
+  update public.chat_facts set gone_no = n, gone_by = p_by where id = p_id;
+  update public.chat_waiting set body = null, salt = null, reply_to = null, data = null where id = p_id and chat_id = c;
+  perform public._chat_signal(c, 0);
+end;
+$$;
+create or replace function public.chat_delete(id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  x public.chat_facts;
+begin
+  if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
+  perform 1 from public.chats k where k.id = (select f.chat_id from public.chat_facts f where f.id = chat_delete.id) for update;
+  select * into x from public.chat_facts f where f.id = chat_delete.id;
+  if not found or x.sender is distinct from me or x.kind = 'system' then return public._pt_err('not_found', 'This message can''t be deleted for everyone any more.'); end if;
+  if x.gone_no is not null then return jsonb_build_object('ok', true); end if;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many at once. Please wait a minute.'); end if;
+  perform public._chat_gone(x.id, 'sender');
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 6. Groups, for staff
+-- ---------------------------------------------------------------------------
+create or replace function public._chat_clean_name(t text) returns text
+language sql immutable set search_path = '' as $$
+  select nullif(trim(regexp_replace(regexp_replace(t, '[[:cntrl:]]|[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]', '', 'g'), '\s+', ' ', 'g')), '');
+$$;
+
+-- People to choose from: approved members, 50 at a time. words: part of a name, or the Card ID. element: all of one element.
+create or replace function public.chat_people_find(words text default null, element text default null, after text default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  w text := lower(public._chat_clean_name(words));
+begin
+  if me is null or not (public.has_perm('chat.use') and public.has_perm('chat.open_groups')) then return public._chat_no(); end if;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
+  return jsonb_build_object('ok', true, 'people', (select coalesce(jsonb_agg(to_jsonb(q) - 'key' order by q.key), '[]'::jsonb) from (
+    select p.id, public._chat_name(p) as name, p.name as registered, p.member_no as card, case when not p.is_super_admin then p.membership_type end as element,
+      public._is_staff_account(p.id) as staff, lower(public._chat_name(p)) || p.id as key
+    from public.profiles p
+    where p.status = 'approved' and p.id <> me
+      and (w is null or position(w in lower(p.name)) > 0 or position(w in lower(coalesce(p.display_name, ''))) > 0 or (w ~ '^[0-9]{1,12}$' and p.member_no = w::bigint))
+      and (chat_people_find.element is null or (p.membership_type::text = chat_people_find.element and not p.is_super_admin))
+      and (chat_people_find.after is null or lower(public._chat_name(p)) || p.id > chat_people_find.after)
+    order by key limit 50) q));
+end;
+$$;
+
+-- Adds people to a group whose row is locked. skip_left: when a whole element is added, whoever left this group before stays out.
+create or replace function public._chat_add(p_chat uuid, people uuid[], skip_left boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  names text[] := '{}';
+  p record;
+  room integer := 50 - (select count(*) from public.chat_people where chat_id = p_chat and left_at is null);
+begin
+  for p in
+    select x.id, public._chat_name(x) as shown from public.profiles x
+    left join public.chat_people m on m.chat_id = p_chat and m.person_id = x.id
+    where x.id = any (people) and x.status = 'approved' and (m.person_id is null or (m.left_at is not null and not skip_left))
+    order by x.registered_at limit 51
+  loop
+    if cardinality(names) >= room then return public._pt_err('full', 'A group has 50 people at most.'); end if;
+    perform public._chat_join(p_chat, p.id);
+    names := names || p.shown;
+  end loop;
+  return jsonb_build_object('ok', true, 'names', to_jsonb(names));
+end;
+$$;
+
+create or replace function public._chat_names(names jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select case jsonb_array_length(names) when 1 then names ->> 0 when 2 then (names ->> 0) || ' and ' || (names ->> 1)
+    else (names ->> 0) || ', ' || (names ->> 1) || ' and ' || (jsonb_array_length(names) - 2) || ' more' end;
+$$;
+
+create or replace function public.chat_open(chat uuid, name text, colour integer, who text, people uuid[]) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  title text := public._chat_clean_name(name);
+  shown text := (select public._chat_name(p) from public.profiles p where p.id = me);
+  r jsonb;
+begin
+  if me is null or not (public.has_perm('chat.use') and public.has_perm('chat.open_groups')) then return public._chat_no('You can''t open groups right now.'); end if;
+  if exists (select 1 from public.chats k join public.chat_people m on m.chat_id = k.id and m.person_id = me where k.id = chat) then
+    return jsonb_build_object('ok', true, 'id', chat);                         -- the answer to the first try was lost
+  end if;
+  if chat is null or title is null or char_length(title) not between 2 and 40 then return public._pt_err('not_valid', 'Give the group a name (2 to 40 characters).'); end if;
+  if coalesce(colour, -1) not between 0 and 4 or coalesce(who, '') not in ('all', 'staff') then return public._pt_err('not_valid', 'Choose a colour and who may write.'); end if;
+  if public._chat_halt(me) is not null then return public._chat_halt(me); end if;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
+  begin
+    insert into public.chats (id, name, colour, who, owner_id) values (chat, title, colour, who, me);
+    perform public._chat_join(chat, me);
+    perform public._chat_line(chat, shown || ' opened this group', jsonb_build_object('what', 'opened'), 'opened');
+    r := public._chat_add(chat, array_remove(coalesce(people, '{}'), me), false);
+    if not (r ->> 'ok')::boolean then raise exception using errcode = 'AC001'; end if;
+    if jsonb_array_length(r -> 'names') > 0 then
+      perform public._chat_line(chat, shown || ' added ' || public._chat_names(r -> 'names'), jsonb_build_object('what', 'added'), 'added', (select string_agg(v, ', ') from jsonb_array_elements_text(r -> 'names') v));
+    end if;
+  exception when sqlstate 'AC001' then return r;                                -- too many people: nothing of the group stays
+    when unique_violation then return public._chat_unknown();
+  end;
+  return jsonb_build_object('ok', true, 'id', chat);
+end;
+$$;
+
+create or replace function public.chat_edit(chat uuid, name text, colour integer, who text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  title text := public._chat_clean_name(name);
+  shown text := (select public._chat_name(p) from public.profiles p where p.id = me);
+  c public.chats;
+begin
+  if not coalesce(public._chat_runs(chat, me), false) then return public._chat_unknown(); end if;
+  if title is null or char_length(title) not between 2 and 40 then return public._pt_err('not_valid', 'Give the group a name (2 to 40 characters).'); end if;
+  if coalesce(colour, -1) not between 0 and 4 or coalesce(who, '') not in ('all', 'staff') then return public._pt_err('not_valid', 'Choose a colour and who may write.'); end if;
+  select * into c from public.chats k where k.id = chat for update;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
+  if c.closed_at is not null then return public._pt_err('closed', 'This group is closed.'); end if;
+  if c.name <> title and public._chat_halt(me) is not null then return public._chat_halt(me); end if;
+  update public.chats k set name = title, colour = chat_edit.colour, who = chat_edit.who, rev = rev + 1 where k.id = chat;
+  if c.name <> title then perform public._chat_line(chat, shown || ' named this group "' || title || '"', jsonb_build_object('what', 'named'), 'named', title); end if;
+  if c.who <> chat_edit.who then
+    perform public._chat_line(chat, case chat_edit.who when 'staff' then 'Only staff can write now' else 'Everyone can write now' end, jsonb_build_object('what', 'who'), 'who may write: ' || chat_edit.who);
+  end if;
+  if c.name = title and c.who = chat_edit.who then perform public._chat_signal(chat, 0); end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- people by hand, or everybody of one element once (F1).
+create or replace function public.chat_add(chat uuid, people uuid[], element text default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  shown text := (select public._chat_name(p) from public.profiles p where p.id = me);
+  r jsonb;
+begin
+  if not coalesce(public._chat_runs(chat, me), false) then return public._chat_unknown(); end if;
+  perform 1 from public.chats k where k.id = chat and k.closed_at is null for update;
+  if not found then return public._pt_err('closed', 'This group is closed.'); end if;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
+  if element is not null then
+    people := array(select p.id from public.profiles p where p.status = 'approved' and p.membership_type::text = element and not p.is_super_admin
+      and not exists (select 1 from public.chat_people m where m.chat_id = chat_add.chat and m.person_id = p.id));
+  end if;
+  begin
+    r := public._chat_add(chat, coalesce(people, '{}'), element is not null);
+    if not (r ->> 'ok')::boolean then raise exception using errcode = 'AC001'; end if;
+  exception when sqlstate 'AC001' then return r;
+  end;
+  if jsonb_array_length(r -> 'names') > 0 then
+    update public.chats k set rev = rev + 1 where k.id = chat;
+    perform public._chat_line(chat, shown || ' added ' || public._chat_names(r -> 'names'), jsonb_build_object('what', 'added'), 'added', (select string_agg(v, ', ') from jsonb_array_elements_text(r -> 'names') v));
+  end if;
+  return jsonb_build_object('ok', true, 'added', jsonb_array_length(r -> 'names'));
+end;
+$$;
+
+-- Out of a group: by staff, or by the person themselves (F8). What their phones have stays there; nothing more arrives.
+create or replace function public._chat_out(p_chat uuid, person uuid, how text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  shown text := (select public._chat_name(p) from public.profiles p where p.id = person);
+  by_name text := (select public._chat_name(p) from public.profiles p where p.id = (select auth.uid()));
+begin
+  update public.chat_people m set left_at = now(), left_how = how, left_no = k.last_no from public.chats k
+  where k.id = m.chat_id and m.chat_id = p_chat and m.person_id = person and m.left_at is null;
+  if not found then return; end if;
+  update public.chats set rev = rev + 1 where id = p_chat;
+  perform public._chat_line(p_chat, case how when 'left' then shown || ' left' else by_name || ' removed ' || shown end, jsonb_build_object('what', how, 'who', person), how, shown);
+  if (select owner_id from public.chats where id = p_chat) = person then perform public._chat_next_owner(p_chat); end if;
+  perform public._chat_signal(p_chat, 0, person);                              -- their app closes the group at once
+end;
+$$;
+create or replace function public.chat_remove(chat uuid, person uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if not coalesce(public._chat_runs(chat, me), false) then return public._chat_unknown(); end if;
+  if person = me then return public._pt_err('self', 'Use Leave group for yourself.'); end if;
+  perform 1 from public.chats k where k.id = chat for update;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
+  perform public._chat_out(chat, person, 'removed');
+  return jsonb_build_object('ok', true);
+end;
+$$;
+create or replace function public.chat_leave(chat uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null then return public._chat_no(); end if;
+  perform 1 from public.chats k where k.id = chat and exists (select 1 from public.chat_people m where m.chat_id = k.id and m.person_id = me) for update;
+  if not found then return public._chat_unknown(); end if;
+  perform public._chat_out(chat, me, 'left');
+  return jsonb_build_object('ok', true);
+end;
+$$;
+-- Within 24 hours: back in as if nothing happened. Whoever left does it themselves, whoever was removed is put back by staff.
+create or replace function public.chat_undo(chat uuid, person uuid default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  target uuid := coalesce(person, me);
+  shown text;
+begin
+  if me is null or not public.has_perm('chat.use') or (target <> me and not coalesce(public._chat_runs(chat, me), false)) then return public._chat_unknown(); end if;
+  perform 1 from public.chats k where k.id = chat and k.closed_at is null and exists (select 1 from public.chat_people m where m.chat_id = k.id and m.person_id = target) for update;
+  if not found then return public._chat_unknown(); end if;
+  if (select count(*) from public.chat_people m where m.chat_id = chat and m.left_at is null) >= 50 then return public._pt_err('full', 'A group has 50 people at most.'); end if;
+  update public.chat_people m set left_at = null, left_how = null, left_no = null
+  where m.chat_id = chat and m.person_id = target and m.left_at > now() - interval '24 hours' and m.left_how = case when target = me then 'left' else 'removed' end;
+  if not found then return public._pt_err('too_late', 'This can''t be undone any more.'); end if;
+  select public._chat_name(p) into shown from public.profiles p where p.id = target;
+  update public.chats k set rev = rev + 1 where k.id = chat;
+  perform public._chat_line(chat, shown || ' is back', jsonb_build_object('what', 'back', 'who', target), 'back', shown);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+-- The owner gives the group to another staff member in it.
+create or replace function public.chat_hand_over(chat uuid, person uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  shown text;
+begin
+  if not coalesce(public._chat_runs(chat, me), false) then return public._chat_unknown(); end if;
+  perform 1 from public.chats k where k.id = chat and k.closed_at is null for update;
+  if not found then return public._pt_err('closed', 'This group is closed.'); end if;
+  if not public._chat_may(person, 'chat.open_groups') or not exists (select 1 from public.chat_people m where m.chat_id = chat and m.person_id = person and m.left_at is null) then
+    return public._pt_err('not_valid', 'Choose a staff member who is in this group.');
+  end if;
+  update public.chats k set owner_id = person, rev = rev + 1 where k.id = chat and k.owner_id is distinct from person;
+  if found then
+    select public._chat_name(p) into shown from public.profiles p where p.id = person;
+    perform public._chat_line(chat, shown || ' runs this group now', jsonb_build_object('what', 'owner', 'who', person), 'owner', shown);
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+-- Closed: nobody writes, and it can be opened again for 30 days (F12).
+create or replace function public.chat_close(chat uuid, shut boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  shown text := (select public._chat_name(p) from public.profiles p where p.id = me);
+begin
+  if shut is null or not coalesce(public._chat_runs(chat, me), false) then return public._chat_unknown(); end if;
+  perform 1 from public.chats k where k.id = chat for update;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
+  update public.chats k set closed_at = case when shut then now() end, rev = rev + 1 where k.id = chat and (k.closed_at is null) = shut;
+  if found then
+    perform public._chat_line(chat, shown || case when shut then ' closed this group' else ' opened this group again' end, jsonb_build_object('what', case when shut then 'closed' else 'reopened' end), case when shut then 'closed' else 'reopened' end);
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 7. What happens to members elsewhere counts in chat too
+-- ---------------------------------------------------------------------------
+create or replace function public._chat_person_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare c record;
+begin
+  if old.status = 'approved' and new.status <> 'approved' then
+    update public.chat_people set shut_at = now() where person_id = new.id and left_at is null;
+  elsif old.status <> 'approved' and new.status = 'approved' then
+    update public.chat_people set shut_at = null where person_id = new.id;
+  end if;
+  for c in select k.id, k.owner_id from public.chats k join public.chat_people m on m.chat_id = k.id and m.person_id = new.id and m.left_at is null order by k.id for update of k loop
+    update public.chats set rev = rev + 1 where id = c.id;
+    if c.owner_id = new.id and not public._is_staff_account(new.id) then perform public._chat_next_owner(c.id); end if;
+    perform public._chat_signal(c.id, 0);
+  end loop;
+  return null;
+end;
+$$;
+drop trigger if exists chat_person_changed on public.profiles;
+create trigger chat_person_changed after update on public.profiles for each row
+  when ((old.name, old.display_name, old.status, old.is_admin, old.is_super_admin, old.membership_type, old.member_no)
+     is distinct from (new.name, new.display_name, new.status, new.is_admin, new.is_super_admin, new.membership_type, new.member_no))
+  execute function public._chat_person_changed();
+
+-- An account is deleted: phones show "Former member" for them from then on (F11). Their words still waiting go with them.
+create or replace function public._chat_person_gone() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare c record;
+begin
+  for c in select k.id, k.owner_id from public.chats k join public.chat_people m on m.chat_id = k.id and m.person_id = old.id order by k.id for update of k loop
+    perform public._chat_put(c.id, gen_random_uuid(), null, 'system', null, null, null, jsonb_build_object('what', 'former', 'who', old.id));
+    update public.chats set rev = rev + 1 where id = c.id;
+    if c.owner_id = old.id then perform public._chat_next_owner(c.id); end if;
+  end loop;
+  return old;
+end;
+$$;
+drop trigger if exists chat_person_gone on public.profiles;
+create trigger chat_person_gone before delete on public.profiles for each row execute function public._chat_person_gone();
+
+-- ---------------------------------------------------------------------------
+-- 8. Who may call what, and who may listen
+-- ---------------------------------------------------------------------------
+do $$
+declare f text;
+begin
+  for f in select p.oid::regprocedure::text from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like '\_chat\_%' or p.proname like 'chat\_%') loop
+    execute format('revoke all on function %s from public, anon, service_role', f);
+    if f ~ '(^|\.)_chat_' then execute format('revoke all on function %s from authenticated', f); end if;
+  end loop;
+  foreach f in array array['chat_phone_add(uuid, text)', 'chat_phone_out(uuid)', 'chat_push(uuid, uuid, text, text, uuid)', 'chat_ack(uuid, jsonb)', 'chat_pull(uuid, jsonb)',
+    'chat_read(uuid, bigint)', 'chat_seen(uuid)', 'chat_delete(uuid)', 'chat_people_find(text, text, text)', 'chat_open(uuid, text, integer, text, uuid[])',
+    'chat_edit(uuid, text, integer, text)', 'chat_add(uuid, uuid[], text)', 'chat_remove(uuid, uuid)', 'chat_leave(uuid)', 'chat_undo(uuid, uuid)',
+    'chat_hand_over(uuid, uuid)', 'chat_close(uuid, boolean)'] loop
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+  -- Each person hears only their own channel, and nobody may send on any.
+  if to_regclass('realtime.messages') is not null then
+    execute 'drop policy if exists "chat: only my own inbox" on realtime.messages';
+    execute $p$create policy "chat: only my own inbox" on realtime.messages for select to authenticated
+      using (realtime.messages.extension = 'broadcast' and (select realtime.topic()) = 'inbox:' || (select auth.uid()))$p$;
+  end if;
+end $$;
+
+-- Make the Supabase API see the new functions at once.
+notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------------
+-- Care and control for chat (same as migrations/024_chat_care.sql).
+-- ---------------------------------------------------------------------------
+-- =====================================================================
+-- AnchorClub — care and control for chat (stage 15)
+-- (run once in Supabase -> SQL Editor, AFTER 023). Safe to re-run: reports, stops, blocks,
+-- the chat rules and the contact somebody wrote are kept.
+--
+-- docs/chat.md is the plan (F5, F6, F11, F12), docs/chat-care.md says what is built and why.
+--
+-- * chat_reports  what a member reported: the message and up to 5 before and after it, sent by the
+--                 REPORTER'S phone, because the server has no words (D13). Each one is checked against the
+--                 fingerprint the server kept. The words go 90 days after the report is closed.
+-- * chat_stops    who can't write in chat, until when, and why.
+-- * chat_blocks   whose messages somebody doesn't want to see. Their phone hides them.
+-- * chat_agreed   who said yes to which version of the chat rules.
+-- * chat_settings gets: the pause for everybody, the chat rules with their own switch, the contact.
+-- * Who may handle a report depends on whom it is about, as they were then AND as they are now: a member -> all staff
+--   with the permission, an admin -> Super Admins, a Super Admin -> the Developer, the Developer -> Super Admins.
+-- * Every look at a report, every removal, stop and pause is in chat_log.
+--
+-- RUN 024 AGAIN after the undo of 024. Running 023 again changes nothing here.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------------
+-- 1. Tables
+-- ---------------------------------------------------------------------------
+create table if not exists public.chat_reports (
+  id          uuid primary key,                           -- made by the phone, so a repeat is one report
+  at          timestamptz not null default now(),
+  by_id       uuid references public.profiles (id) on delete set null,
+  chat_id     uuid not null,
+  chat        text not null,                              -- its name then
+  message_id  uuid not null,
+  sender      uuid,
+  rank        smallint not null,                          -- what the sender was then: 0 member, 1 admin, 2 Super Admin, 3 Developer
+  shown       text, registered text, card bigint,         -- the sender's names then
+  reason      text not null check (reason in ('rude', 'spam', 'unsuitable', 'other')),
+  note        text,
+  items       jsonb,                                      -- the words; null 90 days after closing
+  closed_at   timestamptz, closed_by uuid, closed_name text,
+  outcome     text
+);
+create index if not exists chat_reports_at on public.chat_reports (at);
+create index if not exists chat_reports_by on public.chat_reports (by_id);
+create index if not exists chat_reports_message on public.chat_reports (message_id);
+
+create table if not exists public.chat_stops (
+  person_id uuid primary key references public.profiles (id) on delete cascade,
+  until     timestamptz,                                  -- null: until somebody lifts it
+  reason    text not null,
+  by_id     uuid, by_name text,
+  at        timestamptz not null default now()
+);
+create table if not exists public.chat_blocks (
+  person_id uuid not null references public.profiles (id) on delete cascade,
+  blocked   uuid not null references public.profiles (id) on delete cascade,
+  at        timestamptz not null default now(),
+  primary key (person_id, blocked)
+);
+create index if not exists chat_blocks_blocked on public.chat_blocks (blocked);
+create table if not exists public.chat_agreed (
+  person_id uuid primary key references public.profiles (id) on delete cascade,
+  rev       integer not null,
+  at        timestamptz not null default now()
+);
+
+alter table public.chat_log      add column if not exists about       smallint;
+alter table public.chat_settings add column if not exists paused_at   timestamptz;
+alter table public.chat_settings add column if not exists paused_name text;
+alter table public.chat_settings add column if not exists rules_on    boolean not null default true;
+alter table public.chat_settings add column if not exists rules_rev   integer not null default 1;
+alter table public.chat_settings add column if not exists contact     text;
+alter table public.chat_settings add column if not exists rules       text not null default
+'1. Be kind. No insults, threats or hate.
+2. No spam, scams or chain messages.
+3. Share only what is yours to share. Nothing private about somebody else.
+4. Never give anybody your password or points PIN. The club never asks for them.
+5. Anybody can report a message. The club then sees it with a few messages around it, and may remove it or stop somebody from writing.';
+
+do $$
+declare t text;
+begin
+  foreach t in array array['chat_reports', 'chat_stops', 'chat_blocks', 'chat_agreed'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 2. Two more permissions
+-- ---------------------------------------------------------------------------
+insert into public.permission_keys (key, grp, label, sort, default_super_admin, default_admin, default_member) values
+  ('chat.moderate', 'chat', 'Handle chat reports, remove messages and stop somebody from writing', 480, true, true, false),
+  ('chat.settings', 'chat', 'Change the chat rules and the contact, and pause all chat',          485, true, false, false)
+on conflict (key) do update set grp = excluded.grp, label = excluded.label, sort = excluded.sort,
+  default_super_admin = excluded.default_super_admin, default_admin = excluded.default_admin, default_member = excluded.default_member;
+insert into public.role_permissions (role, perm, granted)
+select r.role, k.key, case r.role when 'super_admin' then k.default_super_admin when 'admin' then k.default_admin else k.default_member end
+from public.permission_keys k cross join (values ('super_admin'), ('admin'), ('member')) r(role)
+where k.key in ('chat.moderate', 'chat.settings')
+on conflict (role, perm) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- 3. Helpers
+-- ---------------------------------------------------------------------------
+-- 0 member, 1 admin, 2 Super Admin, 3 Developer, by their account. Null: no such account.
+create or replace function public._chat_rank(person uuid) returns smallint
+language sql stable security definer set search_path = '' as $$
+  select (case when not p.is_admin then 0 when p.is_developer and p.is_super_admin then 3 when p.is_super_admin then 2 else 1 end)::smallint
+  from public.profiles p where p.id = person;
+$$;
+
+-- May this person, as they are logged in now, judge what somebody of that rank did? Never about themselves.
+create or replace function public._chat_judges(me uuid, about uuid, about_rank integer) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select me is not null and about is distinct from me and public.has_perm('chat.moderate') and case coalesce(about_rank, 0)
+    when 0 then coalesce(public.my_role(), 'member') <> 'member'
+    when 2 then public.my_role() = 'developer'
+    else public.my_role() in ('super_admin', 'developer') end;            -- an admin, or the Developer
+$$;
+create or replace function public._chat_sees(r public.chat_reports, me uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public._chat_judges(me, r.sender, r.rank) and public._chat_judges(me, r.sender, coalesce(public._chat_rank(r.sender), 0));
+$$;
+
+-- p_about: the rank of the person it is about, so that nobody reads in the log that they were reported.
+create or replace function public._chat_note(what text, person text, note text, p_about integer default null, p_chat uuid default null, p_chat_name text default null) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.chat_log (by_id, by_name, chat_id, chat, what, person, note, about)
+  select (select auth.uid()), (select name from public.profiles where id = (select auth.uid())), p_chat, coalesce(p_chat_name, (select name from public.chats where id = p_chat)), what, person, note, p_about;
+$$;
+
+-- Everybody's phone looks at once, for a pause or new rules.
+create or replace function public._chat_ring_all() returns void
+language plpgsql security definer set search_path = '' as $$
+declare c record;
+begin
+  for c in select id from public.chats where closed_at is null loop perform public._chat_signal(c.id, 0); end loop;
+end;
+$$;
+
+-- "3 January 2027", in the club's time.
+create or replace function public._chat_day(t timestamptz) returns text
+language sql stable set search_path = '' as $$ select to_char(t at time zone 'Asia/Singapore', 'FMDD FMMonth YYYY'); $$;
+
+-- The three places step 023 left open for this step.
+-- Why this person can't write anywhere in chat right now, or null.
+create or replace function public._chat_halt(me uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  s public.chat_settings;
+  x public.chat_stops;
+begin
+  select * into s from public.chat_settings where id;
+  if s.paused_at is not null then return public._pt_err('paused', 'Chat is paused by the club.'); end if;
+  select * into x from public.chat_stops where person_id = me and (until is null or until > now());
+  if found then
+    return public._pt_err('stopped', case when x.until is null then 'The club stopped you from writing in chat.'
+      else 'The club stopped you from writing in chat until ' || public._chat_day(x.until) || '.' end);
+  end if;
+  if s.rules_on and not exists (select 1 from public.chat_agreed where person_id = me and rev >= s.rules_rev) then
+    return public._pt_err('rules', 'Read the chat rules before you write.');
+  end if;
+  return null;
+end;
+$$;
+
+-- What a phone also learns with every pull.
+create or replace function public._chat_care(me uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('paused', s.paused_at is not null, 'contact', s.contact,
+    'halt', (select h ->> 'message' from public._chat_halt(me) h where h ->> 'error' in ('paused', 'stopped')),
+    'rules', case when s.rules_on and not exists (select 1 from public.chat_agreed where person_id = me and rev >= s.rules_rev) then jsonb_build_object('rev', s.rules_rev, 'text', s.rules) end,
+    'blocked', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', public._chat_name(p)) order by b.at), '[]'::jsonb)
+                from public.chat_blocks b join public.profiles p on p.id = b.blocked where b.person_id = me),
+    'reports', case when public.has_perm('chat.moderate') then (select count(*) from public.chat_reports r where r.closed_at is null and public._chat_sees(r, me)) end)
+  from public.chat_settings s where s.id;
+$$;
+
+create or replace function public._chat_care_sweep() returns void
+language sql security definer set search_path = '' as $$
+  update public.chat_reports set items = null, note = null where items is not null and closed_at < now() - interval '90 days';
+  delete from public.chat_reports where closed_at < now() - interval '12 months';
+  delete from public.chat_stops where until < now();
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4. For every member: report, block, the rules
+-- ---------------------------------------------------------------------------
+-- items: [{"id", "body", "salt"}, ...] from the reporter's phone. Who wrote each one, and when, is what the server knows, not what
+-- the phone says. match: the words are the ones that were sent. false: they aren't. null: can't be confirmed.
+create or replace function public.chat_report(id uuid, chat uuid, message uuid, reason text, note text, items jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  mine public.chat_people;
+  f public.chat_facts;
+  p public.profiles;
+  kept jsonb;
+  words text := left(public._chat_clean_name(note), 300);
+begin
+  if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
+  if exists (select 1 from public.chat_reports r where r.id = chat_report.id) then
+    if exists (select 1 from public.chat_reports r where r.id = chat_report.id and r.by_id = me) then return jsonb_build_object('ok', true); end if;
+    return public._pt_err('not_valid', 'This report can''t be sent.');
+  end if;
+  select * into mine from public.chat_people m where m.chat_id = chat and m.person_id = me;
+  if not found then return public._chat_unknown(); end if;
+  if coalesce(reason, '') not in ('rude', 'spam', 'unsuitable', 'other') then return public._pt_err('not_valid', 'Pick a reason.'); end if;
+  if chat_report.id is null or jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) not between 1 and 11 then return public._pt_err('not_valid', 'This report can''t be sent.'); end if;
+  select * into f from public.chat_facts x where x.id = message and x.chat_id = chat and x.kind <> 'system';
+  if not found then return public._pt_err('not_found', 'This message is too old to report.'); end if;
+  if f.sender is not distinct from me then return public._pt_err('not_valid', 'This is your own message.'); end if;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
+  if (select count(*) from public.chat_reports r where r.by_id = me and r.at > now() - interval '24 hours') >= 10 then
+    return public._pt_err('too_fast', 'You can send 10 reports a day. Please contact the club.');
+  end if;
+  if exists (select 1 from public.chat_reports r where r.by_id = me and r.message_id = message and r.closed_at is null) then return jsonb_build_object('ok', true); end if;
+
+  -- Only messages this person could see: from their time in the group, or proven by its secret part (they were in it before, and joined again).
+  with given as (
+    select distinct on (x.id) x.id, x.no, x.sender, x.at, x.gone_by, i.body, case when x.print is not null and i.salt ~ '^[0-9a-f]{32}$' then x.print = public._chat_print(x.id, i.salt, i.body) end as match
+    from (select e ->> 'id' as id, e ->> 'body' as body, e ->> 'salt' as salt from jsonb_array_elements(items) e) i
+    join public.chat_facts x on x.id::text = lower(i.id) and x.chat_id = f.chat_id and x.kind <> 'system'
+    where i.body is not null and char_length(i.body) between 1 and 2000
+  ), seen as (
+    select g.*, row_number() over (partition by sign(g.no - f.no) order by abs(g.no - f.no)) as n from given g
+    where g.match or (g.no > mine.from_no and g.no <= coalesce(mine.left_no, g.no))
+  )
+  select jsonb_agg(jsonb_build_object('id', s.id, 'by', s.sender, 'body', s.body, 'match', s.match, 'at', public._chat_ms(s.at)) order by s.no) into kept
+  from seen s where s.n <= 5;
+  if not coalesce(kept @> jsonb_build_array(jsonb_build_object('id', message)), false) then return public._pt_err('not_valid', 'This report can''t be sent.'); end if;
+
+  select * into p from public.profiles x where x.id = f.sender;
+  insert into public.chat_reports (id, by_id, chat_id, chat, message_id, sender, rank, shown, registered, card, reason, note, items)
+  values (chat_report.id, me, f.chat_id, (select k.name from public.chats k where k.id = f.chat_id), message, f.sender, coalesce(public._chat_rank(f.sender), 0),
+    coalesce(public._chat_name(p), 'Former member'), p.name, p.member_no, chat_report.reason, nullif(words, ''), kept);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Hides somebody's messages on my phones. They aren't told. Staff can't be blocked: their messages are the club's.
+create or replace function public.chat_block(person uuid, hide boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
+  if hide then
+    if person = me or public._chat_rank(person) is null then return public._pt_err('not_valid', 'Choose a member.'); end if;
+    -- The same answer for everybody I share no group with, so nobody can find out who exists.
+    if not exists (select 1 from public.chat_people a join public.chat_people b on b.chat_id = a.chat_id where a.person_id = me and b.person_id = chat_block.person) then return public._pt_err('not_valid', 'Choose a member.'); end if;
+    if public._is_staff_account(person) then return public._pt_err('not_valid', 'Staff can''t be blocked. You can report a message, or leave the group.'); end if;
+    insert into public.chat_blocks (person_id, blocked) values (me, person) on conflict do nothing;
+  else
+    delete from public.chat_blocks b where b.person_id = me and b.blocked = person;
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.chat_agree(rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
+  if chat_agree.rev is distinct from (select s.rules_rev from public.chat_settings s where s.id) then
+    return public._pt_err('changed', 'The rules have just changed. Please read them again.');
+  end if;
+  insert into public.chat_agreed (person_id, rev) values (me, chat_agree.rev) on conflict (person_id) do update set rev = excluded.rev, at = now() where chat_agreed.rev < excluded.rev;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 5. For staff: reports, removing, stopping
+-- ---------------------------------------------------------------------------
+-- The number for the menu.
+create or replace function public.chat_care_me() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('ok', true, 'reports', case when public.has_perm('chat.moderate') then
+    (select count(*) from public.chat_reports r where r.closed_at is null and public._chat_sees(r, public._chat_me())) else 0 end);
+$$;
+
+create or replace function public.chat_reports_list(closed boolean default false, before timestamptz default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not public.has_perm('chat.moderate') then return public._chat_no('You can''t see reports.'); end if;
+  return jsonb_build_object('ok', true, 'reports', (select coalesce(jsonb_agg(q.j order by q.k), '[]'::jsonb) from (
+    select jsonb_build_object('id', r.id, 'at', public._chat_ms(r.at), 'chat', r.chat, 'reason', r.reason, 'shown', r.shown, 'registered', r.registered, 'card', r.card,
+        'late', r.closed_at is null and r.at < now() - interval '14 days', 'closed', public._chat_ms(r.closed_at), 'closed_by', r.closed_name, 'outcome', r.outcome,
+        'cursor', coalesce(r.closed_at, r.at),
+        'same', (select count(*) - 1 from public.chat_reports o where o.message_id = r.message_id)) as j,
+      row_number() over (order by case when closed then r.closed_at end desc, r.at) as k                       -- open ones: the oldest first
+    from public.chat_reports r
+    where (r.closed_at is not null) = closed and public._chat_sees(r, me) and (before is null or case when closed then r.closed_at < before else r.at > before end)
+    order by k limit 50) q));
+end;
+$$;
+
+-- One report with its words. Each look is in the log, with who looked.
+create or replace function public.chat_report_open(id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  r public.chat_reports;
+begin
+  if me is null or not public.has_perm('chat.moderate') then return public._chat_no('You can''t see reports.'); end if;
+  select * into r from public.chat_reports x where x.id = chat_report_open.id;
+  -- The same answer for a report that isn't there and one about somebody above: an admin learns nothing about it.
+  if not found or not public._chat_sees(r, me) then return public._pt_err('not_found', 'This report isn''t there any more.'); end if;
+  perform public._chat_note('report opened', r.registered, null, greatest(r.rank, public._chat_rank(r.sender)), r.chat_id, r.chat);
+  return jsonb_build_object('ok', true, 'id', r.id, 'at', public._chat_ms(r.at), 'chat', r.chat, 'reason', r.reason, 'note', r.note, 'message', r.message_id,
+    'shown', r.shown, 'registered', r.registered, 'card', r.card, 'person', case when public._chat_rank(r.sender) is not null then r.sender end,
+    'closed', public._chat_ms(r.closed_at), 'closed_by', r.closed_name, 'outcome', r.outcome,
+    'gone', exists (select 1 from public.chat_facts f where f.id = r.message_id and f.gone_no is not null),
+    'stopped', (select jsonb_build_object('until', public._chat_ms(s.until), 'reason', s.reason) from public.chat_stops s where s.person_id = r.sender and (s.until is null or s.until > now())),
+    'may_name', public.my_role() in ('super_admin', 'developer') and r.by_id is not null,
+    'items', (select jsonb_agg(i.e || jsonb_build_object('shown', coalesce(public._chat_name(p), 'Former member'), 'registered', p.name) order by i.n)
+              from jsonb_array_elements(r.items) with ordinality i(e, n) left join public.profiles p on p.id = (i.e ->> 'by')::uuid));
+end;
+$$;
+
+-- Who reported: only a Super Admin or the Developer, and it is in the log.
+create or replace function public.chat_report_name(id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  r public.chat_reports;
+begin
+  select * into r from public.chat_reports x where x.id = chat_report_name.id;
+  if me is null or not found or not public._chat_sees(r, me) or coalesce(public.my_role() not in ('super_admin', 'developer'), true) then return public._pt_err('not_allowed', 'Only a Super Admin can see who reported.'); end if;
+  if r.by_id is null then return public._pt_err('not_found', 'This person''s account is gone.'); end if;
+  perform public._chat_note('who reported was opened', r.registered, null, greatest(r.rank, public._chat_rank(r.sender)), r.chat_id, r.chat);
+  return (select jsonb_build_object('ok', true, 'name', p.name, 'card', p.member_no) from public.profiles p where p.id = r.by_id);
+end;
+$$;
+
+create or replace function public.chat_report_close(id uuid, outcome text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  r public.chat_reports;
+  words text := left(public._chat_clean_name(outcome), 200);
+begin
+  select * into r from public.chat_reports x where x.id = chat_report_close.id for update;
+  if me is null or not found or not public._chat_sees(r, me) then return public._pt_err('not_found', 'This report isn''t there any more.'); end if;
+  if char_length(coalesce(words, '')) < 3 then return public._pt_err('not_valid', 'Write in a few words what was done.'); end if;
+  if r.closed_at is not null then return jsonb_build_object('ok', true); end if;
+  update public.chat_reports x set closed_at = now(), closed_by = me, closed_name = (select p.name from public.profiles p where p.id = me), outcome = words where x.id = r.id;
+  perform public._chat_note('report closed', r.registered, words, greatest(r.rank, public._chat_rank(r.sender)), r.chat_id, r.chat);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Removes one message from the group on every phone. Staff can do it in a group they are in, or when it was reported to them.
+create or replace function public.chat_message_remove(id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  x public.chat_facts;
+begin
+  if me is null or not public.has_perm('chat.moderate') then return public._chat_no('You can''t remove messages.'); end if;
+  perform 1 from public.chats k where k.id = (select f.chat_id from public.chat_facts f where f.id = chat_message_remove.id) for update;
+  select * into x from public.chat_facts f where f.id = chat_message_remove.id and f.kind <> 'system';
+  if not found or not (exists (select 1 from public.chat_people m where m.chat_id = x.chat_id and m.person_id = me and m.left_at is null)
+      or exists (select 1 from public.chat_reports r where r.message_id = x.id and public._chat_sees(r, me))) then
+    return public._pt_err('not_found', 'This message can''t be removed any more.');
+  end if;
+  if not public._chat_judges(me, x.sender, coalesce(public._chat_rank(x.sender), 0)) then return public._pt_err('not_allowed', 'You can''t remove a message of this person. Ask a Super Admin.'); end if;
+  if x.gone_no is not null then return jsonb_build_object('ok', true); end if;
+  perform public._chat_gone(x.id, 'staff');
+  perform public._chat_note('message removed', (select p.name from public.profiles p where p.id = x.sender), null, public._chat_rank(x.sender), x.chat_id);
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- They can read, and write nowhere. days null: until somebody lifts it.
+create or replace function public.chat_stop(person uuid, days integer, reason text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  words text := left(public._chat_clean_name(reason), 200);
+  end_at timestamptz := case when days is not null then now() + make_interval(days => least(greatest(days, 1), 365)) end;
+  who text := (select p.name from public.profiles p where p.id = person);
+begin
+  if me is null or not public.has_perm('chat.moderate') then return public._chat_no('You can''t stop anybody.'); end if;
+  if who is null then return public._pt_err('not_valid', 'Choose a member.'); end if;
+  if public._chat_rank(person) = 3 or not public._chat_judges(me, person, public._chat_rank(person)) then return public._pt_err('not_allowed', 'You can''t stop this person. Ask a Super Admin.'); end if;
+  if char_length(coalesce(words, '')) < 3 then return public._pt_err('not_valid', 'Give a reason (at least 3 characters). Only staff see it.'); end if;
+  insert into public.chat_stops (person_id, until, reason, by_id, by_name) values (person, end_at, words, me, (select p.name from public.profiles p where p.id = me))
+  on conflict (person_id) do update set until = excluded.until, reason = excluded.reason, by_id = excluded.by_id, by_name = excluded.by_name, at = now();
+  perform public._chat_note('stopped ' || case when end_at is null then 'until it is lifted' else 'until ' || public._chat_day(end_at) end, who, words, public._chat_rank(person));
+  return jsonb_build_object('ok', true);
+end;
+$$;
+create or replace function public.chat_unstop(person uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not public.has_perm('chat.moderate') then return public._chat_no('You can''t do this.'); end if;
+  if not public._chat_judges(me, person, coalesce(public._chat_rank(person), 0)) then return public._pt_err('not_allowed', 'You can''t do this for this person. Ask a Super Admin.'); end if;
+  delete from public.chat_stops s where s.person_id = person;
+  if found then perform public._chat_note('may write again', (select p.name from public.profiles p where p.id = person), null, public._chat_rank(person)); end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+create or replace function public.chat_stops_list() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not public.has_perm('chat.moderate') then return public._chat_no('You can''t see this.'); end if;
+  return jsonb_build_object('ok', true, 'stops', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'shown', public._chat_name(p), 'card', p.member_no,
+      'until', public._chat_ms(s.until), 'reason', s.reason, 'by', s.by_name, 'at', public._chat_ms(s.at), 'mine', public._chat_judges(me, p.id, public._chat_rank(p.id))) order by s.at desc), '[]'::jsonb)
+    from public.chat_stops s join public.profiles p on p.id = s.person_id where s.until is null or s.until > now()));
+end;
+$$;
+
+-- Everything this person wrote, in every group, on every phone (F11). For a serious case, or when somebody asks to be erased.
+-- Reaches back 12 months: the server knows no older messages.
+create or replace function public.chat_wipe(person uuid, reason text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := public._chat_me();
+  words text := left(public._chat_clean_name(reason), 200);
+  who text := (select p.name from public.profiles p where p.id = person);
+  c record; n bigint; total bigint := 0;
+begin
+  if me is null or not public.has_perm('chat.moderate') or coalesce(public.my_role() not in ('super_admin', 'developer'), true) then return public._chat_no('Only a Super Admin can do this.'); end if;
+  if who is null then return public._pt_err('not_valid', 'Choose a member.'); end if;
+  if public._chat_rank(person) > 0 and not public._chat_judges(me, person, public._chat_rank(person)) then return public._pt_err('not_allowed', 'You can''t do this for this person.'); end if;
+  if char_length(coalesce(words, '')) < 3 then return public._pt_err('not_valid', 'Give a reason (at least 3 characters). Only staff see it.'); end if;
+  for c in select k.id from public.chats k where exists (select 1 from public.chat_facts f where f.chat_id = k.id and f.sender = person and f.kind <> 'system' and f.gone_no is null) order by k.id for update of k loop
+    with m as (select f.id, row_number() over (order by f.no) as rn from public.chat_facts f where f.chat_id = c.id and f.sender = person and f.kind <> 'system' and f.gone_no is null)
+    update public.chat_facts f set gone_no = k.gone_no + m.rn, gone_by = 'staff' from m, public.chats k where f.id = m.id and k.id = c.id;
+    get diagnostics n = row_count;
+    update public.chats k set gone_no = k.gone_no + n where k.id = c.id;
+    update public.chat_waiting w set body = null, salt = null, reply_to = null, data = null where w.chat_id = c.id and w.sender = person and w.kind <> 'system';
+    perform public._chat_signal(c.id, 0);
+    total := total + n;
+  end loop;
+  perform public._chat_note('all messages removed (' || total || ')', who, words, public._chat_rank(person));
+  return jsonb_build_object('ok', true, 'removed', total);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 6. For staff: groups, settings, the log
+-- ---------------------------------------------------------------------------
+-- Every group, without a word of what is written in it (D2): staff see that a group exists and who runs it.
+create or replace function public.chat_groups_list() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not (public.has_perm('chat.moderate') or public.has_perm('chat.open_groups')) then return public._chat_no('You can''t see this.'); end if;
+  return jsonb_build_object('ok', true, 'may_close', public.has_perm('chat.settings'), 'groups', (select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'name', k.name, 'who', k.who,
+      'opened', public._chat_ms(k.opened_at), 'closed', public._chat_ms(k.closed_at), 'last', (select public._chat_ms(max(f.at)) from public.chat_facts f where f.chat_id = k.id and f.kind <> 'system'),
+      'owner', (select p.name from public.profiles p where p.id = k.owner_id),
+      'people', (select coalesce(jsonb_agg(p.name order by p.name), '[]'::jsonb) from public.chat_people m join public.profiles p on p.id = m.person_id where m.chat_id = k.id and m.left_at is null)) order by k.closed_at nulls first, k.name), '[]'::jsonb)
+    from public.chats k));
+end;
+$$;
+
+-- Closes a group from outside, for when nobody who runs it is around.
+create or replace function public.chat_shut(chat uuid, shut boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not public.has_perm('chat.settings') then return public._chat_no('You can''t do this.'); end if;
+  if chat_shut.shut is null then return public._chat_unknown(); end if;
+  update public.chats k set closed_at = case when chat_shut.shut then now() end, rev = rev + 1 where k.id = chat_shut.chat and (k.closed_at is null) = chat_shut.shut;
+  if found then
+    perform public._chat_line(chat_shut.chat, case when chat_shut.shut then 'The club closed this group' else 'The club opened this group again' end,
+      jsonb_build_object('what', case when chat_shut.shut then 'closed' else 'reopened' end), case when chat_shut.shut then 'closed' else 'reopened' end);
+  elsif not exists (select 1 from public.chats k where k.id = chat_shut.chat) then return public._chat_unknown();
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.chat_settings_get() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if public._chat_me() is null or not public.has_perm('chat.settings') then return public._chat_no('You can''t see this.'); end if;
+  return (select jsonb_build_object('ok', true, 'paused', public._chat_ms(s.paused_at), 'paused_by', s.paused_name, 'rules_on', s.rules_on, 'rules', s.rules, 'rev', s.rules_rev, 'contact', s.contact)
+    from public.chat_settings s where s.id);
+end;
+$$;
+
+-- again: everybody has to say yes once more, for a change that matters. A small correction doesn't ask.
+create or replace function public.chat_settings_set(rules_on boolean, rules text, contact text, again boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  t text := trim(regexp_replace(coalesce(rules, ''), '[\u0001-\u0008\u000b\u000c\u000d-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]', '', 'g'));
+  c text := left(public._chat_clean_name(contact), 200);
+begin
+  if public._chat_me() is null or not public.has_perm('chat.settings') then return public._chat_no('You can''t change this.'); end if;
+  if chat_settings_set.rules_on is null or char_length(t) not between 10 and 4000 then return public._pt_err('not_valid', 'Write the rules (10 to 4,000 characters).'); end if;
+  update public.chat_settings s set rules_on = chat_settings_set.rules_on, rules = t, contact = nullif(c, ''), rules_rev = s.rules_rev + case when again then 1 else 0 end where s.id;
+  perform public._chat_note('settings changed', null, 'rules ' || case when chat_settings_set.rules_on then 'on' else 'off' end || case when again then ', everybody is asked again' else '' end);
+  perform public._chat_ring_all();
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- Nobody can write until it is turned off. Everybody can still read, and messages that were sent before still arrive (F12).
+create or replace function public.chat_pause(shut boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if public._chat_me() is null or not public.has_perm('chat.settings') then return public._chat_no('You can''t do this.'); end if;
+  if shut is null then return public._pt_err('not_valid', 'Something went wrong. Please try again.'); end if;
+  update public.chat_settings s set paused_at = case when shut then now() end, paused_name = case when shut then (select p.name from public.profiles p where p.id = (select auth.uid())) end
+  where s.id and (s.paused_at is null) = shut;
+  if found then
+    perform public._chat_note(case when shut then 'all chat paused' else 'chat on again' end, null, null);
+    perform public._chat_ring_all();
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- What staff did. Only for those above: it also shows who looked at reports. What is about a Super Admin only the Developer sees, and the
+-- other way round.
+create or replace function public.chat_log_list(before bigint default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare hide smallint := case public.my_role() when 'developer' then 3 else 2 end;
+begin
+  if public._chat_me() is null or coalesce(public.my_role() not in ('super_admin', 'developer'), true) then return public._chat_no('Only a Super Admin can see the log.'); end if;
+  return jsonb_build_object('ok', true, 'log', (select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'at', public._chat_ms(q.at), 'by', q.by_name, 'chat', q.chat, 'what', q.what, 'person', q.person, 'note', q.note) order by q.id desc), '[]'::jsonb)
+    from (select * from public.chat_log l where (before is null or l.id < before) and l.about is distinct from hide order by l.id desc limit 100) q));
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 7. Who may call what
+-- ---------------------------------------------------------------------------
+do $$
+declare f text;
+begin
+  for f in select p.oid::regprocedure::text from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like '\_chat\_%' or p.proname like 'chat\_%') loop
+    execute format('revoke all on function %s from public, anon, service_role', f);
+    if f ~ '(^|\.)_chat_' then execute format('revoke all on function %s from authenticated', f); else execute format('grant execute on function %s to authenticated', f); end if;
+  end loop;
+end $$;
+
+-- Make the Supabase API see the new functions at once.
+notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------------
+-- Alerts for chat (same as migrations/025_chat_alerts.sql).
+-- ---------------------------------------------------------------------------
+-- AnchorClub step 025: alerts for chat. A phone whose app is closed shows "New message". Run it once: Supabase -> SQL Editor, paste, Run.
+-- Needs step 024. Running it again changes nothing. The way back: supabase/undo/025_chat_alerts.sql
+--
+-- How it goes: a message comes in -> the database notes which phones should hear of it -> it knocks at the function chat-alert -> that asks
+-- which phones, and tells Google -> Google shows "New message" on them. How it was planned, and what the owner does: docs/chat-alerts.md
+--
+-- * Never words, names or numbers: Google gets "New message", the phone's address there, and the group's random id for the tap.
+-- * Nothing is noted until the function has said that it holds a working key (chat_alert_setup.ready), so this step may run long before.
+-- * An alert that fails never holds up a message.
+
+-- ---------------------------------------------------------------------------
+-- 1. Tables. Nobody reads them: the app and the function use the functions below
+-- ---------------------------------------------------------------------------
+create table if not exists public.chat_alert_setup (
+  id         boolean primary key default true check (id), -- one row
+  url        text,                                        -- where the function is. It says so itself
+  ready      boolean not null default false,              -- it holds a key that Google accepts
+  checked_at timestamptz,
+  sent_at    timestamptz,                                 -- the last alert that Google took
+  trouble    text, trouble_at timestamptz                 -- the last thing that went wrong
+);
+insert into public.chat_alert_setup (id) values (true) on conflict (id) do nothing;
+
+create table if not exists public.chat_alert_phones (
+  phone_id uuid primary key references public.chat_phones (id) on delete cascade,
+  address  text not null unique,                          -- the app's number at Google. One phone has one, whoever is logged in
+  at       timestamptz not null default now()
+);
+
+-- One line for a phone and a group, used again and again.
+create table if not exists public.chat_alerts (
+  phone_id uuid not null references public.chat_alert_phones (phone_id) on delete cascade,
+  chat_id  uuid not null references public.chats (id) on delete cascade,
+  no       bigint not null,                               -- the newest message to tell of
+  at       timestamptz not null default now(),
+  due      boolean not null default true,
+  tries    smallint not null default 0,
+  taken_at timestamptz,
+  sent_no  bigint not null default 0, sent_at timestamptz,
+  primary key (phone_id, chat_id)
+) with (fillfactor = 70);
+create index if not exists chat_alerts_due on public.chat_alerts (at) where due;
+create index if not exists chat_alerts_chat on public.chat_alerts (chat_id);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['chat_alert_setup', 'chat_alert_phones', 'chat_alerts'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on table public.%I from public, anon, authenticated, service_role', t);
+  end loop;
+  -- Supabase's own tool for calling an address from the database.
+  if exists (select 1 from pg_available_extensions where name = 'pg_net') then create extension if not exists pg_net; end if;
+end $$;
+
+insert into public.features (key, label, about, sort) values
+  ('chat_alerts', 'Chat alerts', 'Phones don''t show "New message" while the app is closed. Chat itself goes on.', 105)
+on conflict (key) do update set label = excluded.label, about = excluded.about, sort = excluded.sort;
+
+-- ---------------------------------------------------------------------------
+-- 2. A message comes in
+-- ---------------------------------------------------------------------------
+create or replace function public._chat_alerts_on() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select is_on from public.features where key = 'chat_alerts'), false) and exists (select 1 from public.chat_alert_setup where ready and url is not null);
+$$;
+
+-- Knocks at the function. Supabase sends it after this message is saved, and nobody waits for it. It carries nothing.
+create or replace function public._chat_alert_ring() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  execute 'select net.http_post(url := $1, body := ''{}''::jsonb, timeout_milliseconds := 20000)' using (select url from public.chat_alert_setup);
+exception when others then
+  update public.chat_alert_setup set trouble = 'The database can''t reach the sender.', trouble_at = now() where id;
+end;
+$$;
+
+-- Who should hear of it: everybody in the group now, but not the sender, nor who blocked the sender. While "New message" from this group
+-- is still unread and less than a minute old, no second one follows: a lively group would ring all the time.
+create or replace function public._chat_alert_queue() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public._chat_alerts_on() then return null; end if;
+  insert into public.chat_alerts as a (phone_id, chat_id, no)
+  select p.phone_id, new.chat_id, new.no
+  from public.chat_people m join public.chat_phones f on f.person_id = m.person_id and f.out_at is null join public.chat_alert_phones p on p.phone_id = f.id
+  where m.chat_id = new.chat_id and m.left_at is null and m.shut_at is null and m.person_id is distinct from new.sender
+    and not exists (select 1 from public.chat_blocks b where b.person_id = m.person_id and b.blocked = new.sender)
+  order by p.phone_id
+  on conflict (phone_id, chat_id) do update set no = excluded.no, at = now(), due = true, tries = 0
+  where a.sent_at is null or a.sent_at < now() - interval '1 minute'
+    or (select m.read_no from public.chat_people m join public.chat_phones f on f.person_id = m.person_id where f.id = a.phone_id and m.chat_id = a.chat_id) >= a.sent_no;
+  if found then perform public._chat_alert_ring(); end if;
+  return null;
+exception when others then
+  raise warning 'chat alerts: %', sqlerrm;
+  return null;
+end;
+$$;
+drop trigger if exists chat_alert_queue on public.chat_waiting;
+create trigger chat_alert_queue after insert on public.chat_waiting for each row when (new.kind <> 'system') execute function public._chat_alert_queue();
+
+-- ---------------------------------------------------------------------------
+-- 3. The phone
+-- ---------------------------------------------------------------------------
+-- The app calls this at each start: with its address while the member wants alerts, else with null. on: the app shows its switch for them.
+create or replace function public.chat_alert_set(phone uuid, address text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := public._chat_me();
+begin
+  if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
+  if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
+  if not exists (select 1 from public.chat_phones f where f.id = phone and f.person_id = me and f.out_at is null) then
+    return public._pt_err('phone_out', 'This phone was logged out. Please log in again.');
+  end if;
+  if chat_alert_set.address is null then
+    delete from public.chat_alert_phones p where p.phone_id = phone;
+    return jsonb_build_object('ok', true, 'on', public._chat_alerts_on());
+  end if;
+  if chat_alert_set.address !~ '^[A-Za-z0-9_:.-]{10,255}$' then return public._pt_err('not_valid', 'Something went wrong. Please try again.'); end if;
+  -- Somebody else used the app on this phone before: from now on it is this member's.
+  delete from public.chat_alert_phones p where p.address = chat_alert_set.address and p.phone_id <> phone;
+  insert into public.chat_alert_phones (phone_id, address) values (phone, chat_alert_set.address)
+  on conflict (phone_id) do update set address = excluded.address, at = now();
+  return jsonb_build_object('ok', true, 'on', public._chat_alerts_on());
+end;
+$$;
+
+-- A phone that was logged out has no address any more.
+create or replace function public._chat_alert_phone_out() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.chat_alert_phones where phone_id = new.id;
+  return null;
+end;
+$$;
+drop trigger if exists chat_alert_phone_out on public.chat_phones;
+create trigger chat_alert_phone_out after update of out_at on public.chat_phones for each row when (new.out_at is not null) execute function public._chat_alert_phone_out();
+
+-- For the website's Chat page.
+create or replace function public.chat_alerts_state() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if public._chat_me() is null or not public.has_perm('chat.settings') then return public._chat_no('You can''t see this.'); end if;
+  return (select jsonb_build_object('ok', true, 'on', coalesce((select is_on from public.features where key = 'chat_alerts'), false), 'ready', s.ready, 'checked', public._chat_ms(s.checked_at),
+      'sent', public._chat_ms(s.sent_at), 'trouble', s.trouble, 'trouble_at', public._chat_ms(s.trouble_at), 'phones', (select count(*) from public.chat_alert_phones))
+    from public.chat_alert_setup s);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4. The function chat-alert. Their names don't begin with chat_, because steps 023 and 024 give those to members when they run again
+-- ---------------------------------------------------------------------------
+-- What to send now. What needs no alert any more is dropped: read, or already on the phone, or the person left, logged out or lost chat.
+create or replace function public.alerts_take(how_many integer default 500) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare r jsonb;
+begin
+  update public.chat_alerts a set due = false, taken_at = null where a.due and (a.at < now() - interval '1 hour' or a.tries >= 5 or not public._chat_alerts_on() or not exists (
+    select 1 from public.chat_phones f join public.chat_people m on m.person_id = f.person_id and m.chat_id = a.chat_id and m.left_at is null and m.shut_at is null and m.read_no < a.no
+    where f.id = a.phone_id and f.out_at is null and exists (select 1 from auth.sessions s where s.id = f.session_id) and public._chat_may(f.person_id, 'chat.use')
+      and not exists (select 1 from public.chat_got g where g.phone_id = f.id and g.chat_id = a.chat_id and g.got_no >= a.no)));
+  with pick as (
+    select a.phone_id, a.chat_id from public.chat_alerts a where a.due and (a.taken_at is null or a.taken_at < now() - interval '30 seconds')
+    order by a.at limit least(greatest(how_many, 1), 500) for update skip locked
+  ), took as (
+    update public.chat_alerts a set taken_at = now(), tries = a.tries + 1 from pick where a.phone_id = pick.phone_id and a.chat_id = pick.chat_id returning a.phone_id, a.chat_id, a.no
+  )
+  select jsonb_agg(jsonb_build_object('phone', t.phone_id, 'chat', t.chat_id, 'no', t.no, 'address', p.address)) into r from took t join public.chat_alert_phones p on p.phone_id = t.phone_id;
+  return coalesce(r, '[]'::jsonb);
+end;
+$$;
+
+-- How it went, for each one taken: sent; gone (Google doesn't know the address any more); later (try again); no (Google refused this one).
+create or replace function public.alerts_done(results jsonb, trouble text default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare e record;
+begin
+  for e in select * from jsonb_to_recordset(results) as x(phone uuid, chat uuid, no bigint, address text, how text) order by phone, chat loop
+    if e.how = 'gone' then
+      delete from public.chat_alert_phones p where p.phone_id = e.phone and p.address = e.address;
+    elsif e.how = 'later' then
+      update public.chat_alerts a set taken_at = null where a.phone_id = e.phone and a.chat_id = e.chat;
+    else
+      update public.chat_alerts a set taken_at = null, due = false, tries = 0, sent_no = case when e.how = 'sent' then e.no else a.sent_no end, sent_at = case when e.how = 'sent' then now() else a.sent_at end
+      where a.phone_id = e.phone and a.chat_id = e.chat;
+    end if;
+  end loop;
+  update public.chat_alert_setup s set sent_at = case when exists (select 1 from jsonb_array_elements(results) x where x ->> 'how' = 'sent') then now() else s.sent_at end,
+    trouble = coalesce(alerts_done.trouble, s.trouble), trouble_at = case when alerts_done.trouble is not null then now() else s.trouble_at end
+  where s.id;
+end;
+$$;
+
+-- The function looked at its own key: here I am, and this is how I am.
+create or replace function public.alerts_ready(url text, ready boolean, trouble text) returns void
+language sql security definer set search_path = '' as $$
+  update public.chat_alert_setup s set url = alerts_ready.url, ready = alerts_ready.ready, checked_at = now(), trouble = alerts_ready.trouble, trouble_at = case when alerts_ready.trouble is not null then now() end
+  where s.id;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 5. Who may call what
+-- ---------------------------------------------------------------------------
+do $$
+declare f text;
+begin
+  foreach f in array array['_chat_alerts_on()', '_chat_alert_ring()', '_chat_alert_queue()', '_chat_alert_phone_out()', 'chat_alert_set(uuid, text)', 'chat_alerts_state()',
+    'alerts_take(integer)', 'alerts_done(jsonb, text)', 'alerts_ready(text, boolean, text)'] loop
+    execute format('revoke all on function public.%s from public, anon, authenticated, service_role', f);
+    if f like 'chat%' then execute format('grant execute on function public.%s to authenticated', f); end if;
+    if f like 'alerts%' then execute format('grant execute on function public.%s to service_role', f); end if;
   end loop;
 end $$;
 

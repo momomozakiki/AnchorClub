@@ -12,7 +12,7 @@ membership tier. There's also an admin page for searching clients, changing elem
 
 | Piece | Service (free tier) | Job |
 |---|---|---|
-| Website | GitHub Pages (or Cloudflare Pages / Netlify) | Serves the static React site |
+| Website | GitHub Pages, and Cloudflare as the test address | Serves the static React site |
 | Database + login | Supabase (Postgres + Auth) | Stores clients/promos, hashes passwords, **enforces the promo-by-element rules** |
 | WhatsApp alert | Formspree + its WhatsApp plugin | Forwards each new registration to your phone. **Off until** `VITE_FORMSPREE_FORM_ID` is filled in; it is empty in `.env.production` today |
 | WhatsApp chat | WhatsApp click-to-chat link (`wa.me`) | The Join button also opens WhatsApp with the member's details pre-filled; they tap Send. Admins change the number on the Admin page (stored in `site_settings`) |
@@ -70,7 +70,7 @@ update auth.users set email_confirmed_at = now() where email = 'you@example.com'
 4. Push to `main`; `.github/workflows/deploy.yml` builds and publishes it to `https://<you>.github.io/<repo>/`.
 5. In Supabase → Authentication → URL Configuration, set the Site URL to that address.
 
-Moving the website to Cloudflare (set up, not live yet): [docs/cloudflare-hosting.md](docs/cloudflare-hosting.md).
+Moving the website to Cloudflare (connected and following `main`, but the live address is still GitHub Pages): [docs/cloudflare-hosting.md](docs/cloudflare-hosting.md).
 
 ## Admin password reset
 **Reset password** on the admin Clients page gives a member a random temporary password (shown once to the admin,
@@ -103,7 +103,7 @@ If only 007 is missing, the reset still works and the pop-up says the member may
 The first admin is set once with the SQL command above. After that, open **Admin** on the site and use the
 **Admin** switch next to any approved member. The database refuses removing your own admin access or the last admin.
 The **Recent changes** box at the bottom of the Clients page shows the last 50 sign-ups, approvals, element,
-nationality, admin and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
+nationality, name, admin and password changes and who made them ("In Supabase" means it was edited in the Supabase dashboard).
 
 The Clients page shows members as a **Table** (one row each) or as compact **Cards**. Both only show: nothing can be
 changed there by a stray tap. **Columns** (or pressing and holding a table heading) picks what both show, such as
@@ -143,8 +143,12 @@ then `015_elements_as_tier.sql` (the element is the membership tier, promo codes
 `3_remove_sample_promos.sql`, then `016_member_card.sql` for the display name and card design members choose in the phone app
 (see `docs/roles-permissions.md`), then `017_feature_switches.sql` for the on/off switches (see `docs/feature-switches.md`), then `018_member_companies.sql`
 for member companies and their services (see `docs/member-companies.md`), then `019_club_rewards.sql` for rewards, partner offers and reasons for giving points
-(see `docs/club-rewards.md`), then `020_introductions_deals.sql` for introductions and deal records (see `docs/introductions-deals.md`). The order, the checks
-and the way back of 017 to 020: `docs/go-live-features.md`.
+(see `docs/club-rewards.md`), then `020_introductions_deals.sql` for introductions and deal records (see `docs/introductions-deals.md`),
+then `021_safety_fixes.sql` for the safety fixes (see `docs/safety-fixes.md`), then `022_two_step_login.sql` for two-step login for staff
+(see `docs/two-step-login.md`; locked out? `supabase/rescue/`), then `023_chat.sql` for chat on the server (see `docs/chat-server.md`),
+then `024_chat_care.sql` for reports, stops and the chat rules (see `docs/chat-care.md`), then `025_chat_alerts.sql` for "New message" on closed phones
+(see `docs/chat-alerts.md`). The order, the checks
+and the way back: `docs/go-live-features.md` for 017 to 020, `docs/go-live-stages.md` for 021 to 025.
 
 ## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'chat/chat_hub.dart';
 import 'club_api.dart';
 import 'companies_api.dart';
 import 'format.dart';
@@ -9,7 +10,7 @@ import 'rewards_api.dart';
 
 /// Hands the points, club, companies, rewards and introductions APIs to every screen, so tests can use fake ones.
 class AppScope extends InheritedNotifier<ValueNotifier<bool>> {
-  const AppScope({super.key, required this.api, this.club, this.companies, this.rewards, this.introductions, ValueNotifier<bool>? balanceHidden, required super.child})
+  const AppScope({super.key, required this.api, this.club, this.companies, this.rewards, this.introductions, this.chat, ValueNotifier<bool>? balanceHidden, required super.child})
       : super(notifier: balanceHidden);
 
   final PointsApi api;
@@ -19,6 +20,7 @@ class AppScope extends InheritedNotifier<ValueNotifier<bool>> {
   final CompaniesApi? companies;
   final RewardsApi? rewards;
   final IntroductionsApi? introductions;
+  final ChatHub? chat;
 
   static AppScope _of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!;
 
@@ -27,6 +29,8 @@ class AppScope extends InheritedNotifier<ValueNotifier<bool>> {
   static CompaniesApi companiesOf(BuildContext context) => _of(context).companies!;
   static RewardsApi rewardsOf(BuildContext context) => _of(context).rewards!;
   static IntroductionsApi introductionsOf(BuildContext context) => _of(context).introductions!;
+
+  static ChatHub chatOf(BuildContext context) => _of(context).chat!;
 
   /// True while the member keeps their balance hidden (the eye on the Earth Card).
   static bool balanceHiddenOf(BuildContext context) => _of(context).notifier?.value ?? false;
@@ -42,6 +46,7 @@ class AppScope extends InheritedNotifier<ValueNotifier<bool>> {
       companies != oldWidget.companies ||
       rewards != oldWidget.rewards ||
       introductions != oldWidget.introductions ||
+      chat != oldWidget.chat ||
       super.updateShouldNotify(oldWidget);
 }
 

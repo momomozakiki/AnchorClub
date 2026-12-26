@@ -10,7 +10,7 @@ import { BottomNav } from '../src/ui/nav'
 const step = (file: string) => readFileSync(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8')
 // The first switches came in one step; each later one comes with its feature.
 const sql = step('017_feature_switches.sql')
-const later = [step('018_member_companies.sql'), step('019_club_rewards.sql'), step('020_introductions_deals.sql')]
+const later = [step('018_member_companies.sql'), step('019_club_rewards.sql'), step('020_introductions_deals.sql'), step('023_chat.sql')]
 const unquote = (s: string) => s.replace(/''/g, "'")
 
 describe('the list matches the database step', () => {
