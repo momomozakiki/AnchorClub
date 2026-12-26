@@ -1,7 +1,13 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../app_scope.dart';
+import '../chat/chat_hub.dart';
 import '../chat/chat_store.dart';
 import '../chat/chat_words.dart';
+import '../chat/file_make.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_form_screen.dart';
@@ -12,6 +18,17 @@ class ChatInfoScreen extends StatelessWidget {
   const ChatInfoScreen(this.chat, {super.key});
 
   final String chat;
+
+  Future<void> _picture(BuildContext context, ChatHub hub) async {
+    try {
+      final picked = await hub.phoneFiles.photo(camera: false);
+      if (picked == null) return;
+      final small = await hub.phoneFiles.readyPicture(picked.bytes);
+      if (context.mounted) await tell(context, sendPicture(hub, chat, small, quiet: false), done: 'Picture changed.');
+    } on FileTrouble catch (e) {
+      if (context.mounted) showMessage(context, e.message);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ChatGuard(
@@ -28,7 +45,7 @@ class ChatInfoScreen extends StatelessWidget {
             body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
               SoftCard(
                 child: Column(children: [
-                  GroupPic(g.name, g.colour, size: 64),
+                  GroupPic(g.name, g.colour, picture: g.picture, size: 64),
                   const SizedBox(height: 8),
                   Text(g.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                   Text((g.state == 'open' ? null : hub.whyNot(g)) ?? (g.who == 'staff' ? 'Only staff can write' : 'Everyone can write'),
@@ -36,6 +53,12 @@ class ChatInfoScreen extends StatelessWidget {
                   if (open)
                     TextButton.icon(
                         key: const Key('group-edit'), icon: const Icon(Icons.edit_outlined), label: const Text('Change'), onPressed: () => go(ChatFormScreen(group: g))),
+                  if (open && hub.filesOn && hub.whyNot(g) == null)
+                    TextButton.icon(
+                        key: const Key('group-picture'),
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        label: Text(g.picture == null ? 'Choose a picture' : 'Change the picture'),
+                        onPressed: () => _picture(context, hub)),
                 ]),
               ),
               if (g.isIn) ...[
@@ -83,3 +106,7 @@ class ChatInfoScreen extends StatelessWidget {
         },
       );
 }
+
+/// Gives a group its picture. [quiet]: the same one once more, for people who were just added, without a line in the group.
+Future<String?> sendPicture(ChatHub hub, String chat, Uint8List picture, {required bool quiet}) =>
+    hub.sync!.act('chat_picture', {'chat': chat, 'id': ChatStore.newId(), 'picture': base64.encode(picture), 'quiet': quiet});

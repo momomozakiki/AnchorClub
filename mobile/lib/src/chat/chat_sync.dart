@@ -265,6 +265,9 @@ class ChatSync extends ChangeNotifier {
     return id;
   }
 
+  /// The store was changed by a screen.
+  void changed() => _tell();
+
   void again(String id) {
     store.again(id);
     _tell();

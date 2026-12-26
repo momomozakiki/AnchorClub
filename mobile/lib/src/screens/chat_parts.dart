@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
@@ -11,12 +13,13 @@ import '../widgets.dart';
 
 /// Pieces that more than one chat screen uses.
 
-/// The round picture of a group: its first letter on its colour.
+/// The round picture of a group: its own, or its first letter on its colour.
 class GroupPic extends StatelessWidget {
-  const GroupPic(this.name, this.colour, {super.key, this.size = 48});
+  const GroupPic(this.name, this.colour, {super.key, this.picture, this.size = 48});
 
   final String name;
   final int colour;
+  final Uint8List? picture;
   final double size;
 
   @override
@@ -24,6 +27,8 @@ class GroupPic extends StatelessWidget {
         child: CircleAvatar(
           radius: size / 2,
           backgroundColor: AppColors.groups[colour.clamp(0, AppColors.groups.length - 1)],
+          foregroundImage: picture == null ? null : MemoryImage(picture!),
+          onForegroundImageError: picture == null ? null : (_, _) {},
           child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
               textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size * .38, fontWeight: FontWeight.w800, color: Colors.white)),
         ),

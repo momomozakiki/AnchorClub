@@ -161,7 +161,7 @@ class ChatListScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(border: first ? null : const Border(top: BorderSide(color: AppColors.line))),
           child: Row(children: [
-            GroupPic(g.name, g.colour),
+            GroupPic(g.name, g.colour, picture: g.picture),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

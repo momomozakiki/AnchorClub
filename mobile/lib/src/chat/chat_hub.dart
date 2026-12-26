@@ -10,6 +10,7 @@ import 'chat_box.dart';
 import 'chat_store.dart';
 import 'chat_sync.dart';
 import 'phone_alerts.dart';
+import 'phone_files.dart';
 import 'phone_lock.dart';
 
 /// [names]: may see who sent a report.
@@ -19,7 +20,7 @@ const ChatRights noChatRights = (staff: false, openGroups: false, moderate: fals
 /// Chat for the whole app: opens the member's store, talks to the server while the app is in front, and knows whether the chats are
 /// locked. The screens listen to it and never touch the files themselves.
 class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
-  ChatHub(this.api, {required this._member, this.box = const ChatBox(), this.lock = const PhoneLock(), PhoneAlerts phoneAlerts = const PhoneAlerts(), this._now = DateTime.now}) {
+  ChatHub(this.api, {required this._member, this.box = const ChatBox(), this.lock = const PhoneLock(), this.phoneFiles = const PhoneFiles(), PhoneAlerts phoneAlerts = const PhoneAlerts(), this._now = DateTime.now}) {
     WidgetsBinding.instance.addObserver(this);
     alerts = ChatAlerts(phoneAlerts, api, _changed);
   }
@@ -27,6 +28,7 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   final ChatApi api;
   final ChatBox box;
   final PhoneLock lock;
+  final PhoneFiles phoneFiles;
   late final ChatAlerts alerts;
   final String? Function() _member;
   final DateTime Function() _now;
@@ -62,6 +64,8 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   /// The chat rules this member hasn't said yes to: rev and text.
   Map<String, dynamic>? get rules => (care['rules'] as Map?)?.cast<String, dynamic>();
   String? get contact => care['contact'] as String?;
+  /// The club has photos and documents turned on (database step 028).
+  bool get filesOn => (care['files'] as Map?)?['on'] == true;
   int get reports => (care['reports'] as num?)?.toInt() ?? 0;
   List<Map<String, dynamic>> get blocked => ((care['blocked'] as List?) ?? const []).cast<Map<String, dynamic>>();
   bool isBlocked(String? id) => id != null && blocked.any((b) => b['id'] == id);

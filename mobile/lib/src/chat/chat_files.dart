@@ -212,6 +212,45 @@ class ChatFiles {
     return _whyFull;
   }
 
+  /// The file of a message goes with its report, locked, for the staff who handle it. A lost answer may bring this here again.
+  Future<String?> report(String report, String message) async {
+    final f = _s.file(message);
+    if (f == null || !f.here || !f.file.existsSync()) return null;
+    try {
+      for (var tries = 0; tries < 2; tries++) {
+        final r = await _api.call('chat_report_file_start', {'report': report, 'size': f.size});
+        if (r['ok'] != true) return '${r['message']}';
+        if (r['done'] == true) return null;
+        final key = ChatStore.newKey();
+        try {
+          await _api.putFile(r['path'] as String, await sealFile(await f.file.readAsBytes(), key), again: false);
+        } on ChatNoFile {
+          continue; // half done before, with a key that is lost: the server makes a new place
+        }
+        final done = await _api.call('chat_report_file_done', {'report': report, 'key': key});
+        return done['ok'] == true ? null : '${done['message']}';
+      }
+      return 'The file couldn\'t be sent.';
+    } on ChatOffline {
+      return 'Couldn\'t reach AnchorClub. Check your connection and try again.';
+    }
+  }
+
+  /// Staff: the file of a report. It is shown and not kept.
+  Future<({Uint8List? bytes, String? problem})> reported(String report) async {
+    try {
+      final r = await _api.call('chat_report_file', {'report': report});
+      if (r['ok'] != true) return (bytes: null, problem: '${r['message']}');
+      final bytes = await openFile(await _api.getFile(r['path'] as String), r['key'] as String);
+      if (bytes == null || ChatStore.printOf(bytes) != r['print']) return (bytes: null, problem: 'This is NOT the file that was sent with the message.');
+      return (bytes: bytes, problem: null);
+    } on ChatNoFile {
+      return (bytes: null, problem: 'The file isn\'t there any more.');
+    } on ChatOffline {
+      return (bytes: null, problem: 'Couldn\'t reach AnchorClub. Check your connection and try again.');
+    }
+  }
+
   String? get _whyFull => full ? 'This phone is full. Make some room, and try again.' : null;
 
   Future<void> _lookNow() async {

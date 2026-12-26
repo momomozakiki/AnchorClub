@@ -12,6 +12,7 @@ import '../news_links.dart';
 import '../server_message.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'chat_file_screens.dart';
 import 'chat_info_screen.dart';
 import 'chat_parts.dart';
 import 'chat_report_screen.dart';
@@ -30,6 +31,7 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   static const _page = 50;
+  static const _fileStays = 'The file itself stays in My files on each phone that has it.';
   final _scroll = ScrollController();
   final _text = TextEditingController();
   final _focus = FocusNode();
@@ -110,21 +112,43 @@ class _ChatScreenState extends State<ChatScreen> {
     _toEnd();
   }
 
+  bool _picking = false;
+
+  Future<void> _attach(ChatHub hub) async {
+    if (_picking) return;
+    _picking = true;
+    try {
+      // What was typed already goes with it, as its words.
+      if (!await sendFile(context, hub, widget.chat, caption: _text.text.trim(), replyTo: _replyTo) || !mounted) return;
+      hub.drafts.remove(widget.chat);
+      _text.clear();
+      _replyTo = null;
+      _readBefore = hub.store!.group(widget.chat)!.lastNo;
+      _toEnd();
+    } finally {
+      _picking = false;
+    }
+  }
+
   void _go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
   Future<void> _menu(ChatHub hub, ChatMessage m, bool canWrite) async {
-    final mine = m.sender == hub.me, sent = m.no != null, text = m.kind == 'text';
+    final mine = m.sender == hub.me, sent = m.no != null, text = m.kind == 'text' || m.kind == 'file' && (m.body ?? '').isNotEmpty;
     final young = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(m.at)) < const Duration(days: 365);
     final words = text && !hub.isBlocked(m.sender);
+    final file = m.goneBy != null || hub.isBlocked(m.sender) ? null : hub.store!.file(m.id);
     final what = await askWhat(context, mine ? 'Your message' : 'Message from ${hub.nameOf(m.sender)}', [
-      if (sent && canWrite && words) (key: 'reply', icon: Icons.reply, label: 'Reply'),
+      if (sent && canWrite && (words || file != null)) (key: 'reply', icon: Icons.reply, label: 'Reply'),
       if (words) (key: 'copy', icon: Icons.copy, label: 'Copy'),
+      if (file != null && file.here && hub.filesOn) (key: 'on', icon: Icons.forward_outlined, label: 'Send on'),
+      if (file != null && file.here) (key: 'share', icon: Icons.share_outlined, label: 'Save or share'),
       if (mine && sent) (key: 'seen', icon: Icons.done_all, label: 'Who has read it'),
       if (!sent && m.state != 'waiting') (key: 'again', icon: Icons.refresh, label: 'Try again'),
       if (mine && sent && young) (key: 'all', icon: Icons.delete_outline, label: 'Delete for everyone'),
       (key: 'me', icon: Icons.delete_outline, label: sent ? 'Delete for me' : 'Do not send'),
       if (!mine && sent && m.words != null) (key: 'report', icon: Icons.flag_outlined, label: 'Report'),
       if (!mine && sent && young && hub.rights.moderate) (key: 'staff', icon: Icons.delete_sweep_outlined, label: 'Remove for everyone, as staff'),
+      if (sent && file != null && file.state != 'removed' && hub.rights.moderate) (key: 'file', icon: Icons.hide_image_outlined, label: 'Remove this file everywhere, as staff'),
     ]);
     if (what == null || !mounted) return;
     switch (what) {
@@ -134,17 +158,23 @@ class _ChatScreenState extends State<ChatScreen> {
       case 'copy':
         await Clipboard.setData(ClipboardData(text: m.body ?? ''));
         if (mounted) showMessage(context, 'Copied.');
+      case 'on':
+        _go(ChatSendOnScreen(m.id));
+      case 'share':
+        await shareChatFile(context, hub, file!.file, file.type, file.name);
+      case 'file':
+        await removeFile(context, hub, m.id);
       case 'seen':
         await _seen(hub, m);
       case 'again':
         hub.sync!.again(m.id);
       case 'me':
-        if (!sent || await askFirst(context, title: 'Delete for me?', text: 'It goes from this chat on this phone only. Others still have it.', yes: 'Delete for me')) {
+        if (!sent || await askFirst(context, title: 'Delete for me?', text: 'It goes from this chat on this phone only. Others still have it.${file == null ? '' : ' $_fileStays'}', yes: 'Delete for me')) {
           hub.sync!.hide(m.id);
         }
       case 'all':
         if (await askFirst(context,
-                title: 'Delete for everyone?', text: 'The message goes from this chat on every phone, the next time each phone connects.', yes: 'Delete for everyone') &&
+                title: 'Delete for everyone?', text: 'The message goes from this chat on every phone, the next time each phone connects.${file == null ? '' : ' $_fileStays'}', yes: 'Delete for everyone') &&
             mounted) {
           await tell(context, hub.sync!.deleteForAll(m.id), done: 'Deleted for everyone.');
         }
@@ -212,7 +242,7 @@ class _ChatScreenState extends State<ChatScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Row(children: [
-                  GroupPic(g.name, g.colour, size: 40),
+                  GroupPic(g.name, g.colour, picture: g.picture, size: 40),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -330,7 +360,7 @@ class _ChatScreenState extends State<ChatScreen> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          padding: EdgeInsets.fromLTRB(hub.filesOn ? 4 : 12, 8, 8, 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (re != null)
               Row(children: [
@@ -338,6 +368,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 IconButton(tooltip: 'Stop replying', icon: const Icon(Icons.close), onPressed: () => setState(() => _replyTo = null)),
               ]),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              if (hub.filesOn) IconButton(key: const Key('attach'), tooltip: 'Send a photo or a document', icon: const Icon(Icons.attach_file, color: AppColors.mute), onPressed: () => _attach(hub)),
               Expanded(
                 child: TextField(
                   key: const Key('message'),
@@ -425,8 +456,10 @@ class _Bubble extends StatelessWidget {
                 re == null || re.hidden ? _Quote(title: 'Earlier message', text: '', dark: mine) : _Quote(title: hub.nameOf(re.sender), text: hub.lineOf(re), dark: mine),
               if (plain)
                 Text(hub.lineOf(m), style: TextStyle(fontStyle: FontStyle.italic, color: ink.withValues(alpha: .8)))
-              else
-                LinkText(m.body ?? '', open: open, linkColor: mine ? Colors.white : AppColors.blue),
+              else ...[
+                if (m.kind == 'file') Padding(padding: const EdgeInsets.only(top: 2, bottom: 4), child: ChatFileView(hub, m, ink: ink)),
+                if (m.kind != 'file' || (m.body ?? '').isNotEmpty) LinkText(m.body ?? '', open: open, linkColor: mine ? Colors.white : AppColors.blue),
+              ],
               Text(time, style: TextStyle(fontSize: 11, color: ink.withValues(alpha: .8))),
             ]),
           ),
@@ -479,7 +512,7 @@ class _Bubble extends StatelessWidget {
     return switch (m.state) {
       'refused' => Column(crossAxisAlignment: CrossAxisAlignment.end, children: [line(Icons.error_outline, 'Not sent. ${m.why}', color: AppColors.red), Wrap(children: [not, again])]),
       'old' => Column(crossAxisAlignment: CrossAxisAlignment.end, children: [line(Icons.schedule, 'Waiting for more than 24 hours. Send it now?'), Wrap(children: [not, again])]),
-      'waiting' => line(Icons.schedule, 'Waiting'),
+      'waiting' => line(Icons.schedule, hub.sync!.files.moving.contains(m.id) ? 'Sending' : 'Waiting'),
       _ => line(Icons.done, 'Sent'),
     };
   }

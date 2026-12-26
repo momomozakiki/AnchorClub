@@ -25,6 +25,8 @@ String? typeOfExtension(String ending) => _endings.entries.where((e) => e.value 
 String kindName(String type) => _names[type] ?? (type.startsWith('image/') ? 'Photo' : 'File');
 List<String> get documentEndings => [for (final e in _endings.entries) if (!e.key.startsWith('image/')) e.value, 'csv'];
 
+List<String> get documentTypes => [for (final t in _endings.keys) if (!t.startsWith('image/')) t, 'text/csv'];
+
 bool _has(Uint8List b, int at, String s) {
   if (b.length < at + s.length) return false;
   for (var i = 0; i < s.length; i++) {

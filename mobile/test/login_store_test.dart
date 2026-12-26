@@ -117,6 +117,13 @@ void main() {
         reason: 'supabase_flutter changed the name: an update from 0.7.0 would log everybody out');
   });
 
+  test('the app never asks to look through photos, films or music', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    for (final p in ['READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'READ_MEDIA_AUDIO']) {
+      expect(manifest, contains('<uses-permission android:name="android.permission.$p" tools:node="remove" />'));
+    }
+  });
+
   test('Android makes no backup of the app', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     for (final line in ['android:allowBackup="false"', 'android:fullBackupContent="false"', 'android:dataExtractionRules="@xml/data_extraction_rules"']) {

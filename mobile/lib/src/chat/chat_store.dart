@@ -425,6 +425,9 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
     });
   }
 
+  /// A file that is only looked at, like a reported one. The folder is emptied at every start.
+  File aside(String type, Uint8List bytes) => File('${(Directory(_path('tmp'))..createSync()).path}/reported.${extensionOf(type)}')..writeAsBytesSync(bytes, flush: true);
+
   /// P3: for every message on this phone that points to it.
   void _tellAll(String print) => _db.execute(
       "insert or ignore into file_tell select l.message_id from file_links l join messages m on m.id = l.message_id where l.print = ? and m.no is not null and m.state = 'got'", [print]);

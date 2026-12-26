@@ -10,6 +10,7 @@ import '../element.dart';
 import '../server_message.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'chat_info_screen.dart';
 import 'chat_parts.dart';
 
 const groupMax = 50;
@@ -123,6 +124,9 @@ class _ChatAddScreenState extends State<ChatAddScreen> {
   Future<void> _add(ChatHub hub) async {
     setState(() => _busy = true);
     final ok = await tell(context, hub.sync!.act('chat_add', {'chat': widget.chat, 'people': _people.keys.toList()}), done: 'Added ${peopleOf(_people.length)}.');
+    // The server keeps no pictures, so the new people get it from here. If this fails they see the group's letter.
+    final picture = ok && hub.filesOn ? hub.store?.group(widget.chat)?.picture : null;
+    if (picture != null) await sendPicture(hub, widget.chat, picture, quiet: true);
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) Navigator.pop(context);

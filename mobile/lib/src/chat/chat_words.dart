@@ -1,5 +1,6 @@
 import 'chat_hub.dart';
 import 'chat_store.dart';
+import 'file_kinds.dart';
 
 const reportReasons = {'rude': 'Rude or hurtful', 'spam': 'Spam or a scam', 'unsuitable': 'Not suitable for the club', 'other': 'Something else'};
 
@@ -17,6 +18,9 @@ const missingWords = 'Some messages are missing here. They waited too long for t
 
 String peopleCount(int n) => n == 1 ? '1 person' : '$n people';
 
+/// "Photo", or a document's name.
+String fileLine(ChatMessage m) => m.isPhoto || m.fileType == null ? 'Photo' : saveName(m.fileName, m.fileType!);
+
 extension ChatWords on ChatHub {
   /// The name a message shows. Null for one whose sender the server doesn't name any more.
   String nameOf(String? id) => id == me ? 'You' : (id == null ? null : store?.person(id)?.name) ?? 'Former member';
@@ -29,6 +33,7 @@ extension ChatWords on ChatHub {
         ChatMessage(kind: 'gap') => missingWords,
         ChatMessage(kind: 'system') => m.body ?? 'A member closed their account',
         ChatMessage(isUnknown: true) => unknownKind,
+        ChatMessage(kind: 'file') => [fileLine(m), if ((m.body ?? '').isNotEmpty) m.body].join(': '),
         _ => m.body ?? '',
       };
 
