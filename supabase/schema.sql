@@ -10626,6 +10626,8 @@ begin
     return jsonb_build_object('ok', true);
   end if;
   if size not between 1 and 10485760 then return public._pt_err('not_valid', 'This file can''t be sent.'); end if;
+  -- Up already with a key the phone has lost: a new object.
+  delete from public.chat_files_waiting f where f.message_id = message and f.why = 'again' and f.ready_at is null and public._chat_file_there(f.id, f.size);
   insert into public.chat_files_waiting as f (why, message_id, chat_id, sender, print, size) values ('again', message, x.chat_id, me, x.file, size + 28)
     on conflict (message_id) where why = 'again' and ready_at is null do update set size = excluded.size returning * into w;
   return jsonb_build_object('ok', true, 'path', w.id);
@@ -10762,6 +10764,7 @@ begin
   x := (select f.file from public.chat_facts f where f.id = r.message_id);
   if x is null then return public._pt_err('not_found', 'This report needs no file.'); end if;
   if size is null or size not between 1 and 10485760 then return public._pt_err('not_valid', 'This file can''t be sent.'); end if;
+  delete from public.chat_files_waiting f where f.report_id = r.id and f.ready_at is null and public._chat_file_there(f.id, f.size);
   insert into public.chat_files_waiting as f (why, message_id, report_id, chat_id, sender, print, size) values ('report', r.message_id, r.id, r.chat_id, me, x, size + 28)
     on conflict (report_id) where why = 'report' do update set size = case when f.ready_at is null then excluded.size else f.size end returning * into w;
   return jsonb_build_object('ok', true, 'path', w.id, 'done', w.ready_at is not null);

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'chat_api.dart';
+import 'chat_files.dart';
 import 'chat_store.dart';
 
 /// Where chat stands with the server.
@@ -26,7 +27,12 @@ enum ChatState {
 /// Carries messages between the phone's store and the server: one round at a time, everything new in one call, and after a lost
 /// connection a longer and longer wait. The screens listen to it.
 class ChatSync extends ChangeNotifier {
-  ChatSync(this.store, this.api, {this.phoneName = 'Phone', this.reopen, Random? random}) : _random = random ?? Random();
+  ChatSync(this.store, this.api, {this.phoneName = 'Phone', this.reopen, Random? random}) : _random = random ?? Random() {
+    files = ChatFiles(api, () => _gone ? null : store, onChange: _tell, onUp: _go);
+  }
+
+  /// Photos and documents, beside the words.
+  late final ChatFiles files;
 
   ChatStore store;
   final ChatApi api;
@@ -76,6 +82,7 @@ class ChatSync extends ChangeNotifier {
   @override
   void dispose() {
     _gone = true;
+    files.stop();
     sleep();
     super.dispose();
   }
@@ -138,9 +145,14 @@ class ChatSync extends ChangeNotifier {
     if (state != ChatState.shut) {
       for (final m in store.outbox) {
         if (!store.waits(m.id)) continue; // "Do not send" was pressed meanwhile
+        final key = m.kind == 'text' ? null : store.uploadKey(m.id);
+        if (m.kind != 'text' && key == null) continue; // its file is still on the way; the words behind it don't wait
         final Map<String, dynamic> r;
         try {
-          r = await api.call('chat_push', {'chat': m.chat, 'id': m.id, 'body': m.words, 'salt': m.salt, 'reply_to': m.replyTo});
+          r = key == null
+              ? await api.call('chat_push', {'chat': m.chat, 'id': m.id, 'body': m.words, 'salt': m.salt, 'reply_to': m.replyTo})
+              : await api.call('chat_push_file',
+                  {'phone': store.phoneId, 'chat': m.chat, 'id': m.id, 'kind': m.kind, 'body': m.words ?? '', 'salt': m.salt, 'reply_to': m.replyTo, 'key': key, 'more': m.data});
         } on ChatTrouble {
           // One message that the server stumbles over must not hold up all the others for ever.
           if ((_stumbles[m.id] = (_stumbles[m.id] ?? 0) + 1) < 3) rethrow;
@@ -149,7 +161,9 @@ class ChatSync extends ChangeNotifier {
         }
         if (_gone) return;
         if (r['ok'] == true) {
-          store.sent(m.id, r['no'] as int, r['at'] as int);
+          store.sent(m.id, r['no'] as int, r['at'] as int, rn: r['rn'] as int?);
+        } else if (r['error'] == 'no_file' && (_stumbles[m.id] = (_stumbles[m.id] ?? 0) + 1) < 3) {
+          store.uploadAgain(m.id);
         } else if (const {'paused', 'stopped', 'rules'}.contains(r['error'])) {
           break; // nobody can write right now: it waits, and the screen says why
         } else {
@@ -173,16 +187,38 @@ class ChatSync extends ChangeNotifier {
         if (page['error'] == 'phone_out') await _add();
         return;
       }
+      final about = ((page['care'] as Map?)?['files'] as Map?)?.cast<String, dynamic>();
+      // What the club removed comes first (P6), also for somebody who left or can't use chat right now.
+      if (about == null ? page['open'] != true : (about['rn'] as num? ?? 0) > store.removedUpTo) await _removals();
+      if (_gone) return;
       store.savePage(page); // may throw when the phone is full: then the server isn't told, and keeps the words
       state = page['open'] == true ? ChatState.open : ChatState.shut;
       phones = (page['phones'] as List).cast<Map<String, dynamic>>();
       if (page['care'] is Map) store.setCare((page['care'] as Map).cast<String, dynamic>());
       more = page['more'] == true;
       if ((page['events'] as List).isNotEmpty) await _ack();
+      await files.tellServer();
+      _files = about ?? const {};
       _tell();
     }
     if (state == ChatState.open) await _tellRead();
+    if (state == ChatState.open) _look(_files);
     store.copyIfDue();
+  }
+
+  Map<String, dynamic> _files = const {};
+
+  void _look([Map<String, dynamic>? care]) =>
+      unawaited(files.look(care).catchError((Object e, StackTrace s) => FlutterError.reportError(FlutterErrorDetails(exception: e, stack: s, library: 'chat'))));
+
+  Future<void> _removals() async {
+    while (true) {
+      final r = await api.call('chat_removals', {'phone': store.phoneId, 'after': store.removedUpTo});
+      if (r['ok'] != true || _gone) return; // before step 028 there are none
+      final list = (r['removals'] as List).cast<Map<String, dynamic>>();
+      store.applyRemovals(list);
+      if (list.length < 500) return;
+    }
   }
 
   Future<bool> _add() async {
@@ -218,6 +254,14 @@ class ChatSync extends ChangeNotifier {
     final id = store.send(chat, body, replyTo: replyTo);
     _tell();
     _go();
+    return id;
+  }
+
+  /// Sends a file that is in the folder already.
+  String sendFile(String chat, Map<String, dynamic> file, {String body = '', String? replyTo}) {
+    final id = store.sendFile(chat, file, body: body, replyTo: replyTo);
+    _tell();
+    _look();
     return id;
   }
 

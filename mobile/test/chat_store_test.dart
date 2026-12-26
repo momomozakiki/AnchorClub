@@ -176,11 +176,11 @@ void main() {
       expect(s.message('p1')!.isUnknown, isTrue);
       expect((s.message('p1')!.data! as Map)['print'], 'abc');
       s.close();
-      s = open(d, steps: [...ChatStore.versions, "create table files(print text); insert into files select data ->> 'print' from messages where kind = 'photo'"]);
+      s = open(d, steps: [...ChatStore.versions, "create table odd(print text); insert into odd select data ->> 'print' from messages where kind = 'photo'"]);
       expect(s.message('p1')!.isUnknown, isTrue);
       s.close();
       final db = sqlite3.open('${d.path}/chat.db')..execute("pragma key = 'raw:$key'");
-      expect(db.select('select print from files').single['print'], 'abc');
+      expect(db.select('select print from odd').single['print'], 'abc');
     });
 
     test('an account that is gone becomes "Former member"', () {
@@ -341,8 +341,8 @@ void main() {
       }, (s) => s.copyIfDue(), (s, step) => expect(words(s), ['Kept', 'Mine'], reason: step), atLeast: 2);
     });
 
-    test('an upgrade from version 1 to a made-up version 3 keeps everything', () {
-      final steps = [...ChatStore.versions, 'alter table messages add column stars integer not null default 0', 'create table files(print text); update messages set stars = stars + 1'];
+    test('an upgrade from this version to one two steps further keeps everything', () {
+      final steps = [...ChatStore.versions, 'alter table messages add column stars integer not null default 0', 'create table odd(print text); update messages set stars = stars + 1'];
       final srv = club(), d = dir(), kills = <Directory>[];
       final s = open(d);
       s.savePage(page(srv, s));
@@ -353,7 +353,7 @@ void main() {
       void check(Directory at) {
         final db = sqlite3.open('${at.path}/chat.db')..execute("pragma key = 'raw:$key'");
         expect(db.select('select stars from messages').map((r) => r['stars']), [1, 1], reason: 'each step ran once');
-        expect(db.userVersion, 3);
+        expect(db.userVersion, ChatStore.versions.length + 2);
         db.close();
       }
 

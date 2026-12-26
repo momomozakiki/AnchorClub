@@ -1,9 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:crypto/crypto.dart';
 import 'package:sqlite3/sqlite3.dart';
+
+import 'file_kinds.dart';
 
 /// The home of the chats on this phone: an encrypted SQLite file (docs/chat.md section 5, docs/chat-phone.md).
 ///
@@ -12,6 +16,10 @@ import 'package:sqlite3/sqlite3.dart';
 /// * P2 One act is one transaction.
 /// * P3 The server is told only after that.
 /// * P8 A deleted message keeps its row, so an event that comes twice can't bring it back.
+/// Files stand in the folder files/, one copy each, named by their print (SHA-256). A message only points to one:
+/// * P1 The file is in the folder before the journal and the database say so.
+/// * P5 A file goes in three steps, so that a stop in between is finished at the next start.
+/// * P6 What the club removed has a number, and each message knows the number it was sent after.
 /// Everything here is synchronous, and only one [ChatStore] is open for an account.
 class ChatStore {
   ChatStore._(this.dir, this._key, this.me, this.steps, this._now, this._onStep);
@@ -49,6 +57,22 @@ create table outbox(id text primary key, created_at integer not null) without ro
 create table to_delete(id text primary key) without rowid;
 create table blocked(id text primary key) without rowid;
 ''',
+    // 2: files (stage 18). Messages with a file that version 1 kept without understanding them get their pointer now.
+    '''
+create table files(print text primary key, size integer not null, type text not null,
+  state text not null check(state in ('here', 'waiting', 'asked', 'missing', 'erasing', 'removing', 'removed')), saved_at integer) without rowid;
+create table file_links(message_id text primary key references messages(id) on delete cascade, print text not null references files(print), rn integer) without rowid;
+create index file_links_print on file_links(print);
+create table source_prints(source text primary key, print text not null) without rowid;
+create table removals(no integer primary key, print text not null) without rowid;
+create index removals_print on removals(print);
+create table uploads(id text primary key references messages(id) on delete cascade, key text not null, up integer not null default 0) without rowid;
+create table file_tell(id text primary key) without rowid;
+alter table chats add column picture blob;
+insert or ignore into files(print, size, type, state) select data ->> 'print', data ->> 'size', data ->> 'type', 'waiting' from messages
+  where kind = 'file' and gone_at is null and hidden_at is null and json_valid(data) and data ->> 'print' is not null and data ->> 'size' is not null and data ->> 'type' is not null;
+insert or ignore into file_links(message_id, print, rn) select m.id, f.print, ifnull(m.data ->> 'rn', 0) from messages m join files f on f.print = m.data ->> 'print' where m.kind = 'file' and json_valid(m.data);
+''',
   ];
 
   static const wipeAfter = Duration(days: 7);
@@ -72,6 +96,7 @@ create table blocked(id text primary key) without rowid;
     File(s._path('open')).writeAsStringSync('');
     s._db.execute('insert or ignore into meta values(?, ?)', ['phone', newId()]);
     s._tidy();
+    if (s.steps.length > 1) s._checkFiles();
     return s;
   }
 
@@ -240,6 +265,8 @@ create table blocked(id text primary key) without rowid;
           _act(() => _apply(body, at), n);
         case 'send':
           _send(body, n);
+        case 'removals':
+          _removals((body['list'] as List).cast<Map<String, dynamic>>(), n);
         case 'again':
           _again(body['id'] as String, at, n);
         case 'hide':
@@ -332,6 +359,7 @@ create table blocked(id text primary key) without rowid;
         [id, chat, no, no, e['by'], e['kind'], e['body'], _data(e), e['salt'], e['re'], e['at'], 'got']);
     if (e['gone'] != null) _db.execute('update messages set gone_at = ?, gone_by = ? where id = ? and gone_at is null', [now, e['gone'], id]);
     _db.execute('delete from outbox where id = ?', [id]);
+    if (e['kind'] == 'file' && e['data'] is Map && e['gone'] == null) _pointer(id, (e['data'] as Map).cast<String, dynamic>(), known?['hidden_at'] != null);
     // "Do not send" was pressed while it was on its way, and it arrived all the same: take it back from everybody.
     if (known != null && known['hidden_at'] != null && known['state'] == 'waiting') _db.execute('insert or ignore into to_delete values(?)', [id]);
     _db.execute('update chats set after_no = max(after_no, ?), last_no = max(last_no, ?) where id = ?', [no, no, chat]);
@@ -339,7 +367,210 @@ create table blocked(id text primary key) without rowid;
       _db.execute("insert into people(id, name, former) values(?, 'Former member', 1) on conflict(id) do update set name = 'Former member', registered = null, card = null, element = null, staff = 0, former = 1",
           [(e['data'] as Map)['who']]);
     }
+    if (e['kind'] == 'system' && e['data'] is Map && (e['data'] as Map)['what'] == 'picture') _picture(id, chat, (e['data'] as Map).cast<String, dynamic>(), now);
   }
+
+  /// A group's picture is on the phones only. It is kept with the group and not in the line, and the quiet one, for people who were just added, shows no line.
+  void _picture(String id, String chat, Map<String, dynamic> d, int now) {
+    Uint8List? picture;
+    try {
+      picture = d['picture'] is String ? base64.decode(d['picture'] as String) : null;
+    } on FormatException {
+      return;
+    }
+    _db.execute('update chats set picture = ? where id = ?', [picture, chat]);
+    _db.execute("update messages set data = '{\"what\":\"picture\"}', hidden_at = case when body is null then ? else hidden_at end where id = ?", [now, id]);
+  }
+
+  // ---------- files
+
+  /// The message [id] brings a file: remembers which one, and tells the server at once when it is here already (R8) or isn't wanted.
+  void _pointer(String id, Map<String, dynamic> d, bool hidden) {
+    final print = d['print'], size = d['size'], type = d['type'], rn = (d['rn'] as num?)?.toInt() ?? 0;
+    if (print is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(print) || size is! num || type is! String) return;
+    _db.execute("insert or ignore into files(print, size, type, state) values(?, ?, ?, 'waiting')", [print, size.toInt(), type]);
+    _db.execute('insert into file_links(message_id, print, rn) values(?, ?, ?) on conflict(message_id) do update set rn = excluded.rn', [id, print, rn]);
+    if (_removedAfter(print, rn)) return;
+    // Shared again after a removal that allowed it, or after it was erased here: it may come once more.
+    _db.execute("update files set state = 'waiting' where print = ? and state in ('missing', 'asked', 'removed')", [print]);
+    if (hidden || _state(print) == 'here') _db.execute('insert or ignore into file_tell values(?)', [id]);
+  }
+
+  bool _removedAfter(String print, int rn) => _db.select('select 1 from removals where print = ? and no > ?', [print, rn]).isNotEmpty;
+  String? _state(String print) => _db.select('select state from files where print = ?', [print]).firstOrNull?['state'] as String?;
+
+  Directory get _folder => Directory(_path('files'));
+
+  /// Where a file is, or would be. The ending comes from its type, never from the sender.
+  File fileAt(String print, String type) => File('${_folder.path}/$print.${extensionOf(type)}');
+
+  static String printOf(List<int> bytes) => '${sha256.convert(bytes)}';
+
+  /// Puts the bytes into the folder, whole or not at all (P1), and notes that they are here. One copy, however many messages point to it (D4).
+  /// The caller has checked that [print] is theirs.
+  void keepFile(String print, String type, Uint8List bytes) {
+    final to = fileAt(print, type);
+    if (!to.existsSync() || to.lengthSync() != bytes.length) {
+      _folder.createSync(recursive: true);
+      final half = File('${(Directory(_path('tmp'))..createSync()).path}/$print');
+      half.writeAsBytesSync(bytes, flush: true);
+      _step('file half way');
+      half.renameSync(to.path);
+      _step('file in the folder');
+    }
+    _act(() {
+      _db.execute(
+          "insert into files(print, size, type, state, saved_at) values(?, ?, ?, 'here', ?) on conflict(print) do update set state = 'here', saved_at = excluded.saved_at", [print, bytes.length, type, _ms]);
+      _tellAll(print);
+    });
+  }
+
+  /// P3: for every message on this phone that points to it.
+  void _tellAll(String print) => _db.execute(
+      "insert or ignore into file_tell select l.message_id from file_links l join messages m on m.id = l.message_id where l.print = ? and m.no is not null and m.state = 'got'", [print]);
+
+  /// Messages whose file is here or not needed, and the server doesn't know it yet.
+  List<String> get filesToTell => [for (final r in _db.select('select id from file_tell limit 500')) r['id'] as String];
+  void filesTold(List<String> ids) => _act(() {
+        for (final id in ids) {
+          _db.execute('delete from file_tell where id = ?', [id]);
+        }
+      });
+
+  /// "This phone has sent this photo before": from the original to the version that was made of it.
+  String? sentAs(String source) => _db.select("select s.print from source_prints s join files f on f.print = s.print where s.source = ? and f.state = 'here'", [source]).firstOrNull?['print'] as String?;
+  void noteSource(String source, String print) => _db.execute('insert into source_prints values(?, ?) on conflict(source) do update set print = excluded.print', [source, print]);
+
+  /// The file of a message, as it stands on this phone. Null for a message without one.
+  ChatFile? file(String message) {
+    final r = _db.select('select f.*, l.rn, m.data, m.kind, (select 1 from removals x where x.print = f.print and x.no > ifnull(l.rn, x.no) limit 1) as gone '
+        'from file_links l join files f on f.print = l.print join messages m on m.id = l.message_id where l.message_id = ?', [message]).firstOrNull;
+    return r == null ? null : ChatFile._(r, fileAt(r['print'] as String, r['type'] as String));
+  }
+
+  /// Every file this phone has, the newest first, with the messages that point to it.
+  List<({String print, String type, int size, String? name, int savedAt, File file, List<ChatMessage> uses})> get myFiles => [
+        for (final f in _db.select("select * from files where state = 'here' order by saved_at desc"))
+          () {
+            final uses = [
+              for (final r in _db.select('select m.* from file_links l join messages m on m.id = l.message_id where l.print = ? and m.hidden_at is null and m.gone_at is null order by m.at desc', [f['print']]))
+                ChatMessage._(r, _ms)
+            ];
+            return (
+              print: f['print'] as String, type: f['type'] as String, size: f['size'] as int, name: uses.map((m) => m.fileName).nonNulls.firstOrNull, //
+              savedAt: (f['saved_at'] as int?) ?? 0, file: fileAt(f['print'] as String, f['type'] as String), uses: uses,
+            );
+          }()
+      ];
+
+  /// The server has these messages' files, and no others: one that still "waits" here was dropped (14 days), so it can only be asked for.
+  void onlyWaiting(Iterable<String> messages) => _db.execute(
+      "update files set state = 'missing' where state = 'waiting' and print not in (select l.print from file_links l where l.message_id in (select value from json_each(?)))", [jsonEncode([...messages])]);
+
+  void fileState(String print, String state) => _db.execute('update files set state = ? where print = ?', [state, print]);
+
+  /// "Erase from this phone", the person's own choice (P5). False while a message with it still waits to go out (P4).
+  bool eraseFile(String print) {
+    if (_db.select('select 1 from outbox o join file_links l on l.message_id = o.id where l.print = ?', [print]).isNotEmpty) return false;
+    _act(() => _db.execute("update files set state = 'erasing' where print = ? and state = 'here'", [print]));
+    _finishFile(print);
+    return true;
+  }
+
+  void _finishFile(String print) {
+    final r = _db.select('select type, state from files where print = ?', [print]).firstOrNull;
+    final to = switch (r?['state']) { 'erasing' => 'missing', 'removing' => 'removed', _ => null };
+    if (to == null) return;
+    final f = fileAt(print, r!['type'] as String);
+    if (f.existsSync()) f.deleteSync();
+    _step('file deleted');
+    _db.execute('update files set state = ? where print = ?', [to, print]);
+  }
+
+  /// The number of the last removal this phone has done.
+  int get removedUpTo => int.parse(_meta('removed') ?? '0');
+
+  /// What the club removed (D6): the file goes, for every message that was sent before the removal. One that was shared again after it stays.
+  void applyRemovals(List<Map<String, dynamic>> list) {
+    if (list.isEmpty) return;
+    _removals(list, _write('removals', {'list': list}));
+  }
+
+  void _removals(List<Map<String, dynamic>> list, int line) {
+    _act(() {
+      for (final x in list) {
+        final no = x['no'] as int, print = x['print'] as String;
+        _db.execute('insert or ignore into removals values(?, ?)', [no, print]);
+        // P4: my own that hasn't gone yet is refused, with the reason.
+        for (final r in _db.select('select o.id from outbox o join file_links l on l.message_id = o.id where l.print = ?', [print])) {
+          _db.execute("update messages set state = 'refused', why = 'Removed by the club.' where id = ?", [r['id']]);
+          _db.execute('delete from outbox where id = ?', [r['id']]);
+        }
+        _db.execute("update messages set data = json_remove(data, '\$.preview') where data is not null and id in (select message_id from file_links where print = ? and ifnull(rn, 0) < ?)", [print, no]);
+        if (_db.select('select 1 from file_links where print = ? and rn >= ?', [print, no]).isEmpty) {
+          _db.execute("update files set state = case when state in ('here', 'erasing', 'removing') then 'removing' else 'removed' end where print = ?", [print]);
+        }
+        _db.execute("insert into meta values('removed', ?) on conflict(k) do update set v = max(cast(v as integer), excluded.v)", [no]);
+      }
+    }, line);
+    for (final x in list) {
+      _finishFile(x['print'] as String);
+    }
+  }
+
+  /// At start: finishes what was half done, and makes the notes and the folder say the same.
+  void _checkFiles() {
+    final tmp = Directory(_path('tmp'));
+    if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    for (final r in _db.select("select print from files where state in ('erasing', 'removing')")) {
+      _finishFile(r['print'] as String);
+    }
+    final there = <String, File>{};
+    if (_folder.existsSync()) {
+      for (final f in _folder.listSync().whereType<File>()) {
+        there[f.uri.pathSegments.last.split('.').first] = f;
+      }
+    }
+    for (final r in _db.select('select print, size, state from files')) {
+      final f = there.remove(r['print']), state = r['state'];
+      if (state == 'removed') {
+        f?.deleteSync();
+      } else if (f == null) {
+        if (state == 'here') _db.execute("update files set state = 'missing' where print = ?", [r['print']]);
+      } else if (f.lengthSync() != r['size']) {
+        f.renameSync('${f.path}.damaged'); // set aside, not deleted
+        _db.execute("update files set state = 'missing' where print = ?", [r['print']]);
+      } else if (state != 'here') {
+        _db.execute("update files set state = 'here', saved_at = ? where print = ?", [_ms, r['print']]);
+        _tellAll(r['print'] as String);
+      }
+    }
+    // Whole, and not in the notes: after the database was put back from its copy. It shows in My files.
+    for (final f in there.entries) {
+      final type = typeOfExtension(f.value.path.split('.').last);
+      if (type == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(f.key) || printOf(f.value.readAsBytesSync()) != f.key) continue;
+      // Removed by the club, and no message brought it again.
+      if (_removedAfter(f.key, 0)) {
+        f.value.deleteSync();
+        continue;
+      }
+      _db.execute("insert into files(print, size, type, state, saved_at) values(?, ?, ?, 'here', ?)", [f.key, f.value.lengthSync(), type, _ms]);
+    }
+  }
+
+  // ---------- files on their way out
+
+  /// My messages whose file still has to go up, with the key it is locked with. The key stays the same for all tries, so that a file that is
+  /// up already, while the answer was lost, still opens.
+  List<({ChatMessage message, String key})> get uploads => [
+        for (final r in _db.select('select m.*, u.key as lock from uploads u join outbox o on o.id = u.id join messages m on m.id = u.id where u.up = 0 and o.created_at >= ? order by m.pos', [_ms - askAfter.inMilliseconds]))
+          (message: ChatMessage._(r, _ms), key: r['lock'] as String)
+      ];
+  String? uploadKey(String id) => _db.select('select key from uploads where id = ? and up = 1', [id]).firstOrNull?['key'] as String?;
+  void uploaded(String id) => _db.execute('update uploads set up = 1 where id = ?', [id]);
+
+  /// The server hasn't got it after all: it goes up once more, with a new key.
+  void uploadAgain(String id) => _db.execute('update uploads set up = 0, key = ? where id = ?', [newKey(), id]);
 
   static const _knownKeys = {'chat', 'no', 'id', 'by', 'kind', 'body', 'salt', 're', 'at', 'gone', 'data'};
 
@@ -387,12 +618,19 @@ create table blocked(id text primary key) without rowid;
     final m = message(id);
     if (m == null || m.no == null || m.words == null) return null;
     List<Row> side(String sign, String order) => _db.select(
-        "select id, body, salt from messages where chat_id = ? and no $sign ? and kind = 'text' and body is not null order by no $order limit 5", [m.chat, m.no]);
+        "select id, body, salt, data from messages where chat_id = ? and no $sign ? and kind in ('text', 'file') and body is not null order by no $order limit 5", [m.chat, m.no]);
+    Map<String, dynamic> about(Row r) {
+      final d = r['data'] == null ? null : jsonDecode(r['data'] as String);
+      return d is Map ? {'type': ?d['type'], 'name': ?d['name']} : const {};
+    }
+
     return [
-      for (final r in [...side('<', 'desc').reversed, ..._db.select('select id, body, salt from messages where id = ?', [id]), ...side('>', 'asc')])
-        {'id': r['id'], 'body': r['body'], 'salt': r['salt']}
+      for (final r in [...side('<', 'desc').reversed, ..._db.select('select id, body, salt, data from messages where id = ?', [id]), ...side('>', 'asc')])
+        {'id': r['id'], 'body': r['body'], 'salt': r['salt'], ...about(r)}
     ];
   }
+
+  bool isBlocked(String? person) => person != null && _db.select('select 1 from blocked where id = ?', [person]).isNotEmpty;
 
   // ---------- my own acts
 
@@ -403,14 +641,26 @@ create table blocked(id text primary key) without rowid;
     return m['id'] as String;
   }
 
+  /// The same for a file that is in the folder already ([keepFile]). [file]: print, type, size, and what the others see before they have it.
+  String sendFile(String chat, Map<String, dynamic> file, {String body = '', String? replyTo}) {
+    final m = {'id': newId(), 'chat': chat, 'by': me, 'kind': 'file', 'body': body, 're': replyTo, 'salt': _hex(16), 'at': _ms, 'file': file, 'key': newKey()};
+    _send(m, _write('send', m));
+    return m['id'] as String;
+  }
+
   void _send(Map<String, dynamic> m, int line) {
     _act(() {
       if (_db.select('select 1 from messages where id = ?', [m['id']]).isNotEmpty) return;
       final last = (_db.select('select max(pos) as p from messages where pos >= ?', [_lastPlace]).first['p'] as num?)?.toDouble() ?? 0;
       _db.execute(
-          "insert into messages(id, chat_id, pos, sender, kind, body, salt, reply_to, at, state) values(?, ?, ?, ?, 'text', ?, ?, ?, ?, 'waiting')",
-          [m['id'], m['chat'], max(last + 1, _lastPlace + (m['at'] as int)), m['by'], m['body'], m['salt'], m['re'], m['at']]);
+          "insert into messages(id, chat_id, pos, sender, kind, body, data, salt, reply_to, at, state) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')",
+          [m['id'], m['chat'], max(last + 1, _lastPlace + (m['at'] as int)), m['by'], m['kind'] ?? 'text', m['body'], m['file'] == null ? null : jsonEncode(m['file']), m['salt'], m['re'], m['at']]);
       _step('message without its place in the line');
+      if (m['file'] case final Map<String, dynamic> f?) {
+        _db.execute("insert or ignore into files(print, size, type, state) values(?, ?, ?, 'missing')", [f['print'], f['size'], f['type']]);
+        _db.execute('insert into file_links(message_id, print) values(?, ?)', [m['id'], f['print']]);
+        _db.execute('insert into uploads(id, key) values(?, ?)', [m['id'], m['key']]);
+      }
       _db.execute('insert into outbox values(?, ?)', [m['id'], m['at']]);
     }, line);
   }
@@ -440,10 +690,14 @@ create table blocked(id text primary key) without rowid;
   void _hide(String id, int at, int line) => _act(() {
         _db.execute('delete from outbox where id = ?', [id]);
         _db.execute('update messages set hidden_at = ? where id = ? and hidden_at is null', [at, id]);
+        // Its file hasn't come yet: this phone doesn't need it any more, unless another message brings it too.
+        _db.execute("insert or ignore into file_tell select l.message_id from file_links l join files f on f.print = l.print join messages m on m.id = l.message_id where l.message_id = ? and f.state <> 'here' and m.state = 'got'", [id]);
       }, line);
 
   /// The server took it.
-  void sent(String id, int no, int at) => _act(() {
+  void sent(String id, int no, int at, {int? rn}) => _act(() {
+        _db.execute('update file_links set rn = ? where message_id = ?', [rn ?? 0, id]);
+        _db.execute('delete from uploads where id = ?', [id]);
         _db.execute("update messages set no = ?, pos = ?, at = ?, state = 'sent', why = null where id = ? and no is null", [no, no, at, id]);
         _step('marking sent');
         _db.execute('delete from outbox where id = ?', [id]);
@@ -486,7 +740,7 @@ create table blocked(id text primary key) without rowid;
   /// Deleted words stay for 7 days, unseen, so that a message can still be reported. Then they go.
   void _tidy() {
     final before = _ms - wipeAfter.inMilliseconds;
-    _db.execute('update messages set body = null, salt = null, data = null where (gone_at < ? or hidden_at < ?) and body is not null', [before, before]);
+    _db.execute('update messages set body = null, salt = null, data = null where (gone_at < ? or hidden_at < ?) and (body is not null or data is not null)', [before, before]);
   }
 
   // ---------- what the screens show
@@ -584,6 +838,7 @@ class ChatGroup {
         unread = r['unread'],
         readNo = r['read_no'],
         lastNo = r['last_no'],
+        picture = r['picture'],
         canUndo = r['undo_until'] != null && (r['undo_until'] as int) > now;
 
   final String id, name, who, state;
@@ -593,6 +848,9 @@ class ChatGroup {
   final int colour, size, unread, readNo, lastNo;
   final ChatMessage? newest;
   final bool canUndo;
+
+  /// A small JPEG, or null: then its first letter on its colour.
+  final Uint8List? picture;
 
   bool get isIn => state == 'open' || state == 'closed';
 }
@@ -636,5 +894,53 @@ class ChatMessage {
   final String? goneBy;
 
   /// Made by a newer version of the app.
-  bool get isUnknown => !const {'text', 'system', 'gap'}.contains(kind);
+  bool get isUnknown => !const {'text', 'system', 'gap', 'file'}.contains(kind);
+
+  Map<String, dynamic> get _file => kind == 'file' && data is Map ? (data! as Map).cast<String, dynamic>() : const {};
+
+  /// The name the sender's phone gave with a document. Only for reading: the app never uses it for a place on the phone.
+  String? get fileName => _file['name'] as String?;
+  String? get fileType => _file['type'] as String?;
+  bool get isPhoto => (fileType ?? '').startsWith('image/');
+}
+
+/// A file as it stands on this phone, seen from one message.
+class ChatFile {
+  ChatFile._(Row r, this.file)
+      : print = r['print'],
+        type = r['type'],
+        size = r['size'],
+        state = r['gone'] != null ? 'removed' : r['state'],
+        _data = r['data'] == null ? const {} : (jsonDecode(r['data'] as String) as Map).cast<String, dynamic>();
+
+  final String print, type;
+  final int size;
+  final File file;
+
+  /// 'here'; 'waiting': it comes by itself or after a tap; 'asked': the sender's phone was asked; 'missing'; 'removed' by the club.
+  final String state;
+  final Map<String, dynamic> _data;
+
+  bool get isPhoto => type.startsWith('image/');
+  bool get here => state == 'here';
+  String? get name => _data['name'] as String?;
+
+  /// Width by height, for the space it takes before it is here.
+  double get shape {
+    final w = _data['w'], h = _data['h'];
+    return w is num && h is num && w > 0 && h > 0 ? (w / h).clamp(.4, 2.5).toDouble() : 1;
+  }
+
+  Uint8List? get preview {
+    final p = _data['preview'];
+    if (p is! String) return null;
+    try {
+      return base64.decode(p);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// What another message needs to bring the same file, for "Send on".
+  Map<String, dynamic> get details => {'print': print, 'type': type, 'size': size, for (final k in const ['name', 'w', 'h', 'preview']) k: ?_data[k]};
 }

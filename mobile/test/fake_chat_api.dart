@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:anchorclub_mobile/src/chat/chat_api.dart';
 import 'package:anchorclub_mobile/src/chat/chat_store.dart';
+
+import 'fake_chat_files.dart';
 
 /// A small stand-in for chat on the server (database step 023), with the same rules for numbers, waiting words and delete marks.
 /// The real one is tested in supabase/tests/run_chat_tests.sh, and together with this app in test/live_chat_test.dart.
@@ -11,6 +14,9 @@ class FakeChatServer {
   final chats = <String, FakeGroup>{};
   final phones = <String, FakePhone>{};
   bool open = true;
+
+  /// Photos and documents (database step 028).
+  late final files = FakeChatFiles(this);
   int now = DateTime(2026, 12, 26, 9).millisecondsSinceEpoch;
 
   void person(String id, String name, {String? registered, bool staff = false, String element = 'gold', int? card}) =>
@@ -63,6 +69,7 @@ class FakeChatServer {
       w.removeWhere((k, _) => const {'body', 'salt', 're', 'data'}.contains(k));
       w['gone'] = by;
     }
+    files.messageGone(id);
     ring(g);
   }
 
@@ -92,6 +99,7 @@ class FakeChatServer {
         return {'ok': true, 'phones': _phones(me, f.id)};
       case 'chat_phone_out':
         phones.remove(a['phone']);
+        files.phoneGone(a['phone'] as String);
         chats.values.forEach(trim);
         return {'ok': true};
       case 'chat_push':
@@ -188,7 +196,7 @@ class FakeChatServer {
         put(g, ChatStore.newId(), me, 'system', '${people[me]!['name']} ${g.closed ? 'closed this group' : 'opened this group again'}');
         return {'ok': true};
     }
-    return _careAnswer(me, fn, a) ?? no('not_ready', 'Not in the stand-in: $fn');
+    return files.answer(me, fn, a) ?? _careAnswer(me, fn, a) ?? no('not_ready', 'Not in the stand-in: $fn');
   }
 
   // Care and control (database step 024), as far as the screens need it.
@@ -217,6 +225,7 @@ class FakeChatServer {
     return {
       'paused': paused, 'contact': contact, 'halt': h == null || h['error'] == 'rules' ? null : h['message'], 'rules': agreed.contains(me) ? null : rules, //
       'blocked': [for (final b in blocks[me] ?? const <String>{}) {'id': b, 'name': people[b]!['name']}],
+      'files': files.care(me),
       'reports': people[me]!['staff'] == true ? reports.where((r) => r['closed'] == null).length : null,
     };
   }
@@ -362,6 +371,22 @@ class FakeChatApi implements ChatApi {
     trouble?.call('after', function);
     return jsonDecode(jsonEncode(r)) as Map<String, dynamic>;
   }
+
+  Future<T> _file<T>(String fn, T Function() act) async {
+    calls.add(fn);
+    if (offline) throw const ChatOffline();
+    trouble?.call('before', fn);
+    final r = act();
+    trouble?.call('after', fn);
+    return r;
+  }
+
+  @override
+  Future<void> putFile(String path, Uint8List bytes, {bool again = true}) => _file('putFile', () => server.files.put(me, path, bytes, again: again));
+  @override
+  Future<Uint8List> getFile(String path) => _file('getFile', () => server.files.get(me, path));
+  @override
+  Future<void> binFiles(List<String> paths) => _file('binFiles', () => server.files.bin(paths));
 
   @override
   Stream<void> rings(String member) => (server.bells[member] ??= StreamController<void>.broadcast()).stream;
