@@ -3,7 +3,7 @@
 #   start_project <name> <database port> <login port> <API port> <first line of schema.sql to leave out, or nothing>
 # The password and the key below are for these throwaway containers only.
 export PGPASSWORD=localtest JWT_KEY=throwaway-key-for-local-tests-only-32-chars PGOPTIONS="-c client_min_messages=warning"
-stop_project() { docker rm -f "$1_db" "$1_auth" "$1_rest" > /dev/null 2>&1 || true; docker network rm "$1" > /dev/null 2>&1 || true; }
+stop_project() { docker rm -f "$1_db" "$1_auth" "$1_rest" "$1_store" > /dev/null 2>&1 || true; docker network rm "$1" > /dev/null 2>&1 || true; }
 sql() { psql -h 127.0.0.1 -p "$DB_PORT" -d "${DB:-postgres}" -q -X -v ON_ERROR_STOP=1 "$@"; }
 wait_for() { for _ in $(seq 60); do if "$@" > /dev/null 2>&1; then return; fi; sleep 1; done; echo "Not ready: $*"; exit 1; }
 
@@ -49,6 +49,16 @@ start_realtime() {
   wait_for curl -fsS -H "Host: realtime-dev.localhost" "http://127.0.0.1:$RT_PORT/api/tenants/realtime-dev/health" -H "Authorization: Bearer $(jwt anon)"
   for _ in $(seq 30); do [ "$(sql -U postgres -At -c "select to_regclass('realtime.messages') is not null and to_regprocedure('realtime.send(jsonb,text,text,boolean)') is not null")" = t ] && return; sleep 1; done
   echo "Live signals: tables not ready"; exit 1
+}
+# Supabase's own storage, for start_project <name>. Needs STORE_PORT. A step that uses it is run after this (or once more).
+start_storage() {
+  local n=$1
+  sql -U supabase_admin -c "alter role supabase_storage_admin password 'localtest'"
+  docker run -d --name "${n}_store" --network "$n" -p "127.0.0.1:$STORE_PORT:5000" -e SERVER_HOST=0.0.0.0 -e DATABASE_URL="postgres://supabase_storage_admin:localtest@${n}_db:5432/postgres" \
+    -e PGRST_JWT_SECRET=$JWT_KEY -e AUTH_JWT_SECRET=$JWT_KEY -e ANON_KEY="$(jwt anon)" -e SERVICE_KEY="$(jwt service_role)" -e POSTGREST_URL="http://${n}_rest:3000" \
+    -e STORAGE_BACKEND=file -e FILE_STORAGE_BACKEND_PATH=/var/lib/storage -e STORAGE_FILE_BACKEND_PATH=/var/lib/storage -e TENANT_ID=stub -e REGION=stub -e GLOBAL_S3_BUCKET=stub \
+    -e FILE_SIZE_LIMIT=52428800 -e ENABLE_IMAGE_TRANSFORMATION=false -e DB_INSTALL_ROLES=false supabase/storage-api:v1.33.0 > /dev/null
+  wait_for curl -fsS "http://127.0.0.1:$STORE_PORT/status"
 }
 # A long-lived key for a role, as Supabase's old-style keys: jwt anon, jwt service_role
 jwt() { python3 - "$1" "$JWT_KEY" <<'PY'
