@@ -6,8 +6,8 @@ page links to them. If another file gives a different order, this one wins.
 
 - **Live since 26 December 2026:** stages 7, 8 and 12 to 16 on the database and the website: [go-live-stages.md](go-live-stages.md). The app's parts come
   with the next APK, so members see no chat yet.
-- **Built since then, not live:** stages 10, 11 and 17 to 22, and 23 as far as it goes without a Mac. The order and the way back:
-  [go-live-chat-files.md](go-live-chat-files.md). It waits for the owner's yes.
+- **Also live since that day:** stages 10, 11 and 17 to 22 on the database and the website, and what 23 has without a Mac:
+  [go-live-chat-files.md](go-live-chat-files.md).
 - **You** means the owner. Things only you can do are in [For the owner](#for-the-owner). They don't stop the building.
 - **Item numbers** (1 to 83) are listed under [Every item](#every-item).
 - **Google Play and every fee:** [google-play/](google-play/README.md).
@@ -16,7 +16,7 @@ page links to them. If another file gives a different order, this one wins.
 
 | Stage | Goes live after | State |
 |---|---|---|
-| [1. Check what is live](#stage-1-check-what-is-live) | Nothing | Mostly done: Singapore is at step 025. A password reset is not tried |
+| [1. Check what is live](#stage-1-check-what-is-live) | Nothing | Mostly done: Singapore is at step 032. A password reset is not tried |
 | [2. New look merged](#stage-2-new-look-merged) | 1 | **Merged on 26 December 2026.** The phone test between two phones is left |
 | [3. On/off switches](#stage-3-onoff-switches) | 2 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [4. Member companies and their services](#stage-4-member-companies-and-their-services) | 3 | **Live since 26 December 2026.** The app's part comes with the next APK |
@@ -26,18 +26,18 @@ page links to them. If another file gives a different order, this one wins.
 | [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app on the phones, and pausing the old project (from 1 January 2027), are left |
 | [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | **Everything that code can do is built.** Cloudflare follows `main`, as a test address. Buying the address and the email account are yours |
-| [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | **Built.** The APK, and trying it on real phones, are left |
+| [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | **The website's part is live since 26 December 2026.** The APK, and trying it on real phones, are left |
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Live since 26 December 2026** |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
 | [14. Chat screens](#stage-14-chat-screens) | 13 | **Built and tested,** not on a real phone |
 | [15. Care and control](#stage-15-care-and-control) | 14 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [16. Alerts](#stage-16-alerts) | 14 | **The server's part is live since 26 December 2026.** Needs your Firebase project and the next APK |
-| [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | **Built.** The trial group is left |
-| [18. Photos and documents](#stage-18-photos-and-documents) | 17 | **Built**, not live |
-| [19. Voice messages](#stage-19-voice-messages) | 18 | **Built**, not live |
-| [20. Club chat and one to one](#stage-20-club-chat-and-one-to-one) | 17, owner's answer | **Built**, not live |
-| [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | **Built**, not live |
-| [22. Google Play](#stage-22-google-play) | 11 | **Prepared.** Account deletion is built, not live. The account and sending it are yours |
+| [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | **Live since 26 December 2026.** The trial group is left |
+| [18. Photos and documents](#stage-18-photos-and-documents) | 17 | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [19. Voice messages](#stage-19-voice-messages) | 18 | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [20. Club chat and one to one](#stage-20-club-chat-and-one-to-one) | 17, owner's answer | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [22. Google Play](#stage-22-google-play) | 11 | **Prepared.** Account deletion is live since 26 December 2026. The Google account and sending the app are yours |
 | [23. iPhone app](#stage-23-iphone-app) | 16, 17, 19 | **Prepared in the code.** It can only be built on a Mac |
 
 **Assumed, not confirmed by the owner:** chat comes **after** the first member version. If it should come before, stages 12 to 17 move up and 11 follows them.
@@ -51,7 +51,7 @@ Nothing here stops the building. Newest first.
 
 | What | For |
 |---|---|
-| Say yes or not yet to [the go-live of stages 10, 11 and 17 to 23](go-live-chat-files.md) | 10, 11, 17 to 23 |
+| Log in on the live website once and open the new staff parts: Settings > Phone app, Chat > Settings, Settings > Features | 11, 17 to 22 |
 | Three choices made for you, which you can change: the [file limits](chat-files.md), the [voice limits](chat-voice.md), and that chats with members [go from the phone of somebody who leaves staff](chat-direct.md) | 18, 19, 20 |
 | Try on two real phones: photo from the picker and the camera, a document, a voice message, a call during a recording, erase and full removal | 18, 19 |
 | Google Play, only when you want it: the account, US$25 once ([start here](google-play/README.md)) | 22 |
@@ -67,7 +67,7 @@ Nothing here stops the building. Newest first.
 | Open each part of the website's Chat page once on a computer and a phone. No real browser was at hand while building | 15 |
 | In Supabase: Authentication > Multi-Factor must show TOTP enabled; Realtime > Settings: turn **Allow public access** off ([how](go-live-stages.md)) | 8, 12 |
 | Choose which switches stay on before real members join | 3 to 6 |
-| Say when the backup inside the live project can go ([how](go-live-features.md)). It holds members' details | - |
+| Say when the three backups inside the live project can go ([how](go-live-chat-files.md)). They hold members' details | - |
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
 | Try one password reset on the website | 1 |
 | From 1 January 2027: look whether the old Ireland project was quiet for a week, then pause it ([how](singapore-move.md#pausing-the-old-project)) | 9 |
@@ -291,7 +291,7 @@ Start these any time: they run beside the building and stop none of it. Write th
 
 ## Check what is live
 
-For stage 1. The repository can't show which database steps were run on the live project. **Read on 26 December 2026 on anchorclub-sg: all up to 020.**
+For stage 1. The repository can't show which database steps were run on the live project. **Read on 26 December 2026 on anchorclub-sg: all up to 032.**
 
 Supabase > SQL Editor > paste > **Run**. It only reads. Send the result to whoever works on stage 1.
 
