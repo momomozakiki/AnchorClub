@@ -20,7 +20,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      actions: read
     defaults:
       run:
         shell: bash
@@ -33,10 +32,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/apk
           key: try-apk-${{ hashFiles('mobile/lib/**', 'mobile/assets/**', 'mobile/android/**', 'mobile/pubspec.lock', 'mobile/.fvmrc') }}
-      - uses: actions/download-artifact@v4
-        with: { name: try-apk, path: "${{ runner.temp }}/apk", run-id: 51969508643, github-token: "${{ github.token }}" }
       - name: Flutter from Google, the version in .fvmrc, checked against Google's list
-        if: false
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           version=$(jq -re .flutter mobile/.fvmrc)
           base=https://storage.googleapis.com/flutter_infra_release/releases
@@ -49,7 +46,7 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
       - name: Build it for the throwaway project, and once more with Flutter's older way of drawing
-        if: false
+        if: steps.built.outputs.cache-hit != 'true'
         working-directory: mobile
         run: |
           (cd "$ANDROID_HOME/licenses" && sha256sum -- *) > "$RUNNER_TEMP/licences"
@@ -81,7 +78,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # On newer made-up phones the newer way of drawing crashes the made-up phone itself (its own RenderThread), not the app.
+        # On newer made-up phones the newer way of drawing crashes the made-up phone itself (its own RenderThread), not the app;
+        # on Android 10 it can still happen towards the end.
         include:
           - { android: 35, apk: older-drawing }
           - { android: 29, apk: as-it-is }
@@ -113,7 +111,7 @@ jobs:
         run: |
           command -v psql > /dev/null || { echo "psql is missing"; exit 1; }
           emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -memory 3072 -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          trap 'tail -8 "$RUNNER_TEMP/emulator.log"; sudo dmesg | grep -iE "killed|oom|segfault" | tail -3' EXIT
+          trap 'tail -8 "$RUNNER_TEMP/emulator.log"; sudo dmesg | grep -iE "killed|oom|segfault" | tail -3 || true' EXIT
           timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
           adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
           supabase/tests/run_phone_try.sh "apk/${{ matrix.apk }}.apk" "seen/${{ matrix.android }}-${{ matrix.apk }}"

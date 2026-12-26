@@ -239,6 +239,8 @@ def photo():
     press(r"Send a photo or a document", 20); press(r"A photo from this phone", 10); time.sleep(4)
     picture("choosing-a-photo")
     check("the phone's own photo picker shows the photo", press(r"Photo taken|anchor|^Photo", 15), seen())
+    if find(r"^DEVICE FOLDERS$", 2):  # Android 10's older picker: a folder first, and its tiles have no names
+        tap((200, 480)); time.sleep(3); tap((200, 480))
     time.sleep(2); press(r"^(Add|Done|Add \(1\))$", 3)
     check("it is shown once more before it goes", press(r"^Send$", 20), seen())
     check("a photo is sent", until(lambda: "file" in kinds(), 30), kinds())

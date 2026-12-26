@@ -57,8 +57,16 @@ password, all 52 tables have the same rows, every balance is the sum of its move
 
 ## Tests
 `supabase/tests/run_phone_app_tests.sh` (33), `run_backup_tests.sh` (12), `tests/phoneApp.test.ts`, `mobile/test/app_version_test.dart`.
-Not tested here: an install over an older version, and the scripts `make_key.ps1` and `build_apk.ps1` on Windows (only read by PowerShell without a
-mistake; the key command itself was run on Linux).
+
+**The app itself, 26 December 2026.** Made on GitHub's computers, because Android's tools can't be reached from where this was written:
+- `windows-scripts.yml`: both PowerShell scripts, on Windows with a throwaway key. The app is signed `CN=AnchorClub`, and a second key is refused.
+- `test-apk.yml`: the test APK of 0.19.0. It opens, logged out, on made-up phones with Android 10 and 15.
+- `try-app.yml` (`supabase/tests/run_phone_try.sh`): the same code against a throwaway project, used like a member would. **Android 15: 25 of 25**: log in,
+  chat rules, write and get an answer, closed right after Send, written without a connection, a voice message, a call during a recording, a photo,
+  Receive, the camera page. Android 10: the same up to the photo. For Android 15 Flutter's older way of drawing was used, because the newer one crashes
+  the made-up phone's own graphics.
+
+**Not tested:** a real phone, a real camera and microphone, points between two phones, and an install over an older version with chats in it.
 
 ## The way back
 `supabase/undo/026_phone_app.sql`. The app then says nothing about new versions, and the website page says that there is no app.
