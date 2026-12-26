@@ -35,6 +35,15 @@ export interface Report extends Omit<ReportLine, 'late' | 'same' | 'cursor'> {
 export interface Stop { id: string; name: string; shown: string; card: number | null; until: number | null; reason: string; by: string | null; at: number; mine: boolean }
 export interface StaffGroup { id: string; name: string; who: 'all' | 'staff'; opened: number; closed: number | null; last: number | null; owner: string | null; people: string[] }
 export interface ChatSettings { paused: number | null; paused_by: string | null; rules_on: boolean; rules: string; rev: number; contact: string | null }
+/** "New message" on closed phones (database step 025 and the function chat-alert). */
+export interface ChatAlerts { on: boolean; ready: boolean; checked: number | null; sent: number | null; trouble: string | null; trouble_at: number | null; phones: number }
+/** In one plain line: do alerts go out? */
+export function alertsLine(a: ChatAlerts): string {
+  if (!a.ready) return `Not set up yet. ${a.trouble ?? 'Press Check once the Firebase key is in Supabase.'} Chat works without them.`
+  if (!a.on) return 'Set up, but turned off under Settings > Features.'
+  const phones = a.phones === 1 ? '1 phone has' : `${a.phones} phones have`
+  return a.trouble && (a.trouble_at ?? 0) > (a.sent ?? 0) ? `The last alert didn't go out. ${a.trouble}` : `Working. ${phones} them turned on.`
+}
 export interface ChatLogLine { id: number; at: number; by: string | null; chat: string | null; what: string; person: string | null; note: string | null }
 
 /** Null everywhere: database step 024 hasn't been run, or demo mode. */
@@ -58,6 +67,9 @@ export interface ChatCareBackend {
   /** again: everybody is asked to say yes once more. */
   saveChatSettings(s: { rulesOn: boolean; rules: string; contact: string; again: boolean }): Promise<void>
   pauseChat(shut: boolean): Promise<void>
+  chatAlerts(): Promise<ChatAlerts | null>
+  /** Asks the sender to try its key with Google. */
+  checkChatAlerts(): Promise<{ ready: boolean; trouble: string | null }>
   chatLog(before?: number): Promise<ChatLogLine[] | null>
 }
 

@@ -4,10 +4,12 @@ import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'chat_alerts.dart';
 import 'chat_api.dart';
 import 'chat_box.dart';
 import 'chat_store.dart';
 import 'chat_sync.dart';
+import 'phone_alerts.dart';
 import 'phone_lock.dart';
 
 /// [names]: may see who sent a report.
@@ -17,13 +19,15 @@ const ChatRights noChatRights = (staff: false, openGroups: false, moderate: fals
 /// Chat for the whole app: opens the member's store, talks to the server while the app is in front, and knows whether the chats are
 /// locked. The screens listen to it and never touch the files themselves.
 class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
-  ChatHub(this.api, {required this._member, this.box = const ChatBox(), this.lock = const PhoneLock(), this._now = DateTime.now}) {
+  ChatHub(this.api, {required this._member, this.box = const ChatBox(), this.lock = const PhoneLock(), PhoneAlerts phoneAlerts = const PhoneAlerts(), this._now = DateTime.now}) {
     WidgetsBinding.instance.addObserver(this);
+    alerts = ChatAlerts(phoneAlerts, api, _changed);
   }
 
   final ChatApi api;
   final ChatBox box;
   final PhoneLock lock;
+  late final ChatAlerts alerts;
   final String? Function() _member;
   final DateTime Function() _now;
 
@@ -64,6 +68,9 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
 
   int get unread => groups.fold(0, (n, g) => n + (g.isIn ? g.unread : 0));
 
+  /// The groups whose chats are open on the screen.
+  final showing = <String>{};
+
   /// What was typed and not sent, by group. Only until the app closes.
   final drafts = <String, String>{};
 
@@ -90,6 +97,7 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
       lost = o.lost;
       sync = ChatSync(o.store, api, phoneName: Platform.isIOS ? 'iPhone' : 'Android phone', reopen: o.reopen)..addListener(_changed);
       locked = store!.note('lock') == 'on';
+      unawaited(alerts.start(store!));
       _changed();
       if (_front) sync!.wake();
     } on ChatStoreTooNew {
@@ -115,9 +123,10 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
     if (member != null && sync == null && await box.has(member)) await start();
   }
 
-  void _close() {
+  void _close({bool forget = true}) {
     _run++;
     _opening = null;
+    alerts.stop(forget: forget);
     final s = sync;
     sync = null;
     s?.removeListener(_changed);
@@ -167,6 +176,7 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
       care = saved == null ? {} : jsonDecode(saved) as Map<String, dynamic>;
       groups = s.store.groups;
       _lookAtPhones(s);
+      if (s.state == ChatState.open) unawaited(alerts.connected());
     } catch (_) {
       // The database is being put back; the next change draws it.
     }
@@ -242,6 +252,7 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
         final left = _left;
         _left = null;
         if (left != null && !_asking && lockOn && _now().difference(left) >= lockAfter) locked = true;
+        alerts.back();
         sync?.wake();
         notifyListeners();
       case AppLifecycleState.paused || AppLifecycleState.hidden || AppLifecycleState.detached:
@@ -256,7 +267,7 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _close();
+    _close(forget: false);
     super.dispose();
   }
 }

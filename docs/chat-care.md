@@ -69,7 +69,7 @@ It counts what the person was when they wrote it **and** what they are now. Nobo
 
 ## Putting it live
 
-Part of the one go-live at the end: [go-live-features.md](go-live-features.md). By itself, after 023: SQL Editor > paste `supabase/migrations/024_chat_care.sql` > **Run**.
+Part of the one go-live: [go-live-stages.md](go-live-stages.md). By itself, after 023: SQL Editor > paste `supabase/migrations/024_chat_care.sql` > **Run**.
 Five lines must say `OK`.
 
 **The way back:** `supabase/undo/024_chat_care.sql`, before the undo of 023. **Then a stopped person can write again, and a pause ends.** To only stop chat, turn off its switch.

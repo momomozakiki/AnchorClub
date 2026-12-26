@@ -146,8 +146,9 @@ for member companies and their services (see `docs/member-companies.md`), then `
 (see `docs/club-rewards.md`), then `020_introductions_deals.sql` for introductions and deal records (see `docs/introductions-deals.md`),
 then `021_safety_fixes.sql` for the safety fixes (see `docs/safety-fixes.md`), then `022_two_step_login.sql` for two-step login for staff
 (see `docs/two-step-login.md`; locked out? `supabase/rescue/`), then `023_chat.sql` for chat on the server (see `docs/chat-server.md`),
-then `024_chat_care.sql` for reports, stops and the chat rules (see `docs/chat-care.md`). The order, the checks
-and the way back of 017 to 020: `docs/go-live-features.md`.
+then `024_chat_care.sql` for reports, stops and the chat rules (see `docs/chat-care.md`), then `025_chat_alerts.sql` for "New message" on closed phones
+(see `docs/chat-alerts.md`). The order, the checks
+and the way back: `docs/go-live-features.md` for 017 to 020, `docs/go-live-stages.md` for 021 to 025.
 
 ## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`

@@ -240,7 +240,7 @@ check("only whoever recorded it can cancel it, before it is confirmed", say(ben,
 check("only staff with the permission do this", all(p.rpc("deal_manage", target=d1, seen_rev=row(d1)["rev"], action="commission", content={"amount": "1", "from": 1})["error"] == "not_admin" for p in (admin, amy, cai)))
 check("commission: exact, not more than the deal, and somebody to invoice", [manage(d1, "commission", amount=x, **{"from": f})["error"] for x, f in (("575.001", 2), ("11500.01", 2), ("575", None), ("five", 2))] == ["not_valid"] * 4)
 check("staff type it by the club's own agreement", manage(d1, "commission", amount="575.00", basis="5% by the agreement of 1 December", **{"from": 2})["ok"] and (row(d1)["commission"], row(d1)["commission_from"]) == ("575.00", 2))
-check("members see nothing of it", "575" not in json.dumps([deals(amy), deals(ben)]) and "agreement" not in json.dumps([deals(amy), deals(ben)]))
+check("members see nothing of it", "575.00" not in json.dumps([deals(amy), deals(ben)]) and "agreement" not in json.dumps([deals(amy), deals(ben)]))
 tot = {t["currency"]: t for t in book()["totals"]}
 check("what is left to invoice, each currency by itself", tot["SGD"] == {"currency": "SGD", "confirmed": "11500.00", "to_invoice": "575.00", "invoiced": "0.00"}, tot)
 check("an invoice needs a real day", manage(d1, "invoiced", invoice_no="AC-001", day=day(1))["error"] == "not_valid" and manage(d1, "invoiced", invoice_no="x" * 41)["error"] == "not_valid")

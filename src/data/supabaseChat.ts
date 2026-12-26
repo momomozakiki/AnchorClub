@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ChatCareBackend, ChatLogLine, ChatSettings, Report, ReportLine, StaffGroup, Stop } from '../domain/chatCare'
+import type { ChatAlerts, ChatCareBackend, ChatLogLine, ChatSettings, Report, ReportLine, StaffGroup, Stop } from '../domain/chatCare'
 import { Refusal } from '../domain/requestKey'
 import { askPoints } from './supabaseRewards'
 
@@ -34,6 +34,12 @@ export function supabaseChat(sb: SupabaseClient): ChatCareBackend {
     async chatSettings() { return (await askPoints(sb, 'chat_settings_get')) as unknown as ChatSettings | null },
     async saveChatSettings(s) { await must('chat_settings_set', { rules_on: s.rulesOn, rules: s.rules, contact: s.contact, again: s.again }) },
     async pauseChat(shut) { await must('chat_pause', { shut }) },
+    async chatAlerts() { return (await askPoints(sb, 'chat_alerts_state')) as unknown as ChatAlerts | null },
+    async checkChatAlerts() {
+      const { data, error } = await sb.functions.invoke('chat-alert', { body: { check: true } })
+      if (error || typeof data?.ready !== 'boolean') throw new Error('The sender isn\'t there yet, or can\'t be reached. How to set it up: docs/chat-alerts.md')
+      return data as { ready: boolean; trouble: string | null }
+    },
     async chatLog(before) { return ((await askPoints(sb, 'chat_log_list', { before: before ?? null }))?.log ?? null) as ChatLogLine[] | null },
   }
 }

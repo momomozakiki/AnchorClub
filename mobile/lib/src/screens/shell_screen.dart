@@ -12,6 +12,7 @@ import '../widgets.dart';
 import 'admin_screen.dart';
 import 'business_screen.dart';
 import 'chat_list_screen.dart';
+import 'chat_screen.dart';
 import 'card_design_screen.dart';
 import 'companies_screen.dart';
 import 'confirm_screen.dart';
@@ -72,6 +73,7 @@ class ShellScreen extends StatefulWidget {
 
 class _ShellScreenState extends State<ShellScreen> with RouteAware {
   MemberData? _data;
+  ChatHub? _listened;
   BarItem _tab = BarItem.home;
 
   /// Only kept while the member still has to replace it.
@@ -96,6 +98,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
       ..addListener(_checkPassword)
       ..addListener(_checkChat)
       ..refresh();
+    if (_listened == null) (_listened = _chat)?.addListener(_openTapped);
     _chat?.startOld();
     widget.routes.subscribe(this, ModalRoute.of(context)! as PageRoute<dynamic>);
   }
@@ -107,6 +110,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   void dispose() {
     widget.routes.unsubscribe(this);
     _data?.dispose();
+    _listened?.removeListener(_openTapped);
     super.dispose();
   }
 
@@ -129,6 +133,13 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
       _chat!.stop();
       if (_tab == BarItem.chat) _show(BarItem.home);
     }
+  }
+
+  /// "New message" was tapped: its chat opens on top of what is there, so that nothing half done is lost.
+  void _openTapped() {
+    if (_listened!.alerts.tapped == null || !_showsChat || !_listened!.understood) return;
+    final group = _listened!.alerts.take((g) => _listened!.store?.group(g) != null);
+    if (group != null && !_listened!.showing.contains(group)) Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(group)));
   }
 
   /// Without an answer from the server: when there are chats on this phone to read.

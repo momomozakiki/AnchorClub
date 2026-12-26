@@ -1,7 +1,7 @@
 # Chat: the plan (for agents)
 
 **Status: being built,** on the owner's word of 26 December 2026. Third version, 25 December 2026, written new from the owner's decisions. What exists is said in
-the stage's own page: [chat-server.md](chat-server.md) (stage 12), [chat-phone.md](chat-phone.md) (stage 13), [chat-screens.md](chat-screens.md) (stage 14), [chat-care.md](chat-care.md) (stage 15). Everything else here is the plan. **The order of building is in [roadmap.md](roadmap.md)**, not here.
+the stage's own page: [chat-server.md](chat-server.md) (stage 12), [chat-phone.md](chat-phone.md) (stage 13), [chat-screens.md](chat-screens.md) (stage 14), [chat-care.md](chat-care.md) (stage 15), [chat-alerts.md](chat-alerts.md) (stage 16). Everything else here is the plan. **The order of building is in [roadmap.md](roadmap.md)**, not here.
 
 **[decided]** the owner said it. **[suggested]** not answered yet: ask before building on it. The look, the layout and
 where Chat sits in the menu are decided too (D14): follow [design/chat/mockup.html](design/chat/mockup.html). If the mockup and a rule here disagree,

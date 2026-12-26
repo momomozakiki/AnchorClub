@@ -80,7 +80,7 @@ On the test computer: a signal arrives after 20 ms, a pull and a message to 50 p
 
 ## Putting it live
 
-Part of the one go-live at the end: [go-live-features.md](go-live-features.md). By itself:
+Part of the one go-live: [go-live-stages.md](go-live-stages.md). By itself:
 
 1. SQL Editor > paste `supabase/migrations/023_chat.sql` > **Run**. Five lines must say `OK`.
 2. Supabase > Realtime > Settings: turn **Allow public access** off. Chat's channels are private either way; this closes the rest.

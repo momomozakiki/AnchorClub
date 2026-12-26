@@ -93,7 +93,7 @@ And: running step 022 changes nobody's login. It starts as **not required**, and
 
 ## Putting it live
 
-Part of the one go-live at the end: [go-live-features.md](go-live-features.md). By itself:
+Part of the one go-live: [go-live-stages.md](go-live-stages.md). By itself:
 
 1. Supabase, project anchorclub-sg > Authentication > Sign In / Providers > Multi-Factor: **Authenticator app (TOTP)** is enabled. It is by default.
 2. SQL Editor > paste `supabase/migrations/022_two_step_login.sql` > **Run**. Six lines must say `OK`.

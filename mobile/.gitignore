@@ -49,3 +49,6 @@ app.*.map.json
 
 # FVM Version Cache
 .fvm/
+
+# The club's Firebase file, for chat alerts (docs/chat-alerts.md)
+/android/app/google-services.json

@@ -55,6 +55,7 @@ class _ChatScreenState extends State<ChatScreen> {
     super.didChangeDependencies();
     if (_hub != null) return;
     final hub = _hub = AppScope.chatOf(context);
+    hub.showing.add(widget.chat);
     final g = hub.store?.group(widget.chat);
     _readBefore = g?.readNo ?? 0;
     _lastBefore = g?.lastNo ?? 0;
@@ -65,6 +66,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _hub?.showing.remove(widget.chat);
     _hub?.removeListener(_read);
     _scroll.dispose();
     _text.dispose();

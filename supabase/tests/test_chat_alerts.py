@@ -43,6 +43,7 @@ class Google(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
+ThreadingHTTPServer.request_queue_size = 256
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", int(os.environ["GOOGLE_PORT"])), Google).serve_forever, daemon=True).start()
 account = {"type": "service_account", "project_id": "club-test", "client_email": "sender@club-test.example", "private_key": open(f"{DIR}/key.pem").read(),
            "token_uri": f"http://127.0.0.1:{os.environ['GOOGLE_PORT']}/token"}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { backend } from '../data/backend'
 import type { Profile } from '../data/types'
-import { CHAT_LIMITS, chatTabs, longEnough, matchText, REPORT_REASONS, STOP_DAYS, type ChatLogLine, type ChatSettings, type ChatTab, type Report, type ReportLine, type StaffGroup, type Stop } from '../domain/chatCare'
+import { alertsLine, CHAT_LIMITS, chatTabs, longEnough, matchText, REPORT_REASONS, STOP_DAYS, type ChatAlerts, type ChatLogLine, type ChatSettings, type ChatTab, type Report, type ReportLine, type StaffGroup, type Stop } from '../domain/chatCare'
 import { newsDate } from '../domain/news'
 import { inputClass, linkClass, type Msg } from './businessTabs'
 import { Alert, Button, Card } from './kit'
@@ -226,6 +226,7 @@ function Settings({ run, busy, setMsg }: PartProps) {
           onClick={async () => { if ((s.paused || confirm('Pause all chat? Nobody in the club can write until it is turned on again.')) && await run(() => backend.pauseChat(!s.paused), s.paused ? 'Chat is on again.' : 'All chat is paused.')) await again() }}>
           {s.paused ? 'Turn chat on again' : 'Pause all chat'}</Button>
       </Card>
+      <Alerts run={run} busy={busy} />
       <form onSubmit={save}><Card className="space-y-4 !p-5">
         <h2 className="text-lg font-semibold">Chat rules and contact</h2>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={s.rules_on} onChange={(e) => setS({ ...s, rules_on: e.target.checked })} /><span>Everybody reads the rules and says yes before their first message.</span></label>
@@ -236,6 +237,21 @@ function Settings({ run, busy, setMsg }: PartProps) {
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
       </Card></form>
     </section>
+  )
+}
+
+/** "New message" on closed phones. Shows nothing while the database doesn't have it. */
+function Alerts({ run, busy }: Pick<PartProps, 'run' | 'busy'>) {
+  const [a, setA] = useState<ChatAlerts | null>(null)
+  const load = useCallback(() => backend.chatAlerts().then(setA, () => setA(null)), [])
+  useEffect(() => { void load() }, [load])
+  if (!a) return null
+  return (
+    <Card className="space-y-2 !p-5">
+      <h2 className="text-lg font-semibold">Alerts on phones</h2>
+      <p className="text-sm text-slate-600">{alertsLine(a)}{a.sent && ` The last one went out ${moment(a.sent)}.`}</p>
+      <Button variant="ghost" disabled={busy} onClick={async () => { await run(async () => { const r = await backend.checkChatAlerts(); if (!r.ready) throw new Error(r.trouble ?? 'It doesn\'t work yet.') }, 'The key works. Alerts go out.'); await load() }}>Check</Button>
+    </Card>
   )
 }
 

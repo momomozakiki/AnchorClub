@@ -2,6 +2,16 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.12.0+13] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat alerts on Android: "New message" while the app is closed, never the words. Each member turns them on. A tap opens the chat.
+
+### Needs
+- Database step `025_chat_alerts.sql`, the function `chat-alert`, and the club's Firebase file (`docs/chat-alerts.md`).
+  Without them nothing of it shows, and the app builds and works as before.
+
 ## [0.11.0+12] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

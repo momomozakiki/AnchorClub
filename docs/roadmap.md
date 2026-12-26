@@ -5,7 +5,7 @@ an open legal question gets a switch and never blocks the rest, and Google Play 
 page links to them. If another file gives a different order, this one wins.
 
 - **Being built now:** stages 7, 8 and 12 to 16, on the owner's word of 26 December 2026, each on its own branch. Nothing of them is live. They go live
-  together, after one yes: [go-live-features.md](go-live-features.md).
+  together, after one yes: [go-live-stages.md](go-live-stages.md).
 - **You** means the owner. Things only you can do are in [For the owner](#for-the-owner). They don't stop the building.
 - **Item numbers** (1 to 83) are listed under [Every item](#every-item).
 - **Google Play and every fee:** [google-play/](google-play/README.md).
@@ -29,7 +29,7 @@ page links to them. If another file gives a different order, this one wins.
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
 | [14. Chat screens](#stage-14-chat-screens) | 13 | **Built and tested,** not on a real phone |
 | [15. Care and control](#stage-15-care-and-control) | 14 | **Built and tested,** not live |
-| [16. Alerts](#stage-16-alerts) | 14 | Not started |
+| [16. Alerts](#stage-16-alerts) | 14 | **Built and tested** up to Google, not live. Needs your Firebase project |
 | [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | Not started |
 | [18. Photos and documents](#stage-18-photos-and-documents) | 17 | Not started |
 | [19. Voice messages](#stage-19-voice-messages) | 18 | Not started |
@@ -54,6 +54,7 @@ Nothing here stops the building. Newest first.
 | After go-live: set up two-step login on your Profile page, keep the recovery codes away from the phone, then say whether all staff must use it ([how](two-step-login.md#what-you-do)) | 8 |
 | With the chat's first APK: force-stop the app right after Send and while messages come in, restart the phone, install an update over it. Every message must be there, once | 13 |
 | On the website, under **Chat > Settings**: read the chat rules, write whom members ask about chat. Under Permissions: who handles reports | 15 |
+| Make a Firebase project and give its two files ([how](chat-alerts.md#what-you-do)). Then try: app closed, a message comes, "New message" shows | 16 |
 | Open each part of the website's Chat page once on a computer and a phone. No real browser was at hand while building | 15 |
 | Choose which switches stay on before real members join | 3 to 6 |
 | Say when the backup inside the live project can go ([how](go-live-features.md)). It holds members' details | - |
@@ -194,7 +195,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 
 #### Stage 16: Alerts
 - **Goal:** members notice a message. **In it:** 43, Android first. **First:** 14.
-- **You:** a Firebase project. It is free, and no waiting time is stated.
+- **Built** on `claude/stage-16-chat-alerts`, on top of stage 15: [chat-alerts.md](chat-alerts.md), database step 025 and the function `chat-alert`.
+- **You:** a Firebase project. It is free, and no waiting time is stated. [What you do](chat-alerts.md#what-you-do).
 - **Proof:** a closed app shows "New message", without words, in under a minute.
 - **Why here:** without alerts chat looks silent, and words are dropped after 30 days. Useful to testers only.
 
@@ -313,7 +315,8 @@ order by member_no;
 - 022 has the table `two_step_settings`, and its own last lines: [two-step-login.md](two-step-login.md#putting-it-live).
 - 023 has the tables `chats` and `chat_*`, and its own last lines: [chat-server.md](chat-server.md#putting-it-live).
 - 024 has the table `chat_reports`, and its own last lines: [chat-care.md](chat-care.md#putting-it-live).
-- **Next free database step: 025** (checked on every branch). Each stage takes the next free number when it is built.
+- 025 has the table `chat_alerts`, and its own last lines: [chat-alerts.md](chat-alerts.md#putting-it-live).
+- **Next free database step: 026** (checked on every branch). Each stage takes the next free number when it is built.
 
 ## Chat flows and rules, by stage
 
@@ -411,7 +414,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 40 | "Helper" is named, but no flow or screen uses it | `chat.md:46` | left out, as suggested | - | 14 |
 | 41 | Reports, stop, pause, log, staff web pages | `chat.md:258-262,239` | **built** in 024 | 35 | 15 |
 | 42 | Member blocks a member; terms before the first message | `chat.md:328`, no flow for either | **built** in 024: [chat-care.md](chat-care.md) | - | 15 |
-| 43 | Alerts | `chat.md:325,328` | decided | 1 | 16 |
+| 43 | Alerts | `chat.md:325,328` | **built** in 025, Android only | 1 | 16 |
 | 44 | iPhone app. Never built; needs a Mac and an Apple account | `chat.md:361`, `mobile/ios/` | open | 1 | 23 |
 | 45 | Photos, documents, My files, F7 | `chat.md:218-239,264` | decided | 15 | 18 |
 | 46 | File limits, "Erase from this phone", 10 KB preview | `chat.md:101,229-236` | suggested | - | 18 |

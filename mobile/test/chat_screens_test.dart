@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:anchorclub_mobile/src/bottom_bar.dart';
@@ -6,6 +7,7 @@ import 'package:anchorclub_mobile/src/chat/chat_box.dart';
 import 'package:anchorclub_mobile/src/chat/chat_hub.dart';
 import 'package:anchorclub_mobile/src/chat/chat_store.dart';
 import 'package:anchorclub_mobile/src/chat/chat_words.dart';
+import 'package:anchorclub_mobile/src/chat/phone_alerts.dart';
 import 'package:anchorclub_mobile/src/chat/phone_lock.dart';
 import 'package:anchorclub_mobile/src/screens/chat_info_screen.dart';
 import 'package:anchorclub_mobile/src/screens/chat_list_screen.dart';
@@ -62,7 +64,43 @@ class FakeLock implements PhoneLock {
   }
 }
 
+class FakeAlerts extends PhoneAlerts {
+  bool can = true, lets = true;
+  String? number = 'fid-1', first;
+  int asked = 0, cleared = 0, forgot = 0;
+  final tapped = StreamController<String>.broadcast(), numbers = StreamController<String>.broadcast();
+
+  @override
+  Future<bool> get possible async => can;
+  @override
+  Future<bool> get allowed async => lets;
+  @override
+  Future<bool> ask() async {
+    asked++;
+    return lets;
+  }
+
+  @override
+  Future<String?> address() async => number;
+  @override
+  Stream<String> get newAddress => numbers.stream;
+  @override
+  Future<void> forget() async => forgot++;
+  @override
+  Future<String?> get openedWith async {
+    final f = first;
+    first = null;
+    return f;
+  }
+
+  @override
+  Stream<String> get taps => tapped.stream;
+  @override
+  Future<void> clear() async => cleared++;
+}
+
 void main() {
+  late FakeAlerts alerts;
   late Directory dir;
   late FakeChatServer server;
   late FakeChatApi api;
@@ -82,6 +120,7 @@ void main() {
       ..person('bob', 'Bobby', registered: 'Robert Lee', element: 'wood');
     box = TestBox(dir);
     lock = FakeLock();
+    alerts = FakeAlerts();
     auth = FakeAuth(signedIn: true);
   });
   tearDown(() => dir.deleteSync(recursive: true));
@@ -92,7 +131,7 @@ void main() {
   Future<void> open(WidgetTester tester, {bool staff = false, bool settings = false, bool notice = true, FakePointsApi? points, List<String> perms = const ['chat.use']}) async {
     auth.member = staff ? 'gallen' : 'amy';
     api = FakeChatApi(server, auth.member);
-    hub = ChatHub(api, member: () => auth.memberId, box: box, lock: lock, now: () => clock);
+    hub = ChatHub(api, member: () => auth.memberId, box: box, lock: lock, phoneAlerts: alerts, now: () => clock);
     addTearDown(hub.dispose);
     await start(
         tester,
@@ -865,6 +904,149 @@ void main() {
       await tapKey(tester, 'log-out-all');
       await tapKey(tester, 'yes');
       expect([auth.signedIn, auth.everywhere], [false, 1]);
+    });
+  });
+
+  group('alerts', () {
+    setUp(() => server
+      ..alertsOn = true
+      ..group('g', 'Tea circle', ['gallen', 'amy', 'bob']));
+
+    testWidgets('offered once there is a group; the phone asks only after "Turn on"', (tester) async {
+      await open(tester);
+      expect(alerts.asked, 0);
+      await tapKey(tester, 'alerts-yes');
+      expect(alerts.asked, 1);
+      expect(server.addresses, {store().phoneId: 'fid-1'});
+      expect(find.byKey(const Key('alerts-offer')), findsNothing);
+      alerts.numbers.add('fid-2');
+      await news(tester);
+      expect(server.addresses.values, ['fid-2'], reason: 'Google gave the app another number');
+      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'chat-alerts');
+      expect([server.addresses, alerts.forgot, hub.alerts.on], [isEmpty, 1, false]);
+    });
+
+    testWidgets('"Not now" is remembered, and the switch stays in the settings', (tester) async {
+      await open(tester);
+      await tapKey(tester, 'alerts-no');
+      expect(find.byKey(const Key('alerts-offer')), findsNothing);
+      expect([alerts.asked, server.addresses], [0, isEmpty]);
+      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'chat-alerts');
+      expect(server.addresses, hasLength(1));
+    });
+
+    testWidgets('not offered: no sender at the club yet, an app without Firebase, no group', (tester) async {
+      server.alertsOn = false;
+      await open(tester);
+      expect(find.byKey(const Key('alerts-offer')), findsNothing);
+      await tapKey(tester, 'chat-settings');
+      expect(find.byKey(const Key('chat-alerts')), findsNothing);
+    });
+
+    testWidgets('an app without Firebase never asks the server', (tester) async {
+      alerts.can = false;
+      await open(tester);
+      expect(find.byKey(const Key('alerts-offer')), findsNothing);
+      expect(api.calls, isNot(contains('chat_alert_set')));
+    });
+
+    testWidgets('the phone says no, or Google can\'t be reached: said in plain words, and nothing is saved', (tester) async {
+      alerts.lets = false;
+      await open(tester);
+      await tapKey(tester, 'alerts-yes');
+      expect(find.textContaining('doesn\'t let AnchorClub show notifications'), findsOneWidget);
+      alerts
+        ..lets = true
+        ..number = null;
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      await tapKey(tester, 'alerts-yes');
+      expect(find.textContaining('can\'t be turned on right now'), findsOneWidget);
+      expect([server.addresses, hub.alerts.undecided], [isEmpty, true]);
+    });
+
+    testWidgets('turned on, then taken away in the phone\'s settings: the switch says so, and it works again by itself', (tester) async {
+      await open(tester);
+      await tapKey(tester, 'alerts-yes');
+      hub.stop();
+      alerts.lets = false;
+      await hub.start();
+      await news(tester);
+      expect(server.addresses, isEmpty);
+      await tapKey(tester, 'chat-settings');
+      expect(find.text(alertsBlocked), findsOneWidget);
+      alerts.lets = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      final before = alerts.cleared;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await news(tester);
+      expect(alerts.cleared, before + 1, reason: 'the member is here: nothing needs to show any more');
+      expect(find.text(alertsAbout), findsOneWidget);
+      expect(server.addresses, hasLength(1));
+    });
+
+    testWidgets('a tap opens the chat, also when the app was closed, and on top of what is there', (tester) async {
+      alerts.first = 'g';
+      await open(tester, notice: false);
+      await tapKey(tester, 'chat-understand');
+      expect(tester.widget<ChatScreen>(find.byType(ChatScreen)).chat, 'g', reason: 'after the notice');
+      alerts.tapped.add('g');
+      await news(tester);
+      expect(find.byType(ChatScreen, skipOffstage: false), findsOneWidget, reason: 'it is open already');
+      await back(tester);
+      await tapKey(tester, 'bar-home');
+      await tapKey(tester, 'top-up');
+      alerts.tapped.add('g');
+      await news(tester);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      await back(tester);
+      expect(find.byType(TopUpForm), findsOneWidget);
+    });
+
+    testWidgets('a tap for a new group waits until the group is here; for one that isn\'t mine nothing opens', (tester) async {
+      await open(tester);
+      alerts.tapped.add('new');
+      await news(tester);
+      expect(find.byType(ChatScreen), findsNothing);
+      server.group('new', 'New circle', ['gallen', 'amy']);
+      await hub.sync!.sync();
+      await news(tester);
+      expect(tester.widget<ChatScreen>(find.byType(ChatScreen)).chat, 'new');
+    });
+
+    testWidgets('locked chats: a tap opens the lock first', (tester) async {
+      await open(tester);
+      store().setNote('lock', 'on');
+      lock.right = false;
+      hub.stop();
+      await hub.start();
+      await news(tester);
+      alerts.tapped.add('g');
+      await news(tester);
+      expect(locked, findsOneWidget);
+      lock.right = true;
+      await tapKey(tester, 'chat-unlock');
+      expect(tester.widget<ChatScreen>(find.byType(ChatScreen)).chat, 'g');
+    });
+
+    testWidgets('at log out Google forgets this phone\'s number; the next member decides for themselves', (tester) async {
+      await open(tester);
+      await tapKey(tester, 'alerts-yes');
+      hub.stop();
+      expect(alerts.forgot, 1);
+      auth.member = 'bob';
+      api = FakeChatApi(server, 'bob');
+      final next = ChatHub(api, member: () => 'bob', box: box, lock: lock, phoneAlerts: alerts);
+      addTearDown(next.dispose);
+      await next.start();
+      await next.sync!.sync();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect([next.alerts.on, next.alerts.undecided], [false, true]);
     });
   });
 

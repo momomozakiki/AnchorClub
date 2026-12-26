@@ -31,6 +31,17 @@ class ChatSettingsScreen extends StatelessWidget {
                   onChanged: (on) => tell(context, hub.setLock(on)),
                 ),
               ),
+              if (hub.alerts.here || hub.alerts.on && hub.alerts.blocked)
+                SoftCard.list(
+                  child: SwitchListTile(
+                    key: const Key('chat-alerts'),
+                    contentPadding: EdgeInsets.zero,
+                    value: hub.alerts.on,
+                    title: const Text('Alerts', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    subtitle: Text(hub.alerts.blocked ? alertsBlocked : alertsAbout, style: const TextStyle(fontSize: 12)),
+                    onChanged: (on) => tell(context, hub.alerts.set(on)),
+                  ),
+                ),
               CardHeading('Phones', action: Text('${s.phones.isEmpty ? 1 : s.phones.length} of 2', style: const TextStyle(color: AppColors.mute))),
               SoftCard.list(
                 child: Column(

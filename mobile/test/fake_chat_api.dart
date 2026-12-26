@@ -198,6 +198,10 @@ class FakeChatServer {
   final agreed = <String>{};
   final blocks = <String, Set<String>>{};
   String? contact;
+
+  /// Alerts (database step 025): on, with a sender; and the phones' addresses.
+  bool alertsOn = false;
+  final addresses = <String, String>{};
   final reports = <Map<String, dynamic>>[];
 
   Map<String, dynamic>? halt(String me) => paused
@@ -225,6 +229,10 @@ class FakeChatServer {
       case 'chat_block':
         final b = blocks.putIfAbsent(me, () => {});
         a['hide'] == true ? b.add(a['person'] as String) : b.remove(a['person']);
+      case 'chat_alert_set':
+        addresses.removeWhere((p, x) => p == a['phone'] || x == a['address']);
+        if (a['address'] != null) addresses[a['phone'] as String] = a['address'] as String;
+        return {'ok': true, 'on': alertsOn};
       case 'chat_pause':
         paused = a['shut'] as bool;
       case 'chat_stop':

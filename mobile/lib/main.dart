@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'src/app_scope.dart';
 import 'src/chat/chat_api.dart';
 import 'src/chat/chat_hub.dart';
+import 'src/chat/phone_alerts.dart';
 import 'src/club_api.dart';
 import 'src/companies_api.dart';
 import 'src/introductions_api.dart';
@@ -48,7 +49,7 @@ Future<void> main() async {
       companies: SupabaseCompaniesApi(client),
       rewards: SupabaseRewardsApi(client),
       introductions: SupabaseIntroductionsApi(client),
-      chat: ChatHub(SupabaseChatApi(client), member: () => auth.memberId),
+      chat: ChatHub(SupabaseChatApi(client), member: () => auth.memberId, phoneAlerts: FirebaseAlerts()),
       auth: auth));
 }
 

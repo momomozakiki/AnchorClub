@@ -39,6 +39,8 @@ const s = (await site.chatSettings())!
 await site.saveChatSettings({ rulesOn: true, rules: s.rules, contact: 'Ask Gallen', again: true })
 const t = (await site.chatSettings())!
 check('rules and contact are saved, everybody is asked again', t.contact === 'Ask Gallen' && t.rev === s.rev + 1 && t.rules === s.rules, t)
+const alerts = (await site.chatAlerts())!
+check('alerts: not set up, and Check says so', alerts.on && !alerts.ready && alerts.phones === 1 && (await refused(site.checkChatAlerts())).includes('isn\'t there yet'), alerts)
 await site.pauseChat(true)
 check('paused, with who did it', (await site.chatSettings())!.paused_by === 'Boss Two')
 await site.pauseChat(false)

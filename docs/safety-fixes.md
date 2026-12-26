@@ -71,7 +71,7 @@ its steps in its order), and the live project.
 
 ## Putting it live
 
-Part of the one go-live at the end: [go-live-features.md](go-live-features.md). By itself:
+Part of the one go-live: [go-live-stages.md](go-live-stages.md). By itself:
 
 1. Supabase, project anchorclub-sg > SQL Editor > paste `supabase/migrations/021_safety_fixes.sql` > **Run**. Four lines must say `OK`.
 2. The website follows with the merge. Before it, the change log shows a name change as "tier A → B", nothing worse.

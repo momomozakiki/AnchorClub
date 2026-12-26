@@ -56,7 +56,8 @@ void main() {
       s.send('g', 'My secret answer');
       s.copyIfDue();
       s.send('g', 'After the copy');
-      for (final secret in ['greenhouse', 'secret', 'After', 'Tea circle', 'Amy', key]) {
+      // Not a short word: three letters come up by chance in that many random ones.
+      for (final secret in ['greenhouse', 'My secret', 'After the', 'Tea circle', key]) {
         expect(all(d).contains(secret), isFalse, reason: secret);
       }
       s.close();

@@ -91,6 +91,21 @@ class ChatListScreen extends StatelessWidget {
               Expanded(child: Text('No connection. New messages come when you are online again.', style: TextStyle(fontSize: 13, color: AppColors.mute))),
             ]),
           ),
+        if (hub.alerts.undecided && hub.groups.isNotEmpty)
+          SoftCard(
+            key: const Key('alerts-offer'),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.notifications_none, color: AppColors.blue),
+                SizedBox(width: 12),
+                Expanded(child: Text('Turn on alerts? Your phone then shows "New message" while the app is closed. Never the words, and never who wrote.')),
+              ]),
+              OverflowBar(alignment: MainAxisAlignment.end, children: [
+                TextButton(key: const Key('alerts-no'), onPressed: () => tell(context, hub.alerts.set(false)), child: const Text('Not now')),
+                TextButton(key: const Key('alerts-yes'), onPressed: () => tell(context, hub.alerts.set(true), done: 'Alerts are on.'), child: const Text('Turn on')),
+              ]),
+            ]),
+          ),
         if (hub.halt != null) NoticeCard(hub.halt!, textKey: const Key('chat-halt'), icon: Icons.pause_circle_outline),
         if (hub.rules != null && s.state == ChatState.open)
           NoticeCard('Before you write, read the chat rules.',

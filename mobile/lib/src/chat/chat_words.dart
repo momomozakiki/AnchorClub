@@ -9,6 +9,8 @@ const chatNotice =
     'Your chats are kept only on this phone. If you lose it, change it or remove the app, they are gone, and the club can\'t bring them back.';
 const chatSecondPhone = 'Your old chats stay on your other phone. Save what you need before you stop using it.';
 const chatNever = 'The club never asks for your password or PIN.';
+const alertsAbout = 'Shows "New message" on this phone while the app is closed. Never the words, and never who wrote.';
+const alertsBlocked = 'Your phone doesn\'t let AnchorClub show notifications. Allow them in the phone\'s settings, under Apps.';
 const blockedWords = 'Message from somebody you blocked.';
 const unknownKind = 'Update the app to see this.';
 const missingWords = 'Some messages are missing here. They waited too long for this phone.';

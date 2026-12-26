@@ -63,6 +63,8 @@ void main() {
     expect(amy.store.messages(club).last.replyTo, id);
     bob.read(club);
     await until(() => bob.store.readToTell.isEmpty, 'read');
+    // Alerts: the address is kept, and nothing is offered while the club has no sender (supabase/tests/run_chat_alert_tests.sh has the rest).
+    expect(await SupabaseChatApi(amyClient).call('chat_alert_set', {'phone': amy.store.phoneId, 'address': 'a-number-at-google'}), {'ok': true, 'on': false});
     final seen = await SupabaseChatApi(amyClient).call('chat_seen', {'chat': club});
     expect((seen['people'] as List).cast<Map>().firstWhere((p) => p['id'] == bob.store.me)['read'], amy.store.group(club)!.lastNo);
 
