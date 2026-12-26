@@ -167,6 +167,8 @@ Rule tests on a throwaway local database (never the live project): `supabase/tes
 All logos and page pictures follow one colour theme, written down in [docs/brand/colours.md](docs/brand/colours.md).
 The News logo is `src/assets/news-logo.svg` (Three Blessings: Love, Peace and Joy around the Earth); the other
 ideas and the script that drew them are in `docs/brand/news-logo-ideas/`.
+The website's icon (browser tab, phone home screen) is the phone app's logo, Earth and heart anchor: `public/anchorclub-icon.svg`
+and the PNG sizes beside it. When it changes, give the files new names, or browsers go on showing the old one.
 
 ## Point transfers (phone app)
 Members can move points to each other by QR code in the Flutter phone app in `mobile/`.
