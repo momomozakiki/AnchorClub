@@ -144,8 +144,19 @@ def rules():
     check("the member said yes to the rules and can write", find(r"Record a voice message", 20), seen())
 
 
+def to_chat():
+    """The group's page, from wherever the app is."""
+    for _ in range(5):
+        here = " ".join(w for w, *_ in seen())
+        if "Record a voice message" in here or "Send voice message" in here: return
+        if re.search(r"\bChat$|\bHome\b", here):
+            press(r"\bChat$|^Chat\b", 5); press(r"^Tea circle", 20); time.sleep(1)
+        else:
+            shell("input keyevent 4"); time.sleep(1)
+
+
 def words():
-    press(r"Message$|^Message", 20, field=True); time.sleep(1)
+    press("", 20, field=True); time.sleep(1)
     write("Hello from a real app")
     check("Send shows", press(r"^Send$", 15), seen())
     check("the message is on the other phone", until(lambda: "Hello from a real app" in got()), got())
@@ -154,7 +165,7 @@ def words():
 
 
 def closed():
-    press(r"Message$|^Message", 20, field=True); time.sleep(1)
+    press("", 20, field=True); time.sleep(1)
     write("Closed right after Send")
     at = find(r"^Send$", 15)
     shell(f"input tap {at[0]} {at[1]}; am force-stop {APP}")
@@ -166,10 +177,10 @@ def closed():
 
 
 def offline():
-    press(r"\bChat$|^Chat\b", 30); press(r"Tea circle", 30)
+    to_chat()
     find(r"Record a voice message", 20)
     shell("svc wifi disable; svc data disable"); time.sleep(4)
-    press(r"Message$|^Message", 20, field=True); time.sleep(1)
+    press("", 20, field=True); time.sleep(1)
     write("Written without a connection")
     at = find(r"^Send$", 15)
     shell(f"input tap {at[0]} {at[1]}; am force-stop {APP}")
@@ -188,7 +199,7 @@ MIC = []
 
 
 def voice():
-    press(r"\bChat$|^Chat\b", 30); press(r"Tea circle", 30)
+    to_chat()
     at = find(r"Record a voice message", 20)
     MIC.append(at)
     tap(at); allow()
@@ -205,6 +216,7 @@ def voice():
 
 
 def call():
+    to_chat()
     before = len(kinds())
     tap(find(r"Record a voice message", 20) or MIC[0])
     time.sleep(5)
@@ -221,6 +233,7 @@ def call():
 
 
 def photo():
+    to_chat()
     adb("push", "mobile/assets/logo.png", "/sdcard/Pictures/anchor.png")
     shell("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(3)
     press(r"Send a photo or a document", 20); press(r"A photo from this phone", 10); time.sleep(4)
