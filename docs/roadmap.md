@@ -4,7 +4,8 @@
 an open legal question gets a switch and never blocks the rest, and Google Play and iPhone are last. Rules and details stay in their own files, and this
 page links to them. If another file gives a different order, this one wins.
 
-- **Being built now:** nothing. The owner asked to stop after stage 6, so stage 7 starts when the owner says so.
+- **Being built now:** stages 7, 8 and 12 to 16, on the owner's word of 26 December 2026, each on its own branch. Nothing of them is live. They go live
+  together, after one yes: [go-live-features.md](go-live-features.md).
 - **You** means the owner. Things only you can do are in [For the owner](#for-the-owner). They don't stop the building.
 - **Item numbers** (1 to 83) are listed under [Every item](#every-item).
 - **Google Play and every fee:** [google-play/](google-play/README.md).
@@ -19,10 +20,10 @@ page links to them. If another file gives a different order, this one wins.
 | [4. Member companies and their services](#stage-4-member-companies-and-their-services) | 3 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [5. Club rewards and partner offers](#stage-5-club-rewards-and-partner-offers) | 4 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [6. Introductions and deal records](#stage-6-introductions-and-deal-records) | 3, 4 | **Live since 26 December 2026.** The app's part comes with the next APK |
-| [7. Safety fixes](#stage-7-safety-fixes) | 2 | Not started |
+| [7. Safety fixes](#stage-7-safety-fixes) | 2 | **Built and tested,** not live |
 | [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | Not started |
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app and pausing the old project are left |
-| [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | Cloudflare is prepared on its own branch, not connected |
+| [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | Cloudflare is connected and follows `main`, as a test address. The own address and email are left |
 | [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | Not started |
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | Not started |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | Not started |
@@ -63,7 +64,7 @@ Found by reading the documents against the code on 26 December 2026. The feature
 
 | # | Missing | Seen in | Fixed in |
 |---|---|---|---|
-| 20 | A member with a temporary password can still move points by calling the database directly. The website and the app both ask for a new password first | the points functions don't look at `must_change_password` | 7 |
+| 20 | A member with a temporary password can still move points by calling the database directly | live until step 021 is run | 7, built |
 | 63 | The WhatsApp alert for a new sign-up is off | `.env.production`: `VITE_FORMSPREE_FORM_ID` is empty | 1, needs your Formspree account |
 | 5 | The privacy page says "Template for a demo" | `src/ui/pages.tsx` | 11 |
 
@@ -114,8 +115,9 @@ Found by reading the documents against the code on 26 December 2026. The feature
 ### Part B: Safe and ready for members
 #### Stage 7: Safety fixes
 - **Goal:** weak points 3, 4 and 6 are closed (2 is, and so is the app's half of 4). **In it:** 19, the database's half of 20, 21, the next free database step. **First:** 2.
+- **Built** on `claude/stage-7-safety-fixes-oyy7r4`: [safety-fixes.md](safety-fixes.md). Database step 021, app 0.8.0.
 - **You:** approve the step.
-- **Proof:** a test for each; a reset member can't use points before choosing a new password.
+- **Proof:** a test for each; a reset member can't use points before choosing a new password. **Passed on 26 December 2026** on a throwaway project.
 - **Why here:** they protect points too, so they shouldn't wait for chat.
 
 #### Stage 8: Two-step login for admins
@@ -129,17 +131,16 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Done on 26 December 2026:** the accounts were copied, the website uses Singapore, and the owner logged in ("Login ok and work"):
   [singapore-move.md](singapore-move.md).
 - **Never copy from Ireland again.** It would replace what was saved in Singapore.
-- **Left:** the new app on the phones (older ones still use Ireland); one password reset; pausing the old project after a quiet week, on your yes; the
-  database address in `public/_headers` on the Cloudflare branch.
+- **Left:** the new app on the phones (older ones still use Ireland); one password reset; pausing the old project after a quiet week, on your yes.
 - **Proof:** nobody has logged in to Ireland for a week, and it is paused.
 
 #### Stage 10: Own web address, new website host, email
 - **Goal:** weak point 5 is closed. **In it:** 24 to 26, 61. **First:** 9, and who owns the accounts (item 1).
-- **Ready:** the Cloudflare setup, the security headers and a check before each publish, on the branch
-  `claude/cloudflare-hosting-vgojgp`. Steps: [its guide](https://github.com/momomozakiki/AnchorClub/blob/claude/cloudflare-hosting-vgojgp/docs/cloudflare-hosting.md). When that branch is merged, link the file here instead.
-- **Can be done earlier:** parts A and B of the guide (connect, then test). **Careful:** the test address uses the real
+- **Done on 26 December 2026:** Cloudflare is connected and follows `main`, with the security headers and a check before each publish. Every merge
+  publishes to GitHub Pages (the live address) and to https://anchorclub.kbsim2004.workers.dev (a test address). Steps: [cloudflare-hosting.md](cloudflare-hosting.md).
+- **Can be done earlier:** part B of the guide, the tests on that address. **Careful:** it uses the real
   database, so anything saved there is really saved. Part C, the switch-over, waits for this stage.
-- **You:** buy or name the domain; say yes to Cloudflare as the host (free, and it can send the headers).
+- **You:** buy or name the domain; do part B; say yes to the switch-over.
 - **Before you buy the domain:** check that its nameservers (the setting that says who runs the address) can be moved to
   Cloudflare. The prepared setup needs that. If they can't, the guide names another Cloudflare product that works.
 - **Proof:** the site and its headers show on the new address; a real confirmation email arrives.
@@ -297,7 +298,8 @@ order by member_no;
 - It can't see step 007, go-live 3 or the version of the `admin-reset-password` function. Test one password reset for those, and look for the
   codes WELCOME10, SILVER5 and GOLD25 on Admin > Promo codes.
 - Run what is missing in the order in [topups.md](topups.md#going-live-owners-decision).
-- **Next free database step: 021** (checked on every branch). Each stage takes the next free number when it is built.
+- 021 adds no table. Its own last lines say whether it is there: [safety-fixes.md](safety-fixes.md#putting-it-live).
+- **Next free database step: 022** (checked on every branch). Each stage takes the next free number when it is built.
 
 ## Chat flows and rules, by stage
 
@@ -371,9 +373,9 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 16 | New logo on the website: the app's, Earth and heart anchor | earlier mockup plan `:188`, `public/anchorclub-icon.svg` | done with pull request 36 | - | 2 |
 | 17 | Pull requests don't run the unit tests | `.github/workflows/check.yml`, `tests/` | open, new | - | 2 |
 | 18 | Weak point 2: website Log out ends every login | `weak-points.md:9` | **live** 26 Dec 2026 | - | 4 |
-| 19 | Weak point 3: log registered and display name changes | `weak-points.md:10` | open, changed by `016` and D15 | 8 | 7 |
-| 20 | Weak point 4: forced new password, in the app and the database | `weak-points.md:11` | **app built**, in the next APK. Database open, wider | 9 | 4, 7 |
-| 21 | Weak point 6: login in the key store, Android backup off | `weak-points.md:13` | open | - | 7 |
+| 19 | Weak point 3: log registered and display name changes | `weak-points.md:10` | **built** in 021 | 8 | 7 |
+| 20 | Weak point 4: forced new password, in the app and the database | `weak-points.md:11` | **app built**, in the next APK. Database **built** in 021 | 9 | 4, 7 |
+| 21 | Weak point 6: login in the key store, Android backup off | `weak-points.md:13` | **built**, app 0.8.0 | - | 7 |
 | 22 | Two-step login for admins | `security-check:56-57`, `topups.md:58`, `weak-points.md:15` | open | 8 | 8 |
 | 23 | Region and project | `chat.md:364` | **decided** | 1, 8 | 9 |
 | 24 | Weak point 5: own web address and security headers | `weak-points.md:12`, `security-check:114-119` | open | 1 | 10 |
@@ -413,7 +415,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 58 | Calls, stories, public join links, bots | `other-apps.md:24`, `chat.md:33` | decided | - | Not planned |
 | 59 | Points inside a chat | `other-apps.md:24` | open | 2 | Not planned until a lawyer says yes |
 | 60 | Words kept on the server | `checks.md:103` | dropped | - | Not planned |
-| 61 | Move the website off GitHub Pages. Its rules don't allow running an online business or handling passwords, and our site has a login | new; `README.md:13,64-69`; branch `claude/cloudflare-hosting-vgojgp` | prepared, not connected | 24 | 10 |
+| 61 | Move the website off GitHub Pages. Its rules don't allow running an online business or handling passwords, and our site has a login | new; `README.md:13,64-69`; [cloudflare-hosting.md](cloudflare-hosting.md) | connected as a test address | 24 | 10 |
 | 62 | Paid database plan with automatic backups. The free plan has none and pauses after a quiet week | new; `README.md:182` | open | 23, you (US$25 a month) | 11 |
 | 63 | The WhatsApp alert for a new sign-up is off: the Formspree id is empty | new; `.env.production`, `src/data/notify.ts:11`, `README.md:5,15` | open | you | 1 |
 | 64 | Each Super Admin sets a points PIN | `topups.md:79` | open | 8 | 1 |

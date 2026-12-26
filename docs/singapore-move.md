@@ -102,7 +102,7 @@ another signature, remove the old app first: that only logs you out, as the app 
 | Place | What to change |
 |---|---|
 | `.env.production` | `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the publishable key). The website **and** `mobile/scripts/build_apk.ps1` read them from here |
-| Branch `claude/cloudflare-hosting-vgojgp` | `public/_headers` (twice in one line) and `tests/liveBuild.test.ts`. Its check stops the publish if they don't match |
+| Cloudflare, in `main` since pull request 36 | `public/_headers` (twice in one line) and `tests/liveBuild.test.ts`. Its check stops the publish if they don't match |
 | Phones | A new app version, built after the change. An app installed before it goes on using the **old** project |
 
 `docs/reviews/security-check-2026-12.md` names the old project too. That is history: leave it.
