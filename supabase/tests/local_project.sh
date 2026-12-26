@@ -1,4 +1,4 @@
-# Sourced by run_feature_tests.sh, run_company_tests.sh and run_reward_tests.sh: one throwaway project on this computer, built from
+# Sourced by run_feature_tests.sh, run_company_tests.sh, run_reward_tests.sh and run_introduction_tests.sh: one throwaway project on this computer, built from
 # Supabase's own programs: its Postgres, its login service and the API program it uses. Never touches a real project.
 #   start_project <name> <database port> <login port> <API port> <first line of schema.sql to leave out, or nothing>
 # The password and the key below are for these throwaway containers only.
