@@ -126,6 +126,18 @@ MyProfile profileFromRow(Map<String, dynamic>? r, [TwoStep? twoStep]) {
   );
 }
 
+/// Whether this member asked for their account to be deleted, and when the club may do it. [on]: asking is possible.
+typedef AccountClosing = ({bool on, DateTime? asked, DateTime? from, int points, bool staff});
+
+AccountClosing closingFrom(Object? answer) {
+  if (answer is! Map || answer['ok'] != true) {
+    final message = answer is Map ? _text(answer['message']) : '';
+    throw ClubError(message.isEmpty ? clubMessage(null) : message);
+  }
+  final asked = _time(answer['asked']), from = _time(answer['from']);
+  return (on: answer['on'] == true, asked: from == null ? null : asked, from: from, points: (answer['points'] as num?)?.toInt() ?? 0, staff: answer['staff'] == true);
+}
+
 /// News, offers and the member's own profile. Kept apart from PointsApi: nothing here moves points.
 /// Every call throws a [ClubError] when it can't answer.
 abstract class ClubApi {
@@ -139,6 +151,11 @@ abstract class ClubApi {
 
   /// Whether there is a newer app, and where the website is.
   Future<AppNews> appNews();
+
+  /// Asking for the account to be deleted (database step 032).
+  Future<AccountClosing> accountClosing();
+  Future<AccountClosing> askAccountClosing(String note);
+  Future<AccountClosing> stopAccountClosing();
 
   /// Two-step login: the phone with the codes is lost. A recovery code takes it away.
   Future<void> recoverTwoStep(String code);
@@ -217,6 +234,13 @@ class SupabaseClubApi implements ClubApi {
   Future<AppNews> appNews() => _run(() async => AppNews.parse(await client.rpc('app_newest', params: {'platform': platformName, 'build': appBuild})));
 
   @override
+  Future<AccountClosing> accountClosing() => _run(() async => closingFrom(await client.rpc('account_close_me')), notReady: closingOff);
+  @override
+  Future<AccountClosing> askAccountClosing(String note) => _run(() async => closingFrom(await client.rpc('account_close_ask', params: {'note': note})), notReady: closingOff);
+  @override
+  Future<AccountClosing> stopAccountClosing() => _run(() async => closingFrom(await client.rpc('account_close_stop')), notReady: closingOff);
+
+  @override
   Future<void> recoverTwoStep(String code) => _run(() async => savedValue(await client.rpc('two_step_recover', params: {'code': code}), 'codes_left'));
 
   @override
@@ -230,6 +254,7 @@ class SupabaseClubApi implements ClubApi {
           notReady: cardDesignsOff);
 }
 
+const closingOff = 'Asking here isn\'t switched on yet.';
 const displayNamesOff = 'Display names aren\'t switched on yet. Please try again later.';
 const cardDesignsOff = 'Card designs aren\'t switched on yet. Please try again later.';
 

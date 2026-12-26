@@ -21,6 +21,10 @@ class FakeClubApi implements ClubApi {
   /// The recovery code that is accepted. It leaves them to set two-step login up again.
   String recoveryCode = 'ABCD-2345';
 
+  /// Asking for the account to be deleted.
+  AccountClosing closing = (on: true, asked: null, from: null, points: 0, staff: false);
+  String? closingNote;
+
   /// Every call fails with this message while it is set.
   String? failure;
 
@@ -33,6 +37,25 @@ class FakeClubApi implements ClubApi {
   void _call(String name) {
     calls.add(name);
     if (failure != null) throw ClubError(failure!);
+  }
+
+  @override
+  Future<AccountClosing> accountClosing() async {
+    _call('accountClosing');
+    return closing;
+  }
+
+  @override
+  Future<AccountClosing> askAccountClosing(String note) async {
+    _call('askAccountClosing');
+    closingNote = note;
+    return closing = (on: closing.on, asked: DateTime.now(), from: DateTime.now().add(const Duration(days: 7)), points: closing.points, staff: closing.staff);
+  }
+
+  @override
+  Future<AccountClosing> stopAccountClosing() async {
+    _call('stopAccountClosing');
+    return closing = (on: closing.on, asked: null, from: null, points: closing.points, staff: closing.staff);
   }
 
   @override

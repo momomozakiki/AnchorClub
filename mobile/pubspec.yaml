@@ -1,7 +1,7 @@
 name: anchorclub_mobile
 description: "AnchorClub phone app: points, chat, News and offers for members."
 publish_to: 'none'
-version: 0.17.0+18
+version: 0.18.0+19
 
 environment:
   sdk: ^3.14.3

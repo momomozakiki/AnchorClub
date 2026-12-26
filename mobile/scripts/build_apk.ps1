@@ -1,10 +1,11 @@
-# Builds, inspects and stages the AnchorClub Android APK.
+# Builds, inspects and stages the AnchorClub Android APK. With -Bundle: the .aab file for Google Play instead (docs/google-play).
 # Java, the Android SDK and the caches are private to this project, because other projects
 # on the same PC pin other versions; nothing machine-wide is changed.
 [CmdletBinding()]
 param(
     [string]$ToolsRoot = "$env:USERPROFILE\develop\anchorclub-android",
-    [string]$KeyFolder = "$env:USERPROFILE\develop\anchorclub-key"
+    [string]$KeyFolder = "$env:USERPROFILE\develop\anchorclub-key",
+    [switch]$Bundle
 )
 
 Set-StrictMode -Version Latest
@@ -70,7 +71,7 @@ function Find-TextInApk([string]$ApkPath, [string[]]$Needles) {
     $zip = [System.IO.Compression.ZipFile]::OpenRead($ApkPath)
     try {
         foreach ($entry in $zip.Entries) {
-            if ($entry.FullName -cnotmatch '^lib/([^/]+)/libapp\.so$') { continue }
+            if ($entry.FullName -cnotmatch '^(?:base/)?lib/([^/]+)/libapp\.so$') { continue }    # in a bundle it is under "base"
             $abi = $Matches[1]
             $buffer = New-Object System.IO.MemoryStream
             $stream = $entry.Open()
@@ -80,6 +81,22 @@ function Find-TextInApk([string]$ApkPath, [string[]]$Needles) {
             $found = @(foreach ($needle in $Needles) { $text.IndexOf($needle, [System.StringComparison]::Ordinal) -ge 0 })
             New-Object PSObject -Property @{ Abi = $abi; Found = $found }
         }
+    }
+    finally { $zip.Dispose() }
+}
+
+function Get-BundleManifest([string]$BundlePath) {
+    # A bundle's manifest isn't plain text, but its words are in it as they are.
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($BundlePath)
+    try {
+        $entry = $zip.GetEntry('base/manifest/AndroidManifest.xml')
+        if ($null -eq $entry) { throw 'No base/manifest/AndroidManifest.xml in the bundle.' }
+        $buffer = New-Object System.IO.MemoryStream
+        $stream = $entry.Open()
+        try { $stream.CopyTo($buffer) } finally { $stream.Dispose() }
+        return [System.Text.Encoding]::GetEncoding(28591).GetString($buffer.ToArray())
     }
     finally { $zip.Dispose() }
 }
@@ -107,6 +124,7 @@ $sdk = Join-Path $tools 'sdk'
 $buildTools = Join-Path $sdk 'build-tools\36.0.0'
 $aapt2 = Join-Path $buildTools 'aapt2.exe'
 $apksigner = Join-Path $buildTools 'apksigner.bat'
+$keytool = Join-Path $jdk 'bin\keytool.exe'
 $envFile = Join-Path $repo '.env.production'
 
 $flutterVersion = Get-FvmFlutterVersion (Get-Content -LiteralPath (Join-Path $mobile '.fvmrc') -Raw)
@@ -138,8 +156,9 @@ $versionName, $versionCode = $version.Split('+')
 $settings = Get-SupabaseSettings (Get-Content -LiteralPath $envFile)
 
 $dist = Join-Path $mobile 'dist'
-$stableApk = Join-Path $dist 'anchorclub-android.apk'
-$versionedApk = Join-Path $dist "anchorclub-android-$version.apk"
+$kind = if ($Bundle) { 'aab' } else { 'apk' }
+$stableApk = Join-Path $dist "anchorclub-android.$kind"
+$versionedApk = Join-Path $dist "anchorclub-android-$version.$kind"
 Assert-VersionNotBuilt $versionedApk
 
 # Chat alerts need the club's Firebase file (docs/chat-alerts.md). Without it the app is built all the same, without alerts.
@@ -171,36 +190,50 @@ try {
     }
 
     # Removed first, so a leftover APK can never be inspected and shipped as this build.
-    $builtApk = Join-Path $mobile 'build\app\outputs\flutter-apk\app-release.apk'
+    $builtApk = Join-Path $mobile $(if ($Bundle) { 'build\app\outputs\bundle\release\app-release.aab' } else { 'build\app\outputs\flutter-apk\app-release.apk' })
     if (Test-Path -LiteralPath $builtApk) { Remove-Item -LiteralPath $builtApk -Force }
 
     Push-Location -LiteralPath $mobile
     try {
         Invoke-Native 'flutter build' {
-            & $flutter build apk --release "--dart-define=SUPABASE_URL=$($settings.Url)" "--dart-define=SUPABASE_KEY=$($settings.Key)"
+            & $flutter build $(if ($Bundle) { 'appbundle' } else { 'apk' }) --release "--dart-define=SUPABASE_URL=$($settings.Url)" "--dart-define=SUPABASE_KEY=$($settings.Key)"
         }
     }
     finally { Pop-Location }
     if (-not (Test-Path -LiteralPath $builtApk)) { throw "The build finished but $builtApk is not there." }
 
-    $badging = (Invoke-Native 'aapt2 dump badging' { & $aapt2 dump badging $builtApk }) -join "`n"
-    $expected = "package: name='club.anchorclub.anchorclub_mobile' versionCode='$versionCode' versionName='$versionName'"
-    $package = [regex]::Match($badging, '(?m)^package:[^\r\n]*').Value
-    if (-not $package.StartsWith($expected)) {
-        throw "Wrong package or version in the APK.`n  expected: $expected`n  found:    $package"
+    if ($Bundle) {
+        $manifest = Get-BundleManifest $builtApk
+        foreach ($word in @('club.anchorclub.anchorclub_mobile', $versionName)) {
+            if ($manifest.IndexOf($word, [System.StringComparison]::Ordinal) -lt 0) { throw "The bundle's manifest doesn't hold '$word'." }
+        }
+        Write-Host "Package and version: OK ($version)"
+        $signers = @(Invoke-Native 'keytool -printcert' { & $keytool -printcert -jarfile $builtApk } | Where-Object { $_ -match '^\s*(Owner|SHA256):' })
+        if ($signers.Count -eq 0) { throw 'The bundle is not signed.' }
+        $signers | ForEach-Object { Write-Host $_ }
+        # Google Play never takes the debug key, and the key of the first upload is the one members' phones expect for good.
+        if ($signers -match 'CN=Android Debug') { throw 'Signed with the Android debug key. Make the club''s own key first: scripts\make_key.ps1 (docs\first-member-app.md).' }
     }
-    Write-Host "Package and version: OK ($version)"
+    else {
+        $badging = (Invoke-Native 'aapt2 dump badging' { & $aapt2 dump badging $builtApk }) -join "`n"
+        $expected = "package: name='club.anchorclub.anchorclub_mobile' versionCode='$versionCode' versionName='$versionName'"
+        $package = [regex]::Match($badging, '(?m)^package:[^\r\n]*').Value
+        if (-not $package.StartsWith($expected)) {
+            throw "Wrong package or version in the APK.`n  expected: $expected`n  found:    $package"
+        }
+        Write-Host "Package and version: OK ($version)"
 
-    $certs = @(Invoke-Native 'apksigner verify' { & $apksigner verify --print-certs $builtApk })
-    $signers = @($certs | Where-Object { $_ -match 'certificate DN:' })
-    if ($signers.Count -eq 0) { throw 'apksigner passed but printed no signer line.' }
-    $signers | ForEach-Object { Write-Host $_ }
-    # A warning, not a failure, so the same script keeps working once there is a real release key.
-    if ($signers -match 'CN=Android Debug') { Write-Warning 'test build only: signed with the Android debug key.' }
+        $certs = @(Invoke-Native 'apksigner verify' { & $apksigner verify --print-certs $builtApk })
+        $signers = @($certs | Where-Object { $_ -match 'certificate DN:' })
+        if ($signers.Count -eq 0) { throw 'apksigner passed but printed no signer line.' }
+        $signers | ForEach-Object { Write-Host $_ }
+        # A warning, not a failure, so the same script keeps working once there is a real release key.
+        if ($signers -match 'CN=Android Debug') { Write-Warning 'test build only: signed with the Android debug key.' }
+    }
 
     # The app shows "missing config" without these, and a build succeeds even if they were left out.
     $results = @(Find-TextInApk $builtApk @($settings.Url, $settings.Key))
-    if ($results.Count -eq 0) { throw 'No lib/<abi>/libapp.so in the APK.' }
+    if ($results.Count -eq 0) { throw 'No lib/<abi>/libapp.so in the build.' }
     $words = @{ $true = 'found'; $false = 'not found' }
     foreach ($result in $results) {
         Write-Host "$($result.Abi): URL $($words[$result.Found[0]]), key $($words[$result.Found[1]])"
@@ -221,7 +254,7 @@ try {
     Write-Host ''
     Write-Host "Version: $version"
     Write-Host "Commit:  $commit"
-    Write-Host "APK:     $stableApk"
+    Write-Host "File:    $stableApk"
     Write-Host ('Size:    {0:N1} MB' -f ($size / 1MB))
     Write-Host "SHA-256: $hash"
 }

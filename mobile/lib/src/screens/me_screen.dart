@@ -13,6 +13,7 @@ import '../server_message.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_parts.dart';
+import 'close_account_screen.dart';
 import 'update_screen.dart';
 
 /// The Me tab: who is signed in, and their settings in sections.
@@ -203,6 +204,11 @@ class MeScreen extends StatelessWidget {
               title: 'Log out everywhere',
               subtitle: 'For a lost phone',
               onTap: () => _everywhere(context)),
+          MenuRow(
+              key: const Key('close-account'),
+              icon: Icons.person_remove_outlined,
+              title: 'Delete my account',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CloseAccountScreen(page: data.appNews.page('delete-account'))))),
         ]),
         ..._section('About', [
           MenuRow(

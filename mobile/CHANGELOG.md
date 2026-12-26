@@ -2,6 +2,16 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.18.0+19] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Me: "Delete my account". It asks the club. For 7 days the member can take it back. Google Play asks for such a way.
+- `scripts\build_apk.ps1 -Bundle` makes the `.aab` file that Google Play wants, with the same checks as the APK.
+
+### Needs
+- Database step `032_close_account.sql`. Until then the page points to the website.
+
 ## [0.17.0+18] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 
