@@ -12,7 +12,9 @@ import { validatePasswordChange, validateRegistration, type PasswordChangeInput,
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, ElementCoin, Field, MemberElement, MembershipBadge, PasswordField } from './kit'
 import { ColumnsDialog, HeadCell } from './memberTable'
+import type { Business } from '../domain/introductions'
 import type { MyRewards } from './nav'
+import { waitingText } from '../domain/introductions'
 import { pinProblem } from '../domain/rewards'
 import { OfferTabs, RewardsHomeCard } from './rewards'
 import { MemberDetails, StatusTag } from './memberDetails'
@@ -24,7 +26,7 @@ import skyWide from '../assets/sky-wide.webp'
 
 type Go = (path: string) => void
 
-export function Home({ go, me, mine }: { go: Go; me: Profile | null; mine?: MyRewards }) {
+export function Home({ go, me, mine, business }: { go: Go; me: Profile | null; mine?: MyRewards; business?: Business }) {
   return (
     <div className="space-y-10">
       <section className="relative isolate overflow-hidden rounded-3xl bg-[#1b5fbf] text-white shadow-sm">
@@ -56,6 +58,15 @@ export function Home({ go, me, mine }: { go: Go; me: Profile | null; mine?: MyRe
             <p className="mt-1 text-sm text-slate-600">Need a lawyer, a builder or a caterer? Ask a member first.</p>
           </div>
           <Button onClick={() => go('/companies')}>Find a company</Button>
+        </Card>
+      )}
+      {me && (can(me, 'introductions.use') || !!business?.introductions || !!business?.deals) && (
+        <Card className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold">Introductions</h2>
+            <p className="mt-1 text-sm text-slate-600">{business?.introductions || business?.deals ? waitingText(business) : 'Know two members who should meet? Introduce them.'}</p>
+          </div>
+          <Button onClick={() => go(!business?.introductions && business?.deals ? '/deals' : '/introductions')}>{business?.introductions || business?.deals ? 'Have a look' : 'Open'}</Button>
         </Card>
       )}
       {me && (seesRewards(me) || !!mine?.open) && <RewardsHomeCard open={mine?.open ?? 0} />}
@@ -1044,9 +1055,9 @@ export function Privacy() {
       <h1 className="text-2xl font-bold">Privacy notice</h1>
       <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
       <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
-      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, the companies you choose to list, and the time you gave consent.</p>
+      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, the companies you choose to list, the introductions and deals you take part in, and the time you gave consent.</p>
       <p><b>Why.</b> To create and manage your membership, show you the offers for your element, and contact you about your membership. We use nationality only to count members by country (membership statistics). Our lawful basis is your consent, given when you register.</p>
-      <p><b>Who sees it.</b> Our staff; for a company you list, every approved member, who sees only what you typed about that company; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
+      <p><b>Who sees it.</b> Our staff; for a company you list, every approved member, who sees only what you typed about that company; for an introduction, the other member, who sees the contact details you typed for it only after both of you said yes; for a deal you record, the other member in it and our staff who handle deals; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
       <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
       <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
     </Card>

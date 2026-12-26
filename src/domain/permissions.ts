@@ -15,7 +15,7 @@ export const groupLabel: Record<PermGroup, string> = {
   members: 'Members (Clients page)',
   points: 'Points',
   news: 'News',
-  companies: 'Member companies',
+  companies: 'Companies, introductions and deals',
   promos: 'Offers and rewards',
   settings: 'Settings',
 }
@@ -23,7 +23,7 @@ export const groupLabel: Record<PermGroup, string> = {
 type Defaults = { super_admin: boolean; admin: boolean; member: boolean }
 const d = (super_admin: boolean, admin: boolean, member: boolean): Defaults => ({ super_admin, admin, member })
 
-/** The 36 permissions, in the order the Permissions page shows them. A key is never renamed. */
+/** The 40 permissions, in the order the Permissions page shows them. A key is never renamed. */
 export const PERMISSIONS = [
   { key: 'clients.view', group: 'members', label: 'See the Clients list and member details', defaults: d(true, true, false) },
   { key: 'clients.export', group: 'members', label: 'Export the Clients list as a CSV file', defaults: d(true, true, false) },
@@ -52,6 +52,10 @@ export const PERMISSIONS = [
   { key: 'news.edit', group: 'news', label: 'Edit, pin or delete news', defaults: d(true, true, false) },
   { key: 'companies.use', group: 'companies', label: 'See member companies and list their own', defaults: d(true, true, true) },
   { key: 'companies.check', group: 'companies', label: 'Check member companies: approve, send back or take down', defaults: d(true, true, false) },
+  { key: 'introductions.use', group: 'companies', label: 'Introduce two members, or ask to be introduced', defaults: d(true, true, true) },
+  { key: 'introductions.manage', group: 'companies', label: 'See every introduction, introduce members for the club, or stop one', defaults: d(true, true, false) },
+  { key: 'deals.use', group: 'companies', label: 'Record a deal with a member they were introduced to', defaults: d(true, true, true) },
+  { key: 'deals.manage', group: 'companies', label: 'See every deal and its amount, and note commission and invoices', defaults: d(true, false, false) },
   { key: 'promos.manage', group: 'promos', label: 'See, add and turn promo codes on or off, and choose their elements', defaults: d(true, true, false) },
   { key: 'offers.use', group: 'promos', label: 'Use promo codes for their element on My offers', defaults: d(true, true, true) },
   { key: 'rewards.use', group: 'promos', label: 'Swap points for club rewards', defaults: d(true, true, true) },

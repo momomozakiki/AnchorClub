@@ -4,6 +4,7 @@ import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/
 import type { FeatureSwitch } from '../domain/features'
 import { defaultPermissions, PERMISSION_KEYS, roleOf, type PermissionGrid, type PermissionKey } from '../domain/permissions'
 import { supabaseCompanies } from './supabaseCompanies'
+import { supabaseIntroductions } from './supabaseIntroductions'
 import { askPoints, supabaseRewards } from './supabaseRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
@@ -80,6 +81,7 @@ export function makeSupabaseBackend(): Backend {
   return {
     ...supabaseCompanies(sb),
     ...supabaseRewards(sb),
+    ...supabaseIntroductions(sb),
     mode: 'supabase',
     async currentProfile() {
       const { data } = await sb.auth.getUser()

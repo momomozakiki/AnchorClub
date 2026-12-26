@@ -25,6 +25,8 @@ export const FEATURES: { key: string; label: string; about: string; permission: 
   { key: 'companies', label: 'Member companies', about: "Members can't see or list companies. Staff can still check them.", permission: 'companies.use' },
   { key: 'club_rewards', label: 'Club rewards', about: 'Nobody can swap points for a club reward. A reward somebody already has can still be used.', permission: 'rewards.use' },
   { key: 'partner_offers', label: 'Partner offers', about: "Nobody can swap points for a partner's offer. An offer somebody already has can still be used.", permission: 'partner_offers.use' },
+  { key: 'introductions', label: 'Introductions', about: "Nobody can start an introduction or say yes to one. Members who have met still see each other's details.", permission: 'introductions.use' },
+  { key: 'deal_records', label: 'Deal records', about: "Members can't record new deals. Old records are kept and can still be confirmed or corrected.", permission: 'deals.use' },
 ]
 
 /** The feature a permission belongs to, or null when no switch turns it off. */
@@ -39,6 +41,11 @@ export const opensNews = (me: Holder) => seesNews(me) || can(me, 'news.post') ||
 export const seesCompanies = (me: Holder) => can(me, 'companies.use')
 /** Staff who check companies keep the page while it is off for members. */
 export const opensCompanies = (me: Holder) => seesCompanies(me) || can(me, 'companies.check')
+
+type Business = { any: boolean }
+/** Introductions and deals stay for staff, and for whoever has one already, while they are turned off. */
+export const opensIntroductions = (me: Holder, mine?: Business) => can(me, 'introductions.use') || can(me, 'introductions.manage') || !!mine?.any
+export const opensDeals = (me: Holder, mine?: Business) => can(me, 'deals.use') || can(me, 'deals.manage') || !!mine?.any
 
 /** Something to swap points for: from the club, from partners, or both. */
 export const seesRewards = (me: Holder) => can(me, 'rewards.use') || can(me, 'partner_offers.use')

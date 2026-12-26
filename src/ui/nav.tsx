@@ -1,4 +1,5 @@
-import { opensCompanies, opensNews, opensRewards, seesOffers } from '../domain/features'
+import { opensCompanies, opensDeals, opensIntroductions, opensNews, opensRewards, seesOffers } from '../domain/features'
+import type { Business } from '../domain/introductions'
 import type { Counter } from '../domain/rewards'
 import { can, settingsKeys } from '../domain/permissions'
 import type { ReactNode } from 'react'
@@ -12,8 +13,8 @@ import { MembershipBadge } from './kit'
 type IconName = 'home' | 'news' | 'companies' | 'offers' | 'clients' | 'promos' | 'settings' | 'logout' | 'profile'
 /** dot: something new; its words are for screen readers. */
 type NavItem = { href: string; label: string; short: string; icon: IconName; active: (path: string) => boolean; dot?: string | false }
-/** What the menu marks with a red dot. companies: how many wait for this person's check. */
-export type Dots = { news?: boolean; companies?: number }
+/** What the menu marks with a red dot. companies: how many wait for this person's check. business: their introductions and deals. */
+export type Dots = { news?: boolean; companies?: number; business?: Business }
 /** What this member still has to use, and whether they confirm other people's codes. */
 export type MyRewards = { open: number; counter: Counter }
 
@@ -22,7 +23,8 @@ function navItems(me: Profile, dots: Dots = {}, mine?: MyRewards): { main: NavIt
     { href: '#', label: 'Home', short: 'Home', icon: 'home', active: (p) => p === '/' },
     // Gone while the feature is off (Settings > Features).
     ...(opensNews(me) ? [{ href: '#news', label: 'News & Affairs', short: 'News', icon: 'news', active: (p: string) => p === '/news', dot: dots.news && 'new posts' } as NavItem] : []),
-    ...(opensCompanies(me) ? [{ href: '#companies', label: 'Member companies', short: 'Companies', icon: 'companies', active: (p: string) => p.startsWith('/companies'), dot: !!dots.companies && 'waiting for a check' } as NavItem] : []),
+    // One place for doing business with each other, with a tab for each part that is on.
+    ...businessItem(me, dots),
     // One place for both kinds of offers, with a tab for each: those that take points, and the promo codes.
     ...(opensRewards(me, mine) ? [{ href: '#rewards', label: seesOffers(me) ? 'Rewards and offers' : 'Rewards', short: 'Rewards', icon: 'offers', active: (p: string) => p.startsWith('/rewards') || p === '/account' } as NavItem]
       : seesOffers(me) ? [{ href: '#account', label: 'My offers', short: 'Offers', icon: 'offers', active: (p: string) => p === '/account' } as NavItem] : []),
@@ -34,6 +36,15 @@ function navItems(me: Profile, dots: Dots = {}, mine?: MyRewards): { main: NavIt
     ...(settingsKeys.some((k) => can(me, k)) ? [{ href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p: string) => ['/admin/settings', '/admin/features', '/admin/permissions', '/admin/reasons'].includes(p) } as NavItem] : []),
   ]
   return { main, admin }
+}
+
+function businessItem(me: Profile, { companies, business }: Dots): NavItem[] {
+  const intro = opensIntroductions(me, business), deals = opensDeals(me, business)
+  if (!opensCompanies(me) && !intro && !deals) return []
+  const href = opensCompanies(me) ? '#companies' : intro ? '#introductions' : '#deals'
+  const label = opensCompanies(me) ? (intro ? 'Companies and introductions' : 'Member companies') : intro ? 'Introductions' : 'Deals'
+  return [{ href, label, short: opensCompanies(me) ? 'Companies' : label, icon: 'companies', active: (p) => /^\/(companies|introductions|deals)/.test(p),
+    dot: !!companies ? 'waiting for a check' : (business?.introductions || business?.deals) ? 'waiting for your answer' : false }]
 }
 
 const iconPaths: Record<IconName, ReactNode> = {

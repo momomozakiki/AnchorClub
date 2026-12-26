@@ -4,7 +4,10 @@ import type { Profile } from '../data/types'
 import { contactWays, fieldCounts, fieldLabels, searchCompanies, type CompanyContent, type CompanyField, type ListedCompany, type OpenedCompany } from '../domain/companies'
 import { seesCompanies } from '../domain/features'
 import { can } from '../domain/permissions'
+import type { Business } from '../domain/introductions'
+import { BusinessTabs } from './businessTabs'
 import { CompanyChecks } from './companyChecks'
+import { AskIntroduction } from './introductions'
 import { Alert, Button, Card } from './kit'
 import { MyCompanies } from './myCompanies'
 
@@ -13,7 +16,7 @@ const link = 'text-sm font-semibold text-brand-700 underline'
 
 /** #companies and the pages under it: the list, one company, my own, and the staff's check. What was typed in the
  *  search stays while a company is open, because this stays on the page. */
-export function CompaniesPage({ me, path, waiting }: { me: Profile; path: string; waiting: number }) {
+export function CompaniesPage({ me, path, waiting, business }: { me: Profile; path: string; waiting: number; business?: Business }) {
   const [q, setQ] = useState('')
   const [field, setField] = useState('')
   const part = path.split('/')[2] ?? ''
@@ -21,9 +24,10 @@ export function CompaniesPage({ me, path, waiting }: { me: Profile; path: string
 
   if (part === 'check') return checks ? <CompanyChecks /> : <p>You don't have permission to open this page.</p>
   if (part === 'mine' && seesCompanies(me)) return <MyCompanies />
-  if (part && seesCompanies(me)) return <OneCompany key={part} id={part} />
+  if (part && seesCompanies(me)) return <OneCompany key={part} id={part} me={me} />
   return (
     <div className="space-y-6">
+      <BusinessTabs me={me} business={business} on="companies" />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Member companies</h1>
@@ -97,7 +101,7 @@ export function FieldTags({ keys, fields }: { keys: string[]; fields: CompanyFie
   )
 }
 
-function OneCompany({ id }: { id: string }) {
+function OneCompany({ id, me }: { id: string; me: Profile }) {
   const [data, setData] = useState<{ fields: CompanyField[]; company: OpenedCompany } | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => { backend.openCompany(id).then(setData).catch((e) => setErr((e as Error).message)) }, [id])
@@ -108,6 +112,7 @@ function OneCompany({ id }: { id: string }) {
       {!data && !err && <p className="text-slate-500">Loading…</p>}
       {data?.company.mine && <Alert kind="info">This is your company, as members see it. <a href="#companies/mine" className="font-semibold underline">Change it</a></Alert>}
       {data && <Card><CompanyView c={data.company} fields={data.fields} heading={(t) => <h1 className="text-2xl font-bold break-words">{t}</h1>} /></Card>}
+      {data && <AskIntroduction me={me} company={data.company} />}
     </div>
   )
 }

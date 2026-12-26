@@ -10,6 +10,7 @@ import { makeTempPassword } from '../domain/tempPassword'
 import { sortNews, validateNews } from '../domain/news'
 import { stockError, topUpError } from '../domain/topups'
 import { demoCompanies, demoCompanyList, type DemoCompany } from './demoCompanies'
+import { demoIntroductions, type DemoBusiness } from './demoIntroductions'
 import { demoRewards, demoRewardsData, type DemoRewards } from './demoRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
@@ -37,6 +38,8 @@ interface Db {
   companies?: DemoCompany[]
   /** Rewards, partner offers and the reasons for giving points (database step 019). Optional for the same reason. */
   rewardsDesk?: DemoRewards
+  /** Introductions and deal records (database step 020). Optional for the same reason. */
+  business?: DemoBusiness
 }
 
 // v3: the element is the membership tier and promo codes list their elements (database step 015).
@@ -168,6 +171,7 @@ const desk = {
 export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
   ...demoCompanies<Db>(desk),
   ...demoRewards<Db>({ ...desk, async passwordFits(db, id, password) { return db.users.find((x) => x.id === id)?.passwordHash === await hash(password) } }),
+  ...demoIntroductions<Db>({ ...desk, byCard(db, no) { const u = db.users.find((x) => x.memberNo === no); return u ? desk.owner(db, u.id) : null } }),
   mode: 'demo',
   async currentProfile() {
     const db = await load()
