@@ -86,6 +86,8 @@ export interface ChatCareBackend {
   // Database step 027. Null when it isn't there yet.
   chatTrial(): Promise<ChatTrial | null>
   setChatTrial(on: boolean): Promise<void>
+  /** Do club chats stay on the phone of somebody who leaves the staff (step 030)? Null before that step. Pass a value to change it. */
+  chatStaffKeep(keep?: boolean): Promise<boolean | null>
   /** By Earth Card ID No. Returns the member's name. */
   addToChatTrial(card: number): Promise<string>
   takeOffChatTrial(person: string): Promise<void>

@@ -42,6 +42,10 @@ export function supabaseChat(sb: SupabaseClient): ChatCareBackend {
       return data as { ready: boolean; trouble: string | null }
     },
     async chatTrial() { return (await askPoints(sb, 'chat_trial_get')) as unknown as ChatTrial | null },
+    async chatStaffKeep(keep) {
+      if (keep === undefined) return ((await askPoints(sb, 'chat_staff_keep', {}))?.keep ?? null) as boolean | null
+      return (await must('chat_staff_keep', { keep })).keep as boolean
+    },
     async setChatTrial(on) { await must('chat_trial_set', { turn_on: on }) },
     async addToChatTrial(card) { return (await must('chat_trial_add', { card })).name as string },
     async takeOffChatTrial(person) { await must('chat_trial_remove', { person }) },

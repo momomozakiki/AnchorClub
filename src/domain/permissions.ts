@@ -65,6 +65,7 @@ export const PERMISSIONS = [
   { key: 'rewards.confirm', group: 'promos', label: 'Confirm rewards at the counter, or cancel one and give its points back', defaults: d(true, true, false) },
   { key: 'chat.use', group: 'chat', label: 'Use chat in the phone app', defaults: d(true, true, true) },
   { key: 'chat.open_groups', group: 'chat', label: 'Open chat groups and choose who is in them', defaults: d(true, true, false) },
+  { key: 'chat.direct', group: 'chat', label: 'Read and answer the club chat, and write to one person', defaults: d(true, true, false) },
   { key: 'chat.moderate', group: 'chat', label: 'Handle chat reports, remove messages and stop somebody from writing', defaults: d(true, true, false) },
   { key: 'chat.settings', group: 'chat', label: 'Change the chat rules and the contact, and pause all chat', defaults: d(true, false, false) },
   { key: 'settings.whatsapp', group: 'settings', label: 'Business WhatsApp number', defaults: d(true, true, false) },

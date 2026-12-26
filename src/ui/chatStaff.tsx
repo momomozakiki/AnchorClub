@@ -233,6 +233,7 @@ function Settings({ run, busy, setMsg }: PartProps) {
           {s.paused ? 'Turn chat on again' : 'Pause all chat'}</Button>
       </Card>
       <Trial run={run} busy={busy} />
+      <FormerStaff run={run} busy={busy} />
       <Alerts run={run} busy={busy} />
       <form onSubmit={save}><Card className="space-y-4 !p-5">
         <h2 className="text-lg font-semibold">Chat rules and contact</h2>
@@ -244,6 +245,25 @@ function Settings({ run, busy, setMsg }: PartProps) {
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
       </Card></form>
     </section>
+  )
+}
+
+/** What stays on the phone of somebody who leaves the staff. Shows nothing while the database doesn't have it. */
+function FormerStaff({ run, busy }: Pick<PartProps, 'run' | 'busy'>) {
+  const [keep, setKeep] = useState<boolean | null>(null)
+  useEffect(() => { backend.chatStaffKeep().then(setKeep).catch(() => {}) }, [])
+  if (keep === null) return null
+  const turn = async () => {
+    if (!keep && !confirm('Let people who leave the staff keep the club chats they had?')) return
+    let now = keep
+    if (await run(async () => { now = (await backend.chatStaffKeep(!keep)) ?? keep }, keep ? 'From now on these chats go from their phone.' : 'From now on these chats stay on their phone.')) setKeep(now)
+  }
+  return (
+    <Card className="space-y-3 !p-5">
+      <h2 className="text-lg font-semibold">When somebody leaves the staff</h2>
+      <p className="text-sm text-slate-600">{keep ? 'Club chats and one-to-one chats with members stay on their phone. Nothing new reaches them.' : 'Club chats and one-to-one chats with members go from their phone, the next time it connects.'}</p>
+      <Button variant="ghost" disabled={busy} onClick={turn}>{keep ? 'Take them from the phone instead' : 'Let them keep them'}</Button>
+    </Card>
   )
 }
 
