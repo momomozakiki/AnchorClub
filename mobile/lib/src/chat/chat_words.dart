@@ -1,12 +1,15 @@
 import 'chat_hub.dart';
 import 'chat_store.dart';
 
+const reportReasons = {'rude': 'Rude or hurtful', 'spam': 'Spam or a scam', 'unsuitable': 'Not suitable for the club', 'other': 'Something else'};
+
 /// The fixed lines of chat, and how a message reads in one line.
 
 const chatNotice =
     'Your chats are kept only on this phone. If you lose it, change it or remove the app, they are gone, and the club can\'t bring them back.';
 const chatSecondPhone = 'Your old chats stay on your other phone. Save what you need before you stop using it.';
 const chatNever = 'The club never asks for your password or PIN.';
+const blockedWords = 'Message from somebody you blocked.';
 const unknownKind = 'Update the app to see this.';
 const missingWords = 'Some messages are missing here. They waited too long for this phone.';
 
@@ -20,6 +23,7 @@ extension ChatWords on ChatHub {
   String lineOf(ChatMessage m) => switch (m) {
         ChatMessage(goneBy: 'staff') => 'Message removed by staff',
         ChatMessage(goneBy: _?) => 'Message deleted',
+        ChatMessage(:final sender) when isBlocked(sender) => blockedWords,
         ChatMessage(kind: 'gap') => missingWords,
         ChatMessage(kind: 'system') => m.body ?? 'A member closed their account',
         ChatMessage(isUnknown: true) => unknownKind,
@@ -34,12 +38,13 @@ extension ChatWords on ChatHub {
   }
 
   /// Why the member can't write in this group, or null. The server checks again.
-  String? whyNot(ChatGroup g, {required bool staff}) => switch (g.state) {
+  String? whyNot(ChatGroup g) => switch (g.state) {
         'left' => 'You left this group. What is on this phone stays.',
         'removed' => 'You are not in this group any more. What is on this phone stays.',
         'over' => 'This group is gone. What is on this phone stays.',
         'closed' => 'This group is closed.',
-        _ when g.who == 'staff' && !staff => 'Only staff can write here.',
+        _ when halt != null => halt,
+        _ when g.who == 'staff' && !rights.staff => 'Only staff can write here.',
         _ => null,
       };
 }

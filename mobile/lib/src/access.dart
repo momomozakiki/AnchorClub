@@ -1,3 +1,4 @@
+import 'chat/chat_hub.dart' show ChatRights, noChatRights;
 import 'points_api.dart';
 
 /// What the signed-in person can do right now, and why not. The one place for these rules, so the
@@ -41,7 +42,10 @@ class Access {
 
   /// Only from a server that sends its list: one from before that has no chat.
   bool get hasChat => me['permissions'] is List && perms.can('chat.use');
-  bool get canOpenGroups => hasChat && perms.can('chat.open_groups');
+  /// What this person may do in chat besides writing.
+  ChatRights get chatRights => me['permissions'] is List
+      ? (staff: isAdmin, openGroups: hasChat && perms.can('chat.open_groups'), moderate: perms.can('chat.moderate'), settings: perms.can('chat.settings'), names: isSuperAdmin)
+      : noChatRights;
 
   static const notOpen = 'This is turned off by the club for now.';
   static const sendOff = 'Sending points to other members is turned off by the club for now.';

@@ -103,6 +103,7 @@ class FakeChatServer {
         if (g == null || !g.people.containsKey(me)) return no('not_found', 'This group isn\'t there any more.');
         if (!g.inside.contains(me)) return no('not_in', 'You are not in this group any more.');
         if (g.closed) return no('closed', 'This group is closed.');
+        if (halt(me) != null) return halt(me)!;
         if (g.who == 'staff' && people[me]!['staff'] != true) return no('staff_only', 'Only staff can write here.');
         if (refuse != null) return no('too_fast', refuse!);
         final n = put(g, a['id'] as String, me, 'text', a['body'] as String, salt: a['salt'] as String, re: a['reply_to'] as String?);
@@ -145,6 +146,7 @@ class FakeChatServer {
         };
       case 'chat_open':
         if (chats.containsKey(a['chat'])) return {'ok': true, 'id': a['chat']};
+        if (halt(me) != null) return halt(me)!;
         group(a['chat'] as String, a['name'] as String, [me, ...(a['people'] as List).cast<String>()], who: a['who'] as String, colour: a['colour'] as int);
         put(chats[a['chat']]!, ChatStore.newId(), me, 'system', '${people[me]!['name']} opened this group');
         return {'ok': true, 'id': a['chat']};
@@ -186,11 +188,79 @@ class FakeChatServer {
         put(g, ChatStore.newId(), me, 'system', '${people[me]!['name']} ${g.closed ? 'closed this group' : 'opened this group again'}');
         return {'ok': true};
     }
-    return more?.call(me, fn, a) ?? no('not_ready', 'Not in the stand-in: $fn');
+    return _careAnswer(me, fn, a) ?? no('not_ready', 'Not in the stand-in: $fn');
   }
 
-  /// Answers for functions of later steps.
-  Map<String, dynamic>? Function(String me, String fn, Map<String, dynamic> a)? more;
+  // Care and control (database step 024), as far as the screens need it.
+  bool paused = false;
+  final stops = <String, String>{};
+  Map<String, dynamic>? rules;
+  final agreed = <String>{};
+  final blocks = <String, Set<String>>{};
+  String? contact;
+  final reports = <Map<String, dynamic>>[];
+
+  Map<String, dynamic>? halt(String me) => paused
+      ? no('paused', 'Chat is paused by the club.')
+      : stops.containsKey(me)
+          ? no('stopped', 'The club stopped you from writing in chat.')
+          : rules != null && !agreed.contains(me)
+              ? no('rules', 'Read the chat rules before you write.')
+              : null;
+
+  Map<String, dynamic> care(String me) {
+    final h = halt(me);
+    return {
+      'paused': paused, 'contact': contact, 'halt': h == null || h['error'] == 'rules' ? null : h['message'], 'rules': agreed.contains(me) ? null : rules, //
+      'blocked': [for (final b in blocks[me] ?? const <String>{}) {'id': b, 'name': people[b]!['name']}],
+      'reports': people[me]!['staff'] == true ? reports.where((r) => r['closed'] == null).length : null,
+    };
+  }
+
+  Map<String, dynamic>? _careAnswer(String me, String fn, Map<String, dynamic> a) {
+    final r = reports.where((r) => r['id'] == a['id']).firstOrNull;
+    switch (fn) {
+      case 'chat_agree':
+        agreed.add(me);
+      case 'chat_block':
+        final b = blocks.putIfAbsent(me, () => {});
+        a['hide'] == true ? b.add(a['person'] as String) : b.remove(a['person']);
+      case 'chat_pause':
+        paused = a['shut'] as bool;
+      case 'chat_stop':
+        stops[a['person'] as String] = a['reason'] as String;
+      case 'chat_message_remove':
+        for (final g in chats.values) {
+          if (g.facts.containsKey(a['id'])) delete(g, a['id'] as String, 'staff');
+        }
+        for (final r in reports.where((r) => r['message'] == a['id'])) {
+          r['gone'] = true;
+        }
+      case 'chat_report':
+        if (r != null) break;
+        final g = chats[a['chat']]!, about = people[g.facts[a['message']]!.by]!;
+        reports.add({
+          'id': a['id'], 'at': now, 'chat': g.name, 'reason': a['reason'], 'note': a['note'] == '' ? null : a['note'], 'message': a['message'], 'person': about['id'], 'shown': about['name'], //
+          'registered': about['registered'], 'card': about['card'], 'closed': null, 'gone': false, 'may_name': true, 'by': me, 'late': false,
+          'items': [
+            for (final i in (a['items'] as List).cast<Map<String, dynamic>>())
+              {'id': i['id'], 'body': i['body'], 'by': g.facts[i['id']]!.by, 'at': g.facts[i['id']]!.at, 'match': i['salt'] == '00', 'shown': people[g.facts[i['id']]!.by]!['name']}
+          ],
+        });
+      case 'chat_reports_list':
+        return {'ok': true, 'reports': reports.where((r) => r['closed'] == null).toList()};
+      case 'chat_report_open':
+        return {...r!, 'ok': true, 'stopped': stops.containsKey(r['person']) ? {'until': null, 'reason': ''} : null};
+      case 'chat_report_name':
+        return {'ok': true, 'name': people[r!['by']]!['registered'], 'card': people[r['by']]!['card']};
+      case 'chat_report_close':
+        if ((a['outcome'] as String).trim().length < 3) return no('not_valid', 'Write in a few words what was done.');
+        r!['closed'] = now;
+      default:
+        return null;
+    }
+    return {'ok': true};
+  }
 
   /// Every message is refused with these words.
   String? refuse;
@@ -228,7 +298,7 @@ class FakeChatServer {
       if (open && p.how == null) events.addAll(g.waiting.entries.where((w) => w.key > from).map((w) => w.value));
       gone.addAll([for (final x in g.gone.entries) if (x.value.no > (h?['gone'] as int? ?? g.goneNo) && g.facts[x.key]!.no <= last) {'chat': g.id, 'id': x.key, 'gone': x.value.no, 'by': x.value.by}]);
     }
-    final page = {'ok': true, 'open': open, 'chats': list, 'events': events.take(pageSize).toList(), 'gone': gone, 'more': events.length > pageSize, 'phones': _phones(me, f.id), 'at': now};
+    final page = {'ok': true, 'open': open, 'chats': list, 'events': events.take(pageSize).toList(), 'gone': gone, 'more': events.length > pageSize, 'phones': _phones(me, f.id), 'at': now, 'care': open ? care(me) : null};
     return jsonDecode(jsonEncode(page)) as Map<String, dynamic>;
   }
 

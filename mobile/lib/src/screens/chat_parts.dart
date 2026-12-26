@@ -168,11 +168,12 @@ Future<String?> askWhat(BuildContext context, String title, List<({String key, I
     );
 
 /// A tap on a person: the registered name too (docs/chat.md, D15), so nobody can pose as another member.
-/// [runs]: the viewer runs this open group, so they may take the person out or hand the group over.
-Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup? group, bool runs = false}) async {
+Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup? group}) async {
   final p = hub.store?.person(id);
   if (p == null) return;
   final inGroup = group != null && hub.store!.people(group.id).any((x) => x.id == id);
+  // Whoever runs this open group may take the person out or hand the group over.
+  final runs = hub.rights.openGroups && group?.state == 'open', other = id != hub.me && !p.former;
   final what = await askWhat(
     context,
     p.name,
@@ -181,6 +182,11 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
         if (p.staff && group.owner != id) (key: 'owner', icon: Icons.manage_accounts_outlined, label: 'Let them run this group'),
         (key: 'remove', icon: Icons.person_remove_outlined, label: 'Remove from this group'),
       ],
+      if (other && hub.isBlocked(id))
+        (key: 'unblock', icon: Icons.visibility_outlined, label: 'Unblock')
+      else if (other && !p.staff)
+        (key: 'block', icon: Icons.block, label: 'Block'),
+      if (other && hub.rights.moderate) (key: 'stop', icon: Icons.voice_over_off_outlined, label: 'Stop from writing in chat'),
     ],
     top: Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -200,7 +206,20 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
       ]),
     ),
   );
-  if (what == null || !context.mounted || group == null) return;
+  if (what == null || !context.mounted) return;
+  if (what == 'stop') {
+    await stopPerson(context, hub, id, p.name);
+    return;
+  }
+  if (what == 'block' || what == 'unblock') {
+    if (what == 'block' &&
+        !await askFirst(context, title: 'Block ${p.name}?', text: 'You no longer see their messages, on any of your phones. They aren\'t told. You can unblock them in Chat settings.', yes: 'Block')) {
+      return;
+    }
+    if (context.mounted) await tell(context, hub.sync!.act('chat_block', {'person': id, 'hide': what == 'block'}), done: what == 'block' ? 'Blocked.' : 'Unblocked.');
+    return;
+  }
+  if (group == null) return;
   if (what == 'remove' &&
       !await askFirst(context, title: 'Remove ${p.name}?', text: 'Nothing new reaches them. What their phone already has stays there.', yes: 'Remove person')) {
     return;
@@ -208,6 +227,63 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
   if (!context.mounted) return;
   await tell(context, hub.sync!.act(what == 'remove' ? 'chat_remove' : 'chat_hand_over', {'chat': group.id, 'person': id}),
       done: what == 'remove' ? '${p.name} removed.' : '${p.name} runs this group now.');
+}
+
+/// Staff stop somebody from writing anywhere in chat: for how long, and why.
+Future<bool> stopPerson(BuildContext context, ChatHub hub, String id, String name) async {
+  final how = await showDialog<({int? days, String reason})>(context: context, builder: (_) => _StopDialog(name));
+  if (how == null || !context.mounted) return false;
+  return tell(context, hub.sync!.act('chat_stop', {'person': id, 'days': how.days, 'reason': how.reason}), done: '$name can\'t write in chat now.');
+}
+
+class _StopDialog extends StatefulWidget {
+  const _StopDialog(this.name);
+
+  final String name;
+
+  @override
+  State<_StopDialog> createState() => _StopDialogState();
+}
+
+class _StopDialogState extends State<_StopDialog> {
+  final _reason = TextEditingController();
+  int _days = 7;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: Text('Stop ${widget.name}?'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('They can read, and write in no chat. They are told until when, and not why.'),
+          const SizedBox(height: 8),
+          RadioGroup<int>(
+            groupValue: _days,
+            onChanged: (v) => setState(() => _days = v!),
+            child: const Column(children: [
+              RadioListTile(value: 1, title: Text('1 day'), contentPadding: EdgeInsets.zero),
+              RadioListTile(value: 7, title: Text('7 days'), contentPadding: EdgeInsets.zero),
+              RadioListTile(value: 30, title: Text('30 days'), contentPadding: EdgeInsets.zero),
+              RadioListTile(value: 0, title: Text('Until staff lift it'), contentPadding: EdgeInsets.zero),
+            ]),
+          ),
+          TextField(
+              key: const Key('stop-reason'), controller: _reason, maxLength: 200, decoration: const InputDecoration(labelText: 'Why? Only staff see it', counterText: '')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+              key: const Key('stop-yes'),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+              onPressed: () => Navigator.pop(context, (days: _days == 0 ? null : _days, reason: _reason.text)),
+              child: const Text('Stop')),
+        ],
+      );
 }
 
 /// Waits for an act and says how it went.

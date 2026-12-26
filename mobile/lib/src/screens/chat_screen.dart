@@ -14,14 +14,14 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_info_screen.dart';
 import 'chat_parts.dart';
+import 'chat_report_screen.dart';
+import 'chat_rules_screen.dart';
 
 /// One group: the messages, newest at the bottom, and the box to write in. Everything comes from the phone, so it opens at once.
 class ChatScreen extends StatefulWidget {
-  const ChatScreen(this.chat, {super.key, required this.staff, required this.canOpenGroups, this.open = openInBrowser});
+  const ChatScreen(this.chat, {super.key, this.open = openInBrowser});
 
   final String chat;
-  final bool staff;
-  final bool canOpenGroups;
   final OpenLink open;
 
   @override
@@ -113,13 +113,16 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _menu(ChatHub hub, ChatMessage m, bool canWrite) async {
     final mine = m.sender == hub.me, sent = m.no != null, text = m.kind == 'text';
     final young = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(m.at)) < const Duration(days: 365);
+    final words = text && !hub.isBlocked(m.sender);
     final what = await askWhat(context, mine ? 'Your message' : 'Message from ${hub.nameOf(m.sender)}', [
-      if (sent && canWrite && text) (key: 'reply', icon: Icons.reply, label: 'Reply'),
-      if (text) (key: 'copy', icon: Icons.copy, label: 'Copy'),
+      if (sent && canWrite && words) (key: 'reply', icon: Icons.reply, label: 'Reply'),
+      if (words) (key: 'copy', icon: Icons.copy, label: 'Copy'),
       if (mine && sent) (key: 'seen', icon: Icons.done_all, label: 'Who has read it'),
       if (!sent && m.state != 'waiting') (key: 'again', icon: Icons.refresh, label: 'Try again'),
       if (mine && sent && young) (key: 'all', icon: Icons.delete_outline, label: 'Delete for everyone'),
       (key: 'me', icon: Icons.delete_outline, label: sent ? 'Delete for me' : 'Do not send'),
+      if (!mine && sent && m.words != null) (key: 'report', icon: Icons.flag_outlined, label: 'Report'),
+      if (!mine && sent && young && hub.rights.moderate) (key: 'staff', icon: Icons.delete_sweep_outlined, label: 'Remove for everyone, as staff'),
     ]);
     if (what == null || !mounted) return;
     switch (what) {
@@ -142,6 +145,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 title: 'Delete for everyone?', text: 'The message goes from this chat on every phone, the next time each phone connects.', yes: 'Delete for everyone') &&
             mounted) {
           await tell(context, hub.sync!.deleteForAll(m.id), done: 'Deleted for everyone.');
+        }
+      case 'report':
+        _go(ChatReportForm(m.id));
+      case 'staff':
+        if (await askFirst(context,
+                title: 'Remove this message?', text: 'It goes from the chat on every phone, the next time each phone connects. The group sees "Message removed by staff". It is noted who did it.', yes: 'Remove message') &&
+            mounted) {
+          await tell(context, hub.sync!.act('chat_message_remove', {'id': m.id}), done: 'Message removed.');
         }
     }
   }
@@ -188,14 +199,14 @@ class _ChatScreenState extends State<ChatScreen> {
         _full = all.length < _limit;
         final held = _heldAt, below = held == null ? 0 : all.where((m) => m.no != null && m.pos > held).length;
         final rows = [for (final m in all.reversed) if (held == null || m.no == null || m.pos <= held) m];
-        final whyNot = hub.whyNot(g, staff: widget.staff) ?? (hub.sync!.state == ChatState.shut ? 'Chat isn\'t open to you right now.' : null);
+        final whyNot = hub.whyNot(g) ?? (hub.sync!.state == ChatState.shut ? 'Chat isn\'t open to you right now.' : null);
         final size = g.isIn ? g.size : 0;
         return Scaffold(
           appBar: AppBar(
             titleSpacing: 0,
             title: InkWell(
               key: const Key('group-info'),
-              onTap: () => _go(ChatInfoScreen(widget.chat, canOpenGroups: widget.canOpenGroups)),
+              onTap: () => _go(ChatInfoScreen(widget.chat)),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Row(children: [
@@ -221,7 +232,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   reverse: true,
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   itemCount: rows.length,
-                  itemBuilder: (context, i) => _line(hub, rows, i, whyNot == null),
+                  itemBuilder: (context, i) => _line(hub, rows, i, whyNot == null && hub.rules == null),
                 ),
                 if (held != null)
                   Positioned(
@@ -239,7 +250,16 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
               ]),
             ),
-            if (whyNot != null)
+            if (whyNot == null && hub.rules != null)
+              Material(
+                color: Colors.white,
+                child: SafeArea(
+                  minimum: const EdgeInsets.all(12),
+                  top: false,
+                  child: FilledButton(key: const Key('rules-first'), onPressed: () => _go(const ChatRulesScreen()), child: const Text('Read the chat rules to write')),
+                ),
+              )
+            else if (whyNot != null)
               Material(
                 color: Colors.white,
                 child: SafeArea(
@@ -291,7 +311,7 @@ class _ChatScreenState extends State<ChatScreen> {
           named: newDay || firstNew || older.sender != m.sender || older.kind == 'system' || older.kind == 'gap',
           open: widget.open,
           onMenu: m.goneBy != null && m.no == null ? null : () => _menu(hub, m, canWrite),
-          onPerson: m.sender == null ? null : () => showPerson(context, hub, m.sender!, group: hub.store!.group(widget.chat), runs: canWrite && widget.canOpenGroups),
+          onPerson: m.sender == null ? null : () => showPerson(context, hub, m.sender!, group: hub.store!.group(widget.chat)),
         ),
     ]);
   }
@@ -385,7 +405,7 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = message, mine = m.sender == hub.me, person = m.sender == null ? null : hub.store!.person(m.sender!);
     final ink = mine ? Colors.white : AppColors.navy;
-    final plain = m.goneBy != null || m.isUnknown;
+    final plain = m.goneBy != null || m.isUnknown || hub.isBlocked(m.sender);
     final time = formatTime(DateTime.fromMillisecondsSinceEpoch(m.at));
     final re = m.replyTo == null || m.goneBy != null ? null : hub.store!.message(m.replyTo!);
     final bubble = Material(

@@ -2,6 +2,16 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.11.0+12] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: report a message, block a member, and the chat rules before the first message.
+- Staff: handle reports, remove a message, stop somebody from writing, pause all chat.
+
+### Needs
+- Works after database step `024_chat_care.sql`. Until then nothing of it shows, and chat works without it.
+
 ## [0.10.0+11] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

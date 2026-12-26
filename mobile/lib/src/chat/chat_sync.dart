@@ -150,6 +150,8 @@ class ChatSync extends ChangeNotifier {
         if (_gone) return;
         if (r['ok'] == true) {
           store.sent(m.id, r['no'] as int, r['at'] as int);
+        } else if (const {'paused', 'stopped', 'rules'}.contains(r['error'])) {
+          break; // nobody can write right now: it waits, and the screen says why
         } else {
           // An answer from the server, so trying again by itself would only give the same one. The words stay, with the reason.
           store.refused(m.id, '${r['message']}');
@@ -174,6 +176,7 @@ class ChatSync extends ChangeNotifier {
       store.savePage(page); // may throw when the phone is full: then the server isn't told, and keeps the words
       state = page['open'] == true ? ChatState.open : ChatState.shut;
       phones = (page['phones'] as List).cast<Map<String, dynamic>>();
+      if (page['care'] is Map) store.setCare((page['care'] as Map).cast<String, dynamic>());
       more = page['more'] == true;
       if ((page['events'] as List).isNotEmpty) await _ack();
       _tell();

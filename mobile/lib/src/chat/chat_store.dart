@@ -47,6 +47,7 @@ create table messages(id text primary key, chat_id text not null, no integer, po
 create index messages_place on messages(chat_id, pos);
 create table outbox(id text primary key, created_at integer not null) without rowid;
 create table to_delete(id text primary key) without rowid;
+create table blocked(id text primary key) without rowid;
 ''',
   ];
 
@@ -368,6 +369,31 @@ create table to_delete(id text primary key) without rowid;
   String? note(String k) => _meta('note.$k');
   void setNote(String k, String v) => _db.execute('insert into meta values(?, ?) on conflict(k) do update set v = excluded.v', ['note.$k', v]);
 
+  /// What the club set for this member (step 024), as it came with the last pull. Whose messages they don't want to see counts in [groups].
+  void setCare(Map<String, dynamic> care) {
+    final text = jsonEncode(care);
+    if (note('care') == text) return;
+    _act(() {
+      setNote('care', text);
+      _db.execute('delete from blocked');
+      for (final b in ((care['blocked'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+        _db.execute('insert or ignore into blocked values(?)', [b['id']]);
+      }
+    });
+  }
+
+  /// For a report: this message and up to 5 before and after it, with their words and the part that proves them. Null when the words are gone.
+  List<Map<String, dynamic>>? evidence(String id) {
+    final m = message(id);
+    if (m == null || m.no == null || m.words == null) return null;
+    List<Row> side(String sign, String order) => _db.select(
+        "select id, body, salt from messages where chat_id = ? and no $sign ? and kind = 'text' and body is not null order by no $order limit 5", [m.chat, m.no]);
+    return [
+      for (final r in [...side('<', 'desc').reversed, ..._db.select('select id, body, salt from messages where id = ?', [id]), ...side('>', 'asc')])
+        {'id': r['id'], 'body': r['body'], 'salt': r['salt']}
+    ];
+  }
+
   // ---------- my own acts
 
   /// Keeps a message and puts it in line to be sent. Returns its id, which it has for life.
@@ -468,7 +494,7 @@ create table to_delete(id text primary key) without rowid;
   List<ChatGroup> get groups {
     final rows = _db.select('''
 select c.*, (select count(*) from chat_people p where p.chat_id = c.id) as size,
-  (select count(*) from messages m where m.chat_id = c.id and m.no > c.read_no and m.state = 'got' and m.kind <> 'system' and m.gone_at is null and m.hidden_at is null and m.sender is not ?) as unread,
+  (select count(*) from messages m where m.chat_id = c.id and m.no > c.read_no and m.state = 'got' and m.kind <> 'system' and m.gone_at is null and m.hidden_at is null and m.sender is not ? and m.sender not in (select id from blocked)) as unread,
   (select m.id from messages m where m.chat_id = c.id and m.hidden_at is null and m.kind <> 'gap' order by m.pos desc limit 1) as newest
 from chats c''', [me]);
     final list = [

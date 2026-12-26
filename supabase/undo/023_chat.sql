@@ -5,6 +5,7 @@
 -- Phones then say that messages are missing. What somebody set for the permissions and the switch is not kept.
 -- The phone app needs nothing: it hides what isn't there.
 -- To only stop chat, don't run this: turn off Chat under Settings > Features.
+-- With step 024 (reports, stops) run its undo first.
 -- Run this BEFORE the undo of 022 or an earlier step, if those are to go too.
 
 drop trigger if exists chat_person_changed on public.profiles;
@@ -23,7 +24,7 @@ begin
     update public.chats set dropped_no = last_no where dropped_no <> last_no;
   end if;
 end $$;
-delete from public.permission_keys where key in ('chat.use', 'chat.open_groups');
+delete from public.permission_keys where key like 'chat.%';
 delete from public.features where key = 'chat';
 alter table public.permission_keys drop constraint if exists permission_keys_grp_check;
 alter table public.permission_keys add constraint permission_keys_grp_check

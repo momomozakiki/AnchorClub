@@ -9,15 +9,14 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_form_screen.dart';
 import 'chat_parts.dart';
+import 'chat_report_screen.dart';
+import 'chat_rules_screen.dart';
 import 'chat_screen.dart';
 import 'chat_settings_screen.dart';
 
 /// The Chat tab: the member's groups, newest first.
 class ChatListScreen extends StatelessWidget {
-  const ChatListScreen({super.key, required this.staff, required this.canOpenGroups});
-
-  final bool staff;
-  final bool canOpenGroups;
+  const ChatListScreen({super.key});
 
   void _open(BuildContext context, Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
@@ -56,7 +55,7 @@ class ChatListScreen extends StatelessWidget {
             const Text('No groups yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
             Text(
-                canOpenGroups
+                hub.rights.openGroups
                     ? 'Open a group, or wait for another admin to add you to one.'
                     : 'An admin adds you to groups. When they do, the group shows up here.',
                 textAlign: TextAlign.center),
@@ -92,7 +91,11 @@ class ChatListScreen extends StatelessWidget {
               Expanded(child: Text('No connection. New messages come when you are online again.', style: TextStyle(fontSize: 13, color: AppColors.mute))),
             ]),
           ),
-        if (canOpenGroups)
+        if (hub.halt != null) NoticeCard(hub.halt!, textKey: const Key('chat-halt'), icon: Icons.pause_circle_outline),
+        if (hub.rules != null && s.state == ChatState.open)
+          NoticeCard('Before you write, read the chat rules.',
+              textKey: const Key('chat-rules'), icon: Icons.menu_book_outlined, action: 'Read them', onAction: () => _open(context, const ChatRulesScreen())),
+        if (hub.rights.openGroups)
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
             child: OutlinedButton.icon(
@@ -100,6 +103,15 @@ class ChatListScreen extends StatelessWidget {
                 icon: const Icon(Icons.group_add_outlined),
                 label: const Text('Open a group'),
                 onPressed: () => _open(context, const ChatFormScreen())),
+          ),
+        if (hub.rights.moderate)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: OutlinedButton.icon(
+                key: const Key('reports'),
+                icon: Badge(isLabelVisible: hub.reports > 0, label: Text('${hub.reports}'), backgroundColor: AppColors.red, child: const Icon(Icons.flag_outlined)),
+                label: const Text('Reports'),
+                onPressed: () => _open(context, const ChatReportsScreen())),
           ),
       ]);
 
@@ -127,7 +139,7 @@ class ChatListScreen extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('group-${g.id}'),
-        onTap: () => _open(context, ChatScreen(g.id, staff: staff, canOpenGroups: canOpenGroups)),
+        onTap: () => _open(context, ChatScreen(g.id)),
         child: Container(
           constraints: const BoxConstraints(minHeight: 72),
           margin: const EdgeInsets.symmetric(horizontal: 16),

@@ -89,7 +89,7 @@ void main() {
   void say(String by, String words, {String g = 'g', String? id, String? re, int? no}) => server.put(server.chats[g]!, id ?? ChatStore.newId(), by, 'text', words, salt: '00', re: re);
 
   /// The whole app with chat, on its Chat tab, the notice read.
-  Future<void> open(WidgetTester tester, {bool staff = false, bool notice = true, FakePointsApi? points, List<String> perms = const ['chat.use']}) async {
+  Future<void> open(WidgetTester tester, {bool staff = false, bool settings = false, bool notice = true, FakePointsApi? points, List<String> perms = const ['chat.use']}) async {
     auth.member = staff ? 'gallen' : 'amy';
     api = FakeChatApi(server, auth.member);
     hub = ChatHub(api, member: () => auth.memberId, box: box, lock: lock, now: () => clock);
@@ -99,7 +99,7 @@ void main() {
         points ??
             (FakePointsApi()
               ..isAdmin = staff
-              ..permissions = ['points.send', 'news.read', 'offers.use', ...perms, if (staff) 'chat.open_groups']),
+              ..permissions = ['points.send', 'news.read', 'offers.use', ...perms, if (staff) ...['chat.open_groups', 'chat.moderate', if (settings) 'chat.settings']]),
         auth: auth,
         chat: hub);
     if (!perms.contains('chat.use')) return;
@@ -578,6 +578,192 @@ void main() {
     });
   });
 
+  group('care and control', () {
+    setUp(() {
+      server
+        ..answer('bob', 'chat_phone_add', {'phone': 'bobs', 'phone_name': 'P'})
+        ..group('g', 'Tea circle', ['gallen', 'amy', 'bob']);
+    });
+
+    testWidgets('the rules come before the first message, and a waiting message goes out after the yes', (tester) async {
+      server.rules = {'rev': 3, 'text': 'Be kind to everybody.'};
+      await open(tester);
+      expect(find.byKey(const Key('chat-rules')), findsOneWidget);
+      hub.sync!.send('g', 'Written on another screen');
+      await news(tester);
+      expect(store().messages('g').last.state, 'waiting');
+      await tapKey(tester, 'group-g');
+      expect(find.byKey(const Key('message')), findsNothing);
+      await tapKey(tester, 'rules-first');
+      expect(find.text('Be kind to everybody.'), findsOneWidget);
+      await tapKey(tester, 'rules-yes');
+      expect(find.byKey(const Key('message')), findsOneWidget);
+      expect(server.chats['g']!.waiting.values.last['body'], 'Written on another screen');
+      await back(tester);
+      expect(find.byKey(const Key('chat-rules')), findsNothing);
+    });
+
+    testWidgets('a pause and a stop: said on the list and in the chat, also without a connection, and nothing is lost', (tester) async {
+      await open(tester);
+      await tapKey(tester, 'group-g');
+      server.paused = true;
+      await tester.enterText(find.byKey(const Key('message')), 'In the pause');
+      await tester.pump();
+      await tapKey(tester, 'send-message');
+      expect(tester.widget<Text>(find.byKey(const Key('cant-write'))).data, 'Chat is paused by the club.');
+      expect(find.text('Waiting'), findsOneWidget);
+      api.offline = true;
+      await back(tester);
+      expect(find.byKey(const Key('chat-halt')), findsOneWidget);
+      api.offline = false;
+      server
+        ..paused = false
+        ..stops['amy'] = 'Rude';
+      await hub.sync!.sync();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('stopped you'), findsOneWidget);
+      expect(find.textContaining('Rude'), findsNothing);
+      server.stops.clear();
+      await hub.sync!.sync();
+      await hub.sync!.sync();
+      await tester.pumpAndSettle();
+      expect(store().messages('g').last.state, 'sent');
+    });
+
+    testWidgets('F6: a member reports; the message and what is around it goes along', (tester) async {
+      await open(tester);
+      for (var i = 0; i < 8; i++) {
+        say('bob', 'Line $i', id: 'm$i');
+      }
+      await news(tester);
+      await tapKey(tester, 'group-g');
+      await tapKey(tester, 'menu-m6');
+      expect(find.byKey(const Key('do-staff')), findsNothing);
+      await tapKey(tester, 'do-report');
+      expect(find.textContaining('This message and 6 around it go to the staff.'), findsOneWidget);
+      await tapKey(tester, 'report-send');
+      expect(find.text('Pick a reason.'), findsOneWidget);
+      await tapKey(tester, 'reason-rude');
+      await tapKey(tester, 'report-send');
+      final r = server.reports.single;
+      expect([r['reason'], r['message'], (r['items'] as List).map((i) => (i as Map)['body']).toList()], ['rude', 'm6', ['Line 1', 'Line 2', 'Line 3', 'Line 4', 'Line 5', 'Line 6', 'Line 7']]);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      // Deleted for everyone meanwhile: it can still be reported for 7 days.
+      server.delete(server.chats['g']!, 'm5', 'sender');
+      await news(tester);
+      await tapKey(tester, 'menu-m5');
+      await tapKey(tester, 'do-report');
+      expect(find.text('Line 5'), findsOneWidget);
+    });
+
+    testWidgets('a report about staff says that it goes to a Super Admin only', (tester) async {
+      await open(tester);
+      say('gallen', 'Hm', id: 's');
+      await news(tester);
+      await tapKey(tester, 'group-g');
+      await tapKey(tester, 'menu-s');
+      await tapKey(tester, 'do-report');
+      expect(find.textContaining('a Super Admin only'), findsOneWidget);
+    });
+
+    testWidgets('block somebody: their words, their number and their last line are gone, and come back', (tester) async {
+      await open(tester);
+      say('bob', 'Nasty', id: 'n');
+      await news(tester);
+      await tapKey(tester, 'group-g');
+      await tapKey(tester, 'from-n');
+      await tapKey(tester, 'do-block');
+      await tapKey(tester, 'yes');
+      expect(find.text('Nasty'), findsNothing);
+      expect(find.text(blockedWords), findsOneWidget);
+      await back(tester);
+      say('bob', 'More');
+      await news(tester);
+      expect(hub.unread, 0);
+      expect(find.text('Bobby: $blockedWords'), findsOneWidget);
+      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'unblock-bob');
+      await back(tester);
+      expect(find.text('Bobby: More'), findsOneWidget);
+    });
+
+    testWidgets('staff can\'t be blocked, and a member has no staff buttons', (tester) async {
+      await open(tester);
+      say('gallen', 'Hello', id: 's');
+      await news(tester);
+      expect(find.byKey(const Key('reports')), findsNothing);
+      await tapKey(tester, 'group-g');
+      await tapKey(tester, 'from-s');
+      expect(find.byKey(const Key('do-block')), findsNothing);
+      expect(find.byKey(const Key('do-stop')), findsNothing);
+      await back(tester);
+      await back(tester);
+      await tapKey(tester, 'chat-settings');
+      expect(find.byKey(const Key('chat-pause')), findsNothing);
+    });
+
+    testWidgets('staff handle a report: words, who reported, remove, stop, close', (tester) async {
+      await open(tester, staff: true, settings: true);
+      server.contact = 'Ask Gallen';
+      say('bob', 'Before', id: 'b');
+      say('bob', 'Rude words', id: 'r');
+      server.answer('amy', 'chat_report', {'id': 'rep', 'chat': 'g', 'message': 'r', 'reason': 'rude', 'note': 'Please look', 'items': [
+        {'id': 'b', 'body': 'Changed', 'salt': 'xx'},
+        {'id': 'r', 'body': 'Rude words', 'salt': '00'},
+      ]});
+      await hub.sync!.sync();
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const Key('reports')), matching: find.text('1')), findsOneWidget);
+      await tapKey(tester, 'reports');
+      await tapKey(tester, 'report-rep');
+      expect(find.text('"Please look"'), findsOneWidget);
+      expect(find.textContaining('registered as Robert Lee'), findsOneWidget);
+      expect(find.text('NOT the words that were sent.'), findsOneWidget);
+      expect(find.text('These are the words that were sent.'), findsOneWidget);
+      expect(find.textContaining('Amy'), findsNothing);
+      await tapKey(tester, 'report-name');
+      await tapKey(tester, 'yes');
+      expect(find.textContaining('Reported by Amy Lim'), findsOneWidget);
+      await tapKey(tester, 'report-remove');
+      await tapKey(tester, 'yes');
+      expect(server.chats['g']!.gone['r']!.by, 'staff');
+      expect(find.byKey(const Key('report-remove')), findsNothing);
+      await tapKey(tester, 'report-stop');
+      await tester.enterText(find.byKey(const Key('stop-reason')), 'Rude');
+      await tapKey(tester, 'stop-yes');
+      expect(server.stops, {'bob': 'Rude'});
+      expect(find.textContaining('until staff lift it'), findsOneWidget);
+      await tapKey(tester, 'report-close');
+      await tester.enterText(find.byKey(const Key('close-words')), 'Removed it');
+      await tapKey(tester, 'close-yes');
+      expect(find.text('No open reports.'), findsOneWidget);
+      await back(tester);
+      await tapKey(tester, 'chat-settings');
+      expect(find.text('Ask Gallen'), findsOneWidget);
+      await tapKey(tester, 'chat-pause');
+      await tapKey(tester, 'yes');
+      expect(server.paused, isTrue);
+      await tapKey(tester, 'chat-pause');
+      expect(server.paused, isFalse);
+    });
+
+    testWidgets('staff remove a message in their group, and stop its writer', (tester) async {
+      await open(tester, staff: true);
+      say('bob', 'Spam', id: 'x');
+      await news(tester);
+      await tapKey(tester, 'group-g');
+      await tapKey(tester, 'menu-x');
+      await tapKey(tester, 'do-staff');
+      await tapKey(tester, 'yes');
+      expect(find.text('Message removed by staff'), findsOneWidget);
+      await tapKey(tester, 'from-x');
+      await tapKey(tester, 'do-stop');
+      await tester.enterText(find.byKey(const Key('stop-reason')), 'Spam');
+      await tapKey(tester, 'stop-yes');
+      expect(server.stops.keys, ['bob']);
+    });
+  });
+
   group('the lock', () {
     Future<void> away(WidgetTester tester, Duration time) async {
       for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
@@ -721,6 +907,24 @@ void main() {
     await fits('info');
     await tapKey(tester, 'person-long');
     await fits('person');
+    await back(tester);
+    await back(tester);
+    await Scrollable.ensureVisible(tester.element(find.textContaining('A long message without').first), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.textContaining('A long message without').first);
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'do-report');
+    await fits('report');
+    await tapKey(tester, 'reason-spam');
+    await tester.enterText(find.byKey(const Key('report-note')), 'A long note. ' * 15);
+    await tapKey(tester, 'report-send');
+    await back(tester);
+    await tapKey(tester, 'reports');
+    await fits('reports');
+    await tapKey(tester, 'report-${server.reports.single['id']}');
+    await fits('one report');
+    await tapKey(tester, 'report-stop');
+    await fits('stop');
     handle.dispose();
   });
 

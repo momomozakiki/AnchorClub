@@ -17,7 +17,7 @@ site, the app or an Edge Function, so nobody can make themselves one. Each chang
 
 ## Permissions
 
-42 permissions (30 before database step 015, 28 before 017, 29 before 018, 31 before 019, 36 before 020, 40 before 023) in seven groups (Members, Points, News, Offers and rewards, Member companies, Settings), shown on Settings → Permissions.
+44 permissions (42 before 024, 30 before database step 015, 28 before 017, 29 before 018, 31 before 019, 36 before 020, 40 before 023) in seven groups (Members, Points, News, Offers and rewards, Member companies, Settings), shown on Settings → Permissions.
 The list is `public.permission_keys`; which role has which is `public.role_permissions`, read and changed only through
 `permissions_grid()`, `permissions_save(changes, reason)` and `permissions_reset(reason)`. Every save needs a reason and
 is written to `public.permission_changes`.

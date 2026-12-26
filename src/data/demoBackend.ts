@@ -11,6 +11,7 @@ import { sortNews, validateNews } from '../domain/news'
 import { stockError, topUpError } from '../domain/topups'
 import { demoCompanies, demoCompanyList, type DemoCompany } from './demoCompanies'
 import { demoIntroductions, type DemoBusiness } from './demoIntroductions'
+import { demoChat } from './demoChat'
 import { demoRewards, demoRewardsData, type DemoRewards } from './demoRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
@@ -172,6 +173,7 @@ const noTwoStep = async (): Promise<never> => { throw new Error('There is no two
 // PURE: a call in the middle of this list would otherwise keep the whole demo in the live build (check.yml looks for it).
 export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
   ...demoCompanies<Db>(desk),
+  ...demoChat(),
   ...demoRewards<Db>({ ...desk, async passwordFits(db, id, password) { return db.users.find((x) => x.id === id)?.passwordHash === await hash(password) } }),
   ...demoIntroductions<Db>({ ...desk, byCard(db, no) { const u = db.users.find((x) => x.memberNo === no); return u ? desk.owner(db, u.id) : null } }),
   // Demo logins have no second step: the site finds none and shows nothing of it.

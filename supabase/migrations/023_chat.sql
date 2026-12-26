@@ -335,6 +335,21 @@ language sql stable security definer set search_path = '' as $$
     and exists (select 1 from public.chat_people where chat_id = p_chat and person_id = me and left_at is null);
 $$;
 
+-- Three places where step 024 (care and control) adds its own rules: why somebody can't write anywhere right now, what every pull also
+-- brings, and what else time takes away. Made only when they are missing, so running this file again never switches those rules off.
+do $$
+begin
+  if to_regprocedure('public._chat_halt(uuid)') is null then
+    execute 'create function public._chat_halt(me uuid) returns jsonb language sql stable security definer set search_path = '''' as ''select null::jsonb''';
+  end if;
+  if to_regprocedure('public._chat_care(uuid)') is null then
+    execute 'create function public._chat_care(me uuid) returns jsonb language sql stable security definer set search_path = '''' as ''select null::jsonb''';
+  end if;
+  if to_regprocedure('public._chat_care_sweep()') is null then
+    execute 'create function public._chat_care_sweep() returns void language sql security definer set search_path = '''' as ''select''';
+  end if;
+end $$;
+
 -- What time takes away. A pull starts it, at most once an hour, so nothing has to be set up in Supabase.
 create or replace function public._chat_sweep() returns void
 language plpgsql security definer set search_path = '' as $$
@@ -359,6 +374,7 @@ begin
   delete from public.chat_phones where greatest(seen_at, out_at) < now() - interval '400 days';
   delete from public.chat_facts where at < now() - interval '12 months' and gone_no is null;   -- D12
   delete from public.chat_log where at < now() - interval '12 months';
+  perform public._chat_care_sweep();
 end;
 $$;
 
@@ -430,10 +446,12 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 5. Passing on
 -- ---------------------------------------------------------------------------
--- Why this person can't write in this group now, or null. Later steps add their own reasons.
+-- Why this person can't write in this group now, or null.
 create or replace function public._chat_why_not(p_chat uuid, me uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare c public.chats;
+declare
+  c public.chats;
+  halt jsonb;
 begin
   if me is null or not public.has_perm('chat.use') then return public._chat_no(); end if;
   select * into c from public.chats k where k.id = p_chat
@@ -443,6 +461,8 @@ begin
     return public._chat_unknown();
   end if;
   if c.closed_at is not null then return public._pt_err('closed', 'This group is closed.'); end if;
+  halt := public._chat_halt(me);
+  if halt is not null then return halt; end if;
   if c.who = 'staff' and coalesce(public.my_role(), 'member') = 'member' then return public._pt_err('staff_only', 'Only staff can write here.'); end if;
   return null;
 end;
@@ -577,7 +597,7 @@ begin
     'events', case when jsonb_array_length(events) > 100 then events - 100 else events end,
     'gone', case when jsonb_array_length(marks) > 500 then marks - 500 else marks end,
     'more', jsonb_array_length(events) > 100 or jsonb_array_length(marks) > 500,
-    'phones', public._chat_my_phones(me, phone), 'at', public._chat_ms(now()));
+    'phones', public._chat_my_phones(me, phone), 'at', public._chat_ms(now()), 'care', case when may then public._chat_care(me) end);
 end;
 $$;
 
@@ -707,6 +727,7 @@ begin
   end if;
   if chat is null or title is null or char_length(title) not between 2 and 40 then return public._pt_err('not_valid', 'Give the group a name (2 to 40 characters).'); end if;
   if coalesce(colour, -1) not between 0 and 4 or coalesce(who, '') not in ('all', 'staff') then return public._pt_err('not_valid', 'Choose a colour and who may write.'); end if;
+  if public._chat_halt(me) is not null then return public._chat_halt(me); end if;
   if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
   begin
     insert into public.chats (id, name, colour, who, owner_id) values (chat, title, colour, who, me);
@@ -738,6 +759,7 @@ begin
   select * into c from public.chats k where k.id = chat for update;
   if public._chat_fast(me, false) then return public._pt_err('too_fast', 'Too many tries. Please wait a minute.'); end if;
   if c.closed_at is not null then return public._pt_err('closed', 'This group is closed.'); end if;
+  if c.name <> title and public._chat_halt(me) is not null then return public._chat_halt(me); end if;
   update public.chats k set name = title, colour = chat_edit.colour, who = chat_edit.who, rev = rev + 1 where k.id = chat;
   if c.name <> title then perform public._chat_line(chat, shown || ' named this group "' || title || '"', jsonb_build_object('what', 'named'), 'named', title); end if;
   if c.who <> chat_edit.who then
@@ -925,7 +947,8 @@ do $$
 declare f text;
 begin
   for f in select p.oid::regprocedure::text from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like '\_chat\_%' or p.proname like 'chat\_%') loop
-    execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
+    execute format('revoke all on function %s from public, anon, service_role', f);
+    if f ~ '(^|\.)_chat_' then execute format('revoke all on function %s from authenticated', f); end if;
   end loop;
   foreach f in array array['chat_phone_add(uuid, text)', 'chat_phone_out(uuid)', 'chat_push(uuid, uuid, text, text, uuid)', 'chat_ack(uuid, jsonb)', 'chat_pull(uuid, jsonb)',
     'chat_read(uuid, bigint)', 'chat_seen(uuid)', 'chat_delete(uuid)', 'chat_people_find(text, text, text)', 'chat_open(uuid, text, integer, text, uuid[])',

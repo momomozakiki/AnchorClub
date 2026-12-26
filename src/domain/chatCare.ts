@@ -1,0 +1,81 @@
+// Pure business rules: no React, no Supabase, no fetch.
+// Care and control for chat (database step 024): the staff pages. The website has no chat itself: messages live on the members' phones.
+// The database is the real guard: every function there checks the permission, and whom a report is about, on every call.
+import { can, type PermissionKey } from './permissions'
+
+export const REPORT_REASONS = { rude: 'Rude or hurtful', spam: 'Spam or a scam', unsuitable: 'Not suitable for the club', other: 'Something else' } as const
+export const CHAT_LIMITS = { reason: 200, rules: 4000, contact: 200 }
+export const STOP_DAYS: { days: number | null; label: string }[] = [
+  { days: 1, label: '1 day' }, { days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: null, label: 'Until staff lift it' },
+]
+
+/** All times are milliseconds since 1970, as the phones get them. */
+export interface ReportLine {
+  id: string; at: number; chat: string; reason: keyof typeof REPORT_REASONS; shown: string; registered: string | null; card: number | null
+  /** Open for more than 14 days. */
+  late: boolean
+  closed: number | null; closed_by: string | null; outcome: string | null
+  /** How many others reported the same message. */
+  same: number
+  /** For "Show more". */
+  cursor: string
+}
+export interface ReportItem { id: string; by: string | null; body: string; match: boolean | null; at: number; shown: string; registered: string | null }
+export interface Report extends Omit<ReportLine, 'late' | 'same' | 'cursor'> {
+  note: string | null; message: string
+  /** Null when the account is gone. */
+  person: string | null
+  /** The message is deleted or removed already. */
+  gone: boolean
+  stopped: { until: number | null; reason: string } | null
+  may_name: boolean
+  /** Null 90 days after closing. */
+  items: ReportItem[] | null
+}
+export interface Stop { id: string; name: string; shown: string; card: number | null; until: number | null; reason: string; by: string | null; at: number; mine: boolean }
+export interface StaffGroup { id: string; name: string; who: 'all' | 'staff'; opened: number; closed: number | null; last: number | null; owner: string | null; people: string[] }
+export interface ChatSettings { paused: number | null; paused_by: string | null; rules_on: boolean; rules: string; rev: number; contact: string | null }
+export interface ChatLogLine { id: number; at: number; by: string | null; chat: string | null; what: string; person: string | null; note: string | null }
+
+/** Null everywhere: database step 024 hasn't been run, or demo mode. */
+export interface ChatCareBackend {
+  /** Open reports this person may handle, for the red dot. Never an error. */
+  chatReportsOpen(): Promise<number>
+  chatReports(closed: boolean, before?: string): Promise<ReportLine[] | null>
+  chatReport(id: string): Promise<Report | null>
+  /** Super Admins and the Developer only, and it is written down. */
+  chatReporter(id: string): Promise<{ name: string; card: number | null }>
+  closeChatReport(id: string, outcome: string): Promise<void>
+  removeChatMessage(id: string): Promise<void>
+  chatStops(): Promise<Stop[] | null>
+  stopInChat(person: string, days: number | null, reason: string): Promise<void>
+  letWriteAgain(person: string): Promise<void>
+  /** Everything this person wrote in the last 12 months, on every phone. Returns how many messages. */
+  removeAllInChat(person: string, reason: string): Promise<number>
+  chatGroups(): Promise<{ groups: StaffGroup[]; mayClose: boolean } | null>
+  closeChatGroup(id: string, shut: boolean): Promise<void>
+  chatSettings(): Promise<ChatSettings | null>
+  /** again: everybody is asked to say yes once more. */
+  saveChatSettings(s: { rulesOn: boolean; rules: string; contact: string; again: boolean }): Promise<void>
+  pauseChat(shut: boolean): Promise<void>
+  chatLog(before?: number): Promise<ChatLogLine[] | null>
+}
+
+type Holder = { permissions?: readonly string[]; isSuperAdmin?: boolean } | null | undefined
+export type ChatTab = 'reports' | 'people' | 'groups' | 'settings' | 'log'
+const KEYS: PermissionKey[] = ['chat.moderate', 'chat.settings', 'chat.open_groups']
+/** Who sees Chat in the menu. */
+export const opensChatCare = (me: Holder) => KEYS.some((k) => can(me, k))
+/** The parts of the Chat page this person may open, in order. */
+export function chatTabs(me: Holder): ChatTab[] {
+  const care = can(me, 'chat.moderate')
+  return [
+    ...(care ? ['reports', 'people'] as const : []),
+    ...(care || can(me, 'chat.open_groups') ? ['groups'] as const : []),
+    ...(can(me, 'chat.settings') ? ['settings'] as const : []),
+    ...(me?.isSuperAdmin ? ['log'] as const : []),
+  ]
+}
+export const matchText = (m: boolean | null) =>
+  m === true ? 'These are the words that were sent.' : m === false ? 'NOT the words that were sent.' : 'It can’t be checked whether these words were sent.'
+export const longEnough = (words: string) => words.trim().length >= 3

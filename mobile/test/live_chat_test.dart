@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:anchorclub_mobile/src/chat/chat_api.dart';
@@ -38,6 +39,12 @@ void main() {
       p.wake();
     }
     await until(() => [admin, amy, bob].every((p) => p.state == ChatState.open), 'three phones');
+    // The chat rules (step 024) come with the first pull, and nobody writes before they said yes.
+    final rules = (jsonDecode(amy.store.note('care')!) as Map)['rules'] as Map;
+    expect(rules['text'], contains('Be kind'));
+    for (final p in [admin, amy, bob]) {
+      expect(await p.act('chat_agree', {'rev': rules['rev']}), isNull);
+    }
 
     final club = ChatStore.newId();
     expect(await admin.act('chat_open', {'chat': club, 'name': 'Live club', 'colour': 1, 'who': 'all', 'people': [amy.store.me, bob.store.me]}), isNull);
@@ -71,6 +78,14 @@ void main() {
     bob.wake();
     await until(() => words(bob, club).where((w) => w != null && w.startsWith('While')).length == 15, '15 received');
     expect(words(bob, club).whereType<String>().skip(1).toList(), [for (var i = 0; i < 15; i++) 'While you were away $i']);
+
+    // A report from the app: every word it sends along is proven to be the one that was sent. The website's test handles it.
+    bob.send(club, 'Something rude');
+    await until(() => words(amy, club).contains('Something rude'), 'the rude words');
+    final rude = amy.store.messages(club).last;
+    expect(await amy.act('chat_report', {'id': ChatStore.newId(), 'chat': club, 'message': rude.id, 'reason': 'rude', 'note': '', 'items': amy.store.evidence(rude.id)}), isNull);
+    expect(await amy.act('chat_block', {'person': bob.store.me, 'hide': true}), isNull);
+    expect(((jsonDecode(amy.store.note('care')!) as Map)['blocked'] as List).single['name'], 'Bob Five');
 
     expect(await amy.act('chat_leave', {'chat': club}), isNull);
     expect(amy.store.group(club)!.state, 'left');

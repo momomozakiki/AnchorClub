@@ -57,7 +57,7 @@ The plan was held against the real code before building. What had to be added or
 | Decided | Why |
 |---|---|
 | Cleaning up is started by a pull, once an hour | It needs nothing to be set up in Supabase. If nobody opens chat for weeks, old words wait until somebody does |
-| Two permissions now, not five | `chat.moderate` and `chat.settings` come with the screens that use them (stage 15), `chat.direct` with one to one (stage 20). A box that does nothing only confuses |
+| Two permissions here, not five | `chat.moderate` and `chat.settings` came with the screens that use them ([stage 15](chat-care.md)), `chat.direct` with one to one (stage 20). A box that does nothing only confuses |
 | Staff can run only groups they are in | So nobody adds themselves to read along (D2). It is checked in the database |
 | F9, F10 and F11 for words are here, not in stage 15 | A group without an owner and a rejected member can happen on the first day |
 | The phone makes the id and the salt | So a repeat is recognised, and a fingerprint can be checked later without the server knowing the words |

@@ -10,6 +10,10 @@ import 'chat_store.dart';
 import 'chat_sync.dart';
 import 'phone_lock.dart';
 
+/// [names]: may see who sent a report.
+typedef ChatRights = ({bool staff, bool openGroups, bool moderate, bool settings, bool names});
+const ChatRights noChatRights = (staff: false, openGroups: false, moderate: false, settings: false, names: false);
+
 /// Chat for the whole app: opens the member's store, talks to the server while the app is in front, and knows whether the chats are
 /// locked. The screens listen to it and never touch the files themselves.
 class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
@@ -22,6 +26,9 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   final PhoneLock lock;
   final String? Function() _member;
   final DateTime Function() _now;
+
+  /// What the member may do here, from the server. Nothing while it hasn't answered; the server checks again anyway.
+  ChatRights rights = noChatRights;
 
   /// Null until the store is open.
   ChatSync? sync;
@@ -41,6 +48,20 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   bool locked = false;
 
   List<ChatGroup> groups = [];
+  /// What the club set for this member: a pause, a stop, rules to say yes to (database step 024). Kept on the phone, so it also counts offline.
+  Map<String, dynamic> care = {};
+  bool get paused => care['paused'] == true;
+
+  /// Why nobody, or this member, can write anywhere right now.
+  String? get halt => care['halt'] as String?;
+
+  /// The chat rules this member hasn't said yes to: rev and text.
+  Map<String, dynamic>? get rules => (care['rules'] as Map?)?.cast<String, dynamic>();
+  String? get contact => care['contact'] as String?;
+  int get reports => (care['reports'] as num?)?.toInt() ?? 0;
+  List<Map<String, dynamic>> get blocked => ((care['blocked'] as List?) ?? const []).cast<Map<String, dynamic>>();
+  bool isBlocked(String? id) => id != null && blocked.any((b) => b['id'] == id);
+
   int get unread => groups.fold(0, (n, g) => n + (g.isIn ? g.unread : 0));
 
   /// What was typed and not sent, by group. Only until the app closes.
@@ -109,6 +130,7 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
     groups = [];
     newPhones = [];
     drafts.clear();
+    care = {};
     locked = lost = false;
     problem = null;
   }
@@ -141,6 +163,8 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
     final s = sync;
     if (s == null) return;
     try {
+      final saved = s.store.note('care');
+      care = saved == null ? {} : jsonDecode(saved) as Map<String, dynamic>;
       groups = s.store.groups;
       _lookAtPhones(s);
     } catch (_) {

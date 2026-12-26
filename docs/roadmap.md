@@ -28,7 +28,7 @@ page links to them. If another file gives a different order, this one wins.
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Built and tested,** not live |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
 | [14. Chat screens](#stage-14-chat-screens) | 13 | **Built and tested,** not on a real phone |
-| [15. Care and control](#stage-15-care-and-control) | 14 | Not started |
+| [15. Care and control](#stage-15-care-and-control) | 14 | **Built and tested,** not live |
 | [16. Alerts](#stage-16-alerts) | 14 | Not started |
 | [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | Not started |
 | [18. Photos and documents](#stage-18-photos-and-documents) | 17 | Not started |
@@ -53,6 +53,8 @@ Nothing here stops the building. Newest first.
 | Try the new features on the live website with your TEST members: list a company, introduce two members, record a deal | 4, 5, 6 |
 | After go-live: set up two-step login on your Profile page, keep the recovery codes away from the phone, then say whether all staff must use it ([how](two-step-login.md#what-you-do)) | 8 |
 | With the chat's first APK: force-stop the app right after Send and while messages come in, restart the phone, install an update over it. Every message must be there, once | 13 |
+| On the website, under **Chat > Settings**: read the chat rules, write whom members ask about chat. Under Permissions: who handles reports | 15 |
+| Open each part of the website's Chat page once on a computer and a phone. No real browser was at hand while building | 15 |
 | Choose which switches stay on before real members join | 3 to 6 |
 | Say when the backup inside the live project can go ([how](go-live-features.md)). It holds members' details | - |
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
@@ -183,7 +185,9 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Why here:** screens on a proven store. For testers only.
 
 #### Stage 15: Care and control
-- **Goal:** staff can handle trouble. **In it:** 41, 42, 68. **First:** 14. **You:** name who handles reports, and the contact.
+- **Goal:** staff can handle trouble. **In it:** 41, 42, 68. **First:** 14.
+- **Built** on `claude/stage-15-chat-care`, on top of stage 14: [chat-care.md](chat-care.md), database step 024.
+- **You:** read the chat rules, write the contact, and say who handles reports.
 - **Proof:** the report, pause and reports screens work; a report about an admin reaches only a Super Admin; a stopped
   member can't write.
 - **Why here:** split from the screens because it is large. No member may join before it exists.
@@ -308,7 +312,8 @@ order by member_no;
 - 021 adds no table. Its own last lines say whether it is there: [safety-fixes.md](safety-fixes.md#putting-it-live).
 - 022 has the table `two_step_settings`, and its own last lines: [two-step-login.md](two-step-login.md#putting-it-live).
 - 023 has the tables `chats` and `chat_*`, and its own last lines: [chat-server.md](chat-server.md#putting-it-live).
-- **Next free database step: 024** (checked on every branch). Each stage takes the next free number when it is built.
+- 024 has the table `chat_reports`, and its own last lines: [chat-care.md](chat-care.md#putting-it-live).
+- **Next free database step: 025** (checked on every branch). Each stage takes the next free number when it is built.
 
 ## Chat flows and rules, by stage
 
@@ -396,7 +401,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 30 | Google Play | the owner, 25 Dec 2026 | open | 1, 5, 27 | 22 |
 | 31 | A way to ask for account deletion (none exists) | new: Google's rules | open | - | 22 |
 | 32 | Test project for chat | `chat.md:329-330` | **done**, on a throwaway local one | 23 | 12 |
-| 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | **2 built** in 023; 2 come in 15, 1 in 20 | 8 | 12 |
+| 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | **4 built** in 023 and 024; 1 comes in 20 | 8 | 12 |
 | 34 | Weak point 1: chat's own speed counter | `weak-points.md:8` | **built** in 023 | - | 12 |
 | 35 | Server tables and passing on, R rules | `chat.md:141-185` | **built** in 023 | 32, 33 | 12 |
 | 36 | Phone's store for words, P rules | `chat.md:64-139` | **built** | - | 13 |
@@ -404,8 +409,8 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 38 | D15: display name in chat, registered name on tap | `chat.md:39` | **built** | 19 | 14 |
 | 39 | Bar: Chat for Top up. Home tile: Top up for Offers | `chat.md:38` | **built**: changes by itself with chat's switch | - | 14 |
 | 40 | "Helper" is named, but no flow or screen uses it | `chat.md:46` | left out, as suggested | - | 14 |
-| 41 | Reports, stop, pause, log, staff web pages | `chat.md:258-262,239` | decided | 35 | 15 |
-| 42 | Member blocks a member; terms before the first message | `chat.md:328`, no flow for either | open | - | 15 |
+| 41 | Reports, stop, pause, log, staff web pages | `chat.md:258-262,239` | **built** in 024 | 35 | 15 |
+| 42 | Member blocks a member; terms before the first message | `chat.md:328`, no flow for either | **built** in 024: [chat-care.md](chat-care.md) | - | 15 |
 | 43 | Alerts | `chat.md:325,328` | decided | 1 | 16 |
 | 44 | iPhone app. Never built; needs a Mac and an Apple account | `chat.md:361`, `mobile/ios/` | open | 1 | 23 |
 | 45 | Photos, documents, My files, F7 | `chat.md:218-239,264` | decided | 15 | 18 |
@@ -431,7 +436,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 65 | Old copy of removed logins (`backup_2026_12_19`), if it exists | go-live 1, lines 9-12 | open | you | 9 |
 | 66 | Section 11 guards on the server, with a test listing every chat function; live channels not public | `chat.md:294-307` | **built** in 023. "Allow public access" off: you or the go-live | 35 | 12 |
 | 67 | App lock, "Log out everywhere" in the app, speed goals | `chat.md:301,315-318` | **built**. Speed measured on a computer, not on a phone | 36 | 14 |
-| 68 | Published contact, asked for by the stores | `chat.md:328-329` | open | you | 15 |
+| 68 | Published contact, asked for by the stores | `chat.md:328-329` | **built**: you write it on the website, under Chat > Settings | you | 15 |
 | 69 | Put chat's database steps, functions and staff pages live | new: no stage had it | open | 32 to 35, 41 | 17 |
 | 70 | How iPhone members install the app | `chat.md:361` | open | 44 | 23 |
 | 71 | Statement on recorded sound | `chat.md:329` | open | 4 | 19 |

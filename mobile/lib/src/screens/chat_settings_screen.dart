@@ -40,6 +40,38 @@ class ChatSettingsScreen extends StatelessWidget {
                   ]),
                 ),
               ),
+              if (hub.blocked.isNotEmpty) ...[
+                const CardHeading('Blocked people'),
+                SoftCard.list(
+                  child: Column(
+                    children: withLines([
+                      for (final b in hub.blocked)
+                        Row(children: [
+                          Expanded(child: MenuRow(icon: Icons.block, title: '${b['name']}')),
+                          TextButton(
+                              key: Key('unblock-${b['id']}'),
+                              onPressed: () => tell(context, s.act('chat_block', {'person': b['id'], 'hide': false}), done: 'Unblocked.'),
+                              child: const Text('Unblock')),
+                        ]),
+                    ]),
+                  ),
+                ),
+              ],
+              if (hub.contact != null) SoftCard.list(child: MenuRow(key: const Key('chat-contact'), icon: Icons.support_agent, title: 'Questions about chat?', subtitle: hub.contact)),
+              if (hub.rights.settings)
+                SoftCard.list(
+                  child: SwitchListTile(
+                    key: const Key('chat-pause'),
+                    contentPadding: EdgeInsets.zero,
+                    value: hub.paused,
+                    title: const Text('Pause all chat', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    subtitle: const Text('Nobody can write until you turn it off. The chat rules and the contact are on the website, under Chat.', style: TextStyle(fontSize: 12)),
+                    onChanged: (on) async {
+                      if (on && !await askFirst(context, title: 'Pause all chat?', text: 'Nobody in the club can write until somebody turns it on again. Everybody can still read.', yes: 'Pause')) return;
+                      if (context.mounted) await tell(context, s.act('chat_pause', {'shut': on}), done: on ? 'All chat is paused.' : 'Chat is on again.');
+                    },
+                  ),
+                ),
               const Padding(
                 padding: EdgeInsets.all(8),
                 child: Text(chatNever, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700)),

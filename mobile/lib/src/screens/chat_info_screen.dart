@@ -9,12 +9,9 @@ import 'chat_parts.dart';
 
 /// Who is in a group, and what can be done with it.
 class ChatInfoScreen extends StatelessWidget {
-  const ChatInfoScreen(this.chat, {super.key, required this.canOpenGroups});
+  const ChatInfoScreen(this.chat, {super.key});
 
   final String chat;
-
-  /// Staff with "Open chat groups". It counts only in groups they are in.
-  final bool canOpenGroups;
 
   @override
   Widget build(BuildContext context) => ChatGuard(
@@ -22,7 +19,8 @@ class ChatInfoScreen extends StatelessWidget {
           final g = hub.store!.group(chat);
           if (g == null) return Scaffold(appBar: AppBar(), body: const SizedBox());
           final people = g.isIn ? hub.store!.people(chat) : const <ChatPerson>[];
-          final runs = canOpenGroups && g.isIn, open = runs && g.state == 'open';
+          // Staff with "Open chat groups". It counts only in groups they are in.
+          final runs = hub.rights.openGroups && g.isIn, open = runs && g.state == 'open';
           void go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
           Future<void> act(String function, {Map<String, dynamic> more = const {}, String? done}) => tell(context, hub.sync!.act(function, {'chat': chat, ...more}), done: done);
           return Scaffold(
@@ -33,7 +31,7 @@ class ChatInfoScreen extends StatelessWidget {
                   GroupPic(g.name, g.colour, size: 64),
                   const SizedBox(height: 8),
                   Text(g.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  Text(hub.whyNot(g, staff: true) ?? (g.who == 'staff' ? 'Only staff can write' : 'Everyone can write'),
+                  Text((g.state == 'open' ? null : hub.whyNot(g)) ?? (g.who == 'staff' ? 'Only staff can write' : 'Everyone can write'),
                       textAlign: TextAlign.center, style: const TextStyle(color: AppColors.mute)),
                   if (open)
                     TextButton.icon(
@@ -52,7 +50,7 @@ class ChatInfoScreen extends StatelessWidget {
                             you: p.id == hub.me,
                             note: g.owner == p.id ? 'Runs this group' : null,
                             right: const Icon(Icons.chevron_right, color: AppColors.mute),
-                            onTap: () => showPerson(context, hub, p.id, group: g, runs: open)),
+                            onTap: () => showPerson(context, hub, p.id, group: g)),
                     ]),
                   ),
                 ),

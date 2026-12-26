@@ -122,6 +122,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   void _checkChat() {
     final a = _data!.access;
     if (a == null || _chat == null) return;
+    _chat!.rights = a.chatRights;
     if (a.hasChat && !_data!.mustChangePassword) {
       _chat!.start();
     } else {
@@ -260,7 +261,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
               builder: (_) => SafeArea(
                 top: _tab != BarItem.scan,
                 bottom: false,
-                child: _tab == BarItem.chat ? _chatTab(data.access) : _body(data, data.access!),
+                child: _tab == BarItem.chat ? const ChatListScreen() : _body(data, data.access!),
               ),
             ),
           ),
@@ -303,7 +304,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onSetPin: () => _pin(a),
             onTopUp: _showsChat ? () => _show(BarItem.topUp) : null,
           ),
-        // Drawn by _chatTab, which needs no answer from the server.
+        // Drawn above, because it needs no answer from the server.
         BarItem.chat => const SizedBox(),
         BarItem.offers when data.showsRewards && !(_codes && a.hasOffers) => RewardsScreen(
             title: _offersTitle(a, 'Use points'), keys: _swapKeys, pinSet: a.pinSet, onSetPin: () => _pin(a)),
@@ -330,8 +331,6 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             signOutEverywhere: widget.signOutEverywhere,
           ),
       };
-
-  Widget _chatTab(Access? a) => ChatListScreen(staff: a?.isAdmin ?? false, canOpenGroups: a?.canOpenGroups ?? false);
 
   /// The title of the Offers tab. With both kinds of offers there, it lets the member choose.
   Widget _offersTitle(Access a, String only, {bool rewards = true}) => !rewards || !a.hasOffers
