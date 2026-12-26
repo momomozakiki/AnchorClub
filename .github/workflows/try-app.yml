@@ -47,6 +47,7 @@ jobs:
           image="system-images;android-35;google_apis;x86_64"
           bin="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$bin/sdkmanager" --install platform-tools emulator "$image" < /dev/null | tail -3
+          mkdir -p "$HOME/avd" && export ANDROID_AVD_HOME="$HOME/avd" && echo "ANDROID_AVD_HOME=$HOME/avd" >> "$GITHUB_ENV"
           echo no | "$bin/avdmanager" create avd -n phone -k "$image" --device pixel_5
       - name: Build it for the throwaway project
         working-directory: mobile
@@ -60,7 +61,8 @@ jobs:
         run: |
           command -v psql > /dev/null || { echo "psql is missing"; exit 1; }
           emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 400 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          sleep 5; kill -0 $! 2> /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
           adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
           supabase/tests/run_phone_try.sh mobile/build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/seen"
       - uses: actions/upload-artifact@v4

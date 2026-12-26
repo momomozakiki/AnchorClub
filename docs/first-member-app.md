@@ -10,8 +10,20 @@ the club's own signing key, a backup that was put back, and a new privacy notice
 - **App at the start:** when staff say that a version is too old, a page asks for the update first. "Go on this time" always works.
 - **Turn it off:** Settings > Features > Phone app page.
 
+## The version for members, on the PC
+In Windows PowerShell. The tools are those of the earlier builds (`mobile/README.md`).
+
+1. The newest code, in a folder of its own: `git clone https://github.com/momomozakiki/AnchorClub.git anchorclub-members`, then `cd anchorclub-members\mobile`.
+2. **Once, ever:** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make_key.ps1`. It makes `%USERPROFILE%\develop\anchorclub-key` with two files:
+   the key and its password.
+3. Copy that whole folder to **two safe places** away from the PC, such as two USB sticks in different houses. Not to GitHub, a chat or an email.
+   Without it no phone can take an update any more, and whoever has it can make an app that passes for ours.
+4. `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_apk.ps1`. It must show `CN=AnchorClub`. A yellow line "signed with the Android debug key"
+   means that it didn't find the key: don't give that file to members.
+5. The app is `dist\anchorclub-android.apk`. The script prints its SHA-256 for the website.
+
 ## What staff do for each new version
-1. Build it (`mobile/README.md`) and upload the APK, for example as a release on GitHub. That costs nothing.
+1. Build it (steps 1, 4 and 5 above) and upload the APK, for example as a release on GitHub. That costs nothing.
 2. Website > Settings > Phone app: version, number (after the plus sign), link, SHA-256 (the build prints it), what is new. Save.
 3. Only after a serious mistake in an old version: raise "Oldest number that is still fine".
 

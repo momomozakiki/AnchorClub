@@ -127,12 +127,14 @@ jobs:
           "$bin/sdkmanager" --install platform-tools emulator "$image" < /dev/null | tail -3
           (cd "$ANDROID_HOME/licenses" && sha256sum -- *) | diff "$RUNNER_TEMP/licences" -
           echo "No licence was added"
+          mkdir -p "$HOME/avd" && export ANDROID_AVD_HOME="$HOME/avd" && echo "ANDROID_AVD_HOME=$HOME/avd" >> "$GITHUB_ENV"
           echo no | "$bin/avdmanager" create avd -n phone -k "$image" --device pixel_5
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
       - name: Install it, open it, close it, open it again
         run: |
           emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 400 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          sleep 5; kill -0 $! 2> /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
           app=club.anchorclub.anchorclub_mobile
           mkdir seen
           adb install anchorclub-android-*-test.apk
