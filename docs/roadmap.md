@@ -25,7 +25,7 @@ page links to them. If another file gives a different order, this one wins.
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app and pausing the old project are left |
 | [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | Cloudflare is connected and follows `main`, as a test address. The own address and email are left |
 | [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | Not started |
-| [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | Not started |
+| [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Built and tested,** not live |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | Not started |
 | [14. Chat screens](#stage-14-chat-screens) | 13 | Not started |
 | [15. Care and control](#stage-15-care-and-control) | 14 | Not started |
@@ -160,8 +160,9 @@ Found by reading the documents against the code on 26 December 2026. The feature
 ### Part C: Chat, words only
 #### Stage 12: Chat on the server
 - **Goal:** the server passes words on safely, on a test project. **In it:** 32 to 35, 66. **First:** 9.
-- **You:** allow a free test project, in its own free organisation once the live one is paid.
-- **Proof:** a test for R1 to R4, R7, the server's half of R5 and R6, and each server guard; an unticked permission is refused.
+- **Built** on `claude/stage-12-chat-server`, on top of stage 8: [chat-server.md](chat-server.md). Database step 023. Tested on a throwaway project on the
+  computer that built it, as the owner asked, so no test project was needed.
+- **Proof:** a test for R1 to R4, R7, the server's half of R5 and R6, and each server guard; an unticked permission is refused. **Passed on 26 December 2026.**
 - **Why here:** the phone needs something real to talk to.
 
 #### Stage 13: Chat's store on the phone
@@ -302,7 +303,8 @@ order by member_no;
 - Run what is missing in the order in [topups.md](topups.md#going-live-owners-decision).
 - 021 adds no table. Its own last lines say whether it is there: [safety-fixes.md](safety-fixes.md#putting-it-live).
 - 022 has the table `two_step_settings`, and its own last lines: [two-step-login.md](two-step-login.md#putting-it-live).
-- **Next free database step: 023** (checked on every branch). Each stage takes the next free number when it is built.
+- 023 has the tables `chats` and `chat_*`, and its own last lines: [chat-server.md](chat-server.md#putting-it-live).
+- **Next free database step: 024** (checked on every branch). Each stage takes the next free number when it is built.
 
 ## Chat flows and rules, by stage
 
@@ -318,9 +320,9 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | F6 Report | | words | reported file | listen, one line |
 | F7 Full removal | | | all of it | same rule |
 | F8 Leave | 14 | | removals still arrive | |
-| F9 Owner leaves | | 15 | | |
-| F10 Not approved | | 15 | | |
-| F11 Account closed | | words | files | recordings |
+| F9 Owner leaves | 12 | | | |
+| F10 Not approved | 12 | | | |
+| F11 Account closed | 12 | "remove everything" | files | recordings |
 | F12 Close, pause | close: 14 | pause | | |
 | F13 Log out | 14 | | | unsent recordings |
 | F14 Phones | 14 | | "Save to phone" | |
@@ -389,10 +391,10 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 29 | "Please update" notice in the app | new: an APK has no store to update it | open | - | 11 |
 | 30 | Google Play | the owner, 25 Dec 2026 | open | 1, 5, 27 | 22 |
 | 31 | A way to ask for account deletion (none exists) | new: Google's rules | open | - | 22 |
-| 32 | Test project for chat | `chat.md:329-330` | decided | 23 | 12 |
-| 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | decided | 8 | 12 |
-| 34 | Weak point 1: chat's own speed counter | `weak-points.md:8` | open | - | 12 |
-| 35 | Server tables and passing on, R rules | `chat.md:141-185` | decided | 32, 33 | 12 |
+| 32 | Test project for chat | `chat.md:329-330` | **done**, on a throwaway local one | 23 | 12 |
+| 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | **2 built** in 023; 2 come in 15, 1 in 20 | 8 | 12 |
+| 34 | Weak point 1: chat's own speed counter | `weak-points.md:8` | **built** in 023 | - | 12 |
+| 35 | Server tables and passing on, R rules | `chat.md:141-185` | **built** in 023 | 32, 33 | 12 |
 | 36 | Phone's store for words, P rules | `chat.md:64-139` | decided | - | 13 |
 | 37 | An older app that receives a photo or voice message must not lose it | new: the table in `chat.md:84` refuses kinds added later, and files and voice have no screen yet | suggested | 36 | 13 |
 | 38 | D15: display name in chat, registered name on tap | `chat.md:39` | **decided** 25 Dec 2026 | 19 | 14 |
@@ -423,7 +425,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 63 | The WhatsApp alert for a new sign-up is off: the Formspree id is empty | new; `.env.production`, `src/data/notify.ts:11`, `README.md:5,15` | open | you | 1 |
 | 64 | Each Super Admin sets a points PIN | `topups.md:79` | open | 8 | 1 |
 | 65 | Old copy of removed logins (`backup_2026_12_19`), if it exists | go-live 1, lines 9-12 | open | you | 9 |
-| 66 | Section 11 guards on the server, with a test listing every chat function; live channels not public | `chat.md:294-307` | decided | 35 | 12 |
+| 66 | Section 11 guards on the server, with a test listing every chat function; live channels not public | `chat.md:294-307` | **built** in 023. "Allow public access" off: you or the go-live | 35 | 12 |
 | 67 | App lock, "Log out everywhere" in the app, speed goals | `chat.md:301,315-318` | decided | 36 | 14 |
 | 68 | Published contact, asked for by the stores | `chat.md:328-329` | open | you | 15 |
 | 69 | Put chat's database steps, functions and staff pages live | new: no stage had it | open | 32 to 35, 41 | 17 |

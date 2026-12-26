@@ -11,13 +11,6 @@ trap clean EXIT
 docker rm -f ac_fn_run > /dev/null 2>&1 || true
 start_project ac_fn 55440 59989 53010 "${CUT:-}"
 export FN_PORT=53011 GATE_PORT=53012
-jwt() { python3 - "$1" "$JWT_KEY" <<'PY'
-import base64, hashlib, hmac, json, sys
-b = lambda x: base64.urlsafe_b64encode(x).decode().rstrip("=")
-h = b(b'{"alg":"HS256","typ":"JWT"}') + "." + b(json.dumps({"role": sys.argv[1], "exp": 4102444800}).encode())
-print(h + "." + b(hmac.new(sys.argv[2].encode(), h.encode(), hashlib.sha256).digest()))
-PY
-}
 node supabase/tests/gateway.mjs $GATE_PORT > /dev/null & GATE=$!
 # The function itself, unchanged. Your own certificate for the internet, if this computer needs one: CA_FILE=<file>.
 docker run -d --name ac_fn_run --network host -v "$PWD/supabase/functions/admin-reset-password:/fn:ro" \

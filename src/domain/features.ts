@@ -28,6 +28,7 @@ export const FEATURES: { key: string; label: string; about: string; permission: 
   { key: 'partner_offers', label: 'Partner offers', about: "Nobody can swap points for a partner's offer. An offer somebody already has can still be used.", permission: 'partner_offers.use' },
   { key: 'introductions', label: 'Introductions', about: "Nobody can start an introduction or say yes to one. Members who have met still see each other's details.", permission: 'introductions.use' },
   { key: 'deal_records', label: 'Deal records', about: "Members can't record new deals. Old records are kept and can still be confirmed or corrected.", permission: 'deals.use' },
+  { key: 'chat', label: 'Chat', about: 'Nobody can write or receive messages. Chats stay on the phones, and waiting messages wait up to 30 days.', permission: 'chat.use' },
 ]
 
 /** The feature a permission belongs to, or null when no switch turns it off. */

@@ -1,7 +1,7 @@
 # Chat: the plan (for agents)
 
-**Status: planned, not built.** Third version, 25 December 2026, written new from the owner's decisions. Nothing here exists in the
-code or the database unless section 12 lists it. Build nothing until the owner asks. **The order of building is in [roadmap.md](roadmap.md)**, not here.
+**Status: being built,** on the owner's word of 26 December 2026. Third version, 25 December 2026, written new from the owner's decisions. What exists is said in
+the stage's own page: [chat-server.md](chat-server.md) (stage 12). Everything else here is the plan. **The order of building is in [roadmap.md](roadmap.md)**, not here.
 
 **[decided]** the owner said it. **[suggested]** not answered yet: ask before building on it. The look, the layout and
 where Chat sits in the menu are decided too (D14): follow [design/chat/mockup.html](design/chat/mockup.html). If the mockup and a rule here disagree,
@@ -143,7 +143,8 @@ On iPhone keep the folder's protection at "until first unlock", or a pull with t
 
 ## 6. Data on the server
 
-019 (club rewards) is the latest database step. Chat takes the next free number when it is built.
+**Built in step 023:** [chat-server.md](chat-server.md), with what was changed and why. `chat_files_waiting` and `chat_removed_files` come with stage 18, `chat_reports`
+and `chat_stops` with stage 15.
 
 | Table | Holds | Gone when |
 |---|---|---|

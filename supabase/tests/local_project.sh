@@ -35,3 +35,26 @@ start_project() {
     -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon -e PGRST_JWT_SECRET=$JWT_KEY postgrest/postgrest:v16.8 > /dev/null
   wait_for curl -fsS "http://127.0.0.1:$REST_PORT/site_settings"
 }
+
+# Supabase's own live signals, for start_project <name>. Needs RT_PORT. Its tenant is "realtime-dev", so ask with Host: realtime-dev.localhost.
+stop_realtime() { docker rm -f "$1_rt" > /dev/null 2>&1 || true; }
+start_realtime() {
+  local n=$1
+  stop_realtime "$n"
+  sql -U supabase_admin -c "create schema if not exists _realtime" -c "alter schema _realtime owner to supabase_admin"
+  docker run -d --name "${n}_rt" --network "$n" -p "127.0.0.1:$RT_PORT:4000" -e PORT=4000 -e DB_HOST="${n}_db" -e DB_PORT=5432 -e DB_USER=supabase_admin -e DB_PASSWORD=$PGPASSWORD \
+    -e DB_NAME=postgres -e DB_AFTER_CONNECT_QUERY='SET search_path TO _realtime' -e DB_ENC_KEY=supabaserealtime -e API_JWT_SECRET=$JWT_KEY -e METRICS_JWT_SECRET=$JWT_KEY \
+    -e SECRET_KEY_BASE=throwaway-throwaway-throwaway-throwaway-throwaway-throwaway-1234567890 -e ERL_AFLAGS='-proto_dist inet_tcp' -e DNS_NODES="''" -e RLIMIT_NOFILE=10000 \
+    -e APP_NAME=realtime -e SEED_SELF_HOST=true -e RUN_JANITOR=true supabase/realtime:v2.86.3 > /dev/null
+  wait_for curl -fsS -H "Host: realtime-dev.localhost" "http://127.0.0.1:$RT_PORT/api/tenants/realtime-dev/health" -H "Authorization: Bearer $(jwt anon)"
+  for _ in $(seq 30); do [ "$(sql -U postgres -At -c "select to_regclass('realtime.messages') is not null and to_regprocedure('realtime.send(jsonb,text,text,boolean)') is not null")" = t ] && return; sleep 1; done
+  echo "Live signals: tables not ready"; exit 1
+}
+# A long-lived key for a role, as Supabase's old-style keys: jwt anon, jwt service_role
+jwt() { python3 - "$1" "$JWT_KEY" <<'PY'
+import base64, hashlib, hmac, json, sys
+b = lambda x: base64.urlsafe_b64encode(x).decode().rstrip("=")
+h = b(b'{"alg":"HS256","typ":"JWT"}') + "." + b(json.dumps({"role": sys.argv[1], "exp": 4102444800}).encode())
+print(h + "." + b(hmac.new(sys.argv[2].encode(), h.encode(), hashlib.sha256).digest()))
+PY
+}

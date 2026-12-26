@@ -104,7 +104,7 @@ on conflict (key) do update set label = excluded.label, about = excluded.about, 
 
 alter table public.permission_keys drop constraint if exists permission_keys_grp_check;
 alter table public.permission_keys add constraint permission_keys_grp_check
-  check (grp in ('members', 'points', 'news', 'companies', 'promos', 'settings'));
+  check (grp in ('members', 'points', 'news', 'companies', 'promos', 'chat', 'settings'));
 insert into public.permission_keys (key, grp, label, sort, default_super_admin, default_admin, default_member) values
   ('companies.use',   'companies', 'See member companies and list their own',                   350, true, true, true),
   ('companies.check', 'companies', 'Check member companies: approve, send back or take down',   360, true, true, false)
