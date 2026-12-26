@@ -342,7 +342,8 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
   void _info(String id, Map<String, dynamic> info, int now, int last) {
     // Each group has its own list, so each one gets the line, also when the first group has saved the new name already.
     final before = {for (final r in _db.select('select person_id, shown from chat_people where chat_id = ?', [id])) r['person_id']: r['shown']};
-    _db.execute('update chats set name = ?, colour = ?, who = ?, owner = ?, rev = ?, sort = ?, with_id = ? where id = ?', [info['name'], info['colour'], info['who'], info['owner'], info['rev'], info['sort'] ?? 'group', info['with'], id]);
+    _db.execute('update chats set name = ?, colour = ?, who = ?, owner = ?, rev = ? where id = ?', [info['name'], info['colour'], info['who'], info['owner'], info['rev'], id]);
+    if (info['sort'] case final sort?) _db.execute('update chats set sort = ?, with_id = ? where id = ?', [sort, info['with'], id]); // from step 030 on
     _db.execute('delete from chat_people where chat_id = ?', [id]);
     var place = 0;
     for (final p in (info['people'] as List).cast<Map<String, dynamic>>()) {
