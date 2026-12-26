@@ -22,7 +22,7 @@ page links to them. If another file gives a different order, this one wins.
 | [6. Introductions and deal records](#stage-6-introductions-and-deal-records) | 3, 4 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [7. Safety fixes](#stage-7-safety-fixes) | 2 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | **Live since 26 December 2026.** The app's part comes with the next APK |
-| [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app and pausing the old project are left |
+| [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app on the phones, and pausing the old project (from 1 January 2027), are left |
 | [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | Cloudflare is connected and follows `main`, as a test address. The own address and email are left |
 | [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | Not started |
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Live since 26 December 2026** |
@@ -61,7 +61,7 @@ Nothing here stops the building. Newest first.
 | Say when the backup inside the live project can go ([how](go-live-features.md)). It holds members' details | - |
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
 | Try one password reset on the website | 1 |
-| Say yes to pause the old Ireland project after a quiet week | 9 |
+| From 1 January 2027: look whether the old Ireland project was quiet for a week, then pause it ([how](singapore-move.md#pausing-the-old-project)) | 9 |
 | The items in [Things with waiting time](#things-with-waiting-time) | 10, 11, 22, 23 |
 
 ## Asked for or promised, but missing today
@@ -138,7 +138,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Done on 26 December 2026:** the accounts were copied, the website uses Singapore, and the owner logged in ("Login ok and work"):
   [singapore-move.md](singapore-move.md).
 - **Never copy from Ireland again.** It would replace what was saved in Singapore.
-- **Left:** the new app on the phones (older ones still use Ireland); one password reset; pausing the old project after a quiet week, on your yes.
+- **Left:** the new app on the phones (older ones still use Ireland); one password reset; pausing the old project after a quiet week, on your yes:
+  [the check and the steps](singapore-move.md#pausing-the-old-project). Read on 26 December 2026: last used on 25 December, so the week ends on 1 January 2027.
 - **Proof:** nobody has logged in to Ireland for a week, and it is paused.
 
 #### Stage 10: Own web address, new website host, email

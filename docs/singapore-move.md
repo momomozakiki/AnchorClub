@@ -138,7 +138,23 @@ browser, the real project or the password reset. The YouTube player may show an 
 3. If step 6 shows a difference, copy again (steps 3 to 7).
 4. Change `.env.production`, publish the website, build and install the new app.
 5. Everybody logs in again and removes the old app. Run step 8.
-6. After a quiet week, pause the old project in its settings.
+6. After a quiet week, pause the old project in its settings: see [Pausing the old project](#pausing-the-old-project).
+
+## Pausing the old project
+
+1. **Is it quiet?** In the **old** project (Ireland, `eeqctpkymuyeldxgiedi`): SQL Editor > paste > **Run**. It only reads.
+
+   ```sql
+   select max(greatest(last_sign_in_at, (select max(coalesce(refreshed_at at time zone 'utc', created_at)) from auth.sessions))) as last_used,
+     now() - interval '7 days' > max(greatest(last_sign_in_at, (select max(coalesce(refreshed_at at time zone 'utc', created_at)) from auth.sessions))) as quiet_for_a_week
+   from auth.users;
+   ```
+
+   On 26 December 2026 it was last used on 25 December, 14:46 UTC, before the switch. So the week ends on 1 January 2027, if nobody opens an old app.
+2. `quiet_for_a_week` is `true`: **Project Settings > General > Pause project**. Nothing is deleted, and it can be resumed for up to 1 year.
+3. `false`: somebody still uses an old app (0.3.x). Give them the new one first.
+
+**Which project?** The live one is `anchorclub-sg` (`andtpmncxiasfsxetgwi`). Look at the name twice before you press Pause.
 
 ## The way back
 
