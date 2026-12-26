@@ -17,7 +17,8 @@ export interface FeatureSwitch {
   reason: string | null
 }
 
-/** The first switches, for demo mode. tests/features.test.ts checks this list against the database step. */
+/** The first switches, for demo mode. tests/features.test.ts checks this list against the database steps. The switch for
+ *  two-step login (step 022) isn't here: no permission hangs on it, and demo mode has no such login. */
 export const FEATURES: { key: string; label: string; about: string; permission: PermissionKey }[] = [
   { key: 'news', label: 'News', about: "Members can't see News. Staff can still write posts.", permission: 'news.read' },
   { key: 'offers', label: 'My offers', about: "Members can't see or redeem promo codes. Staff can still prepare them.", permission: 'offers.use' },

@@ -293,7 +293,8 @@ revoke execute on function public.guard_profile_columns() from public, anon, aut
 alter table public.member_changes drop constraint if exists member_changes_field_check;
 alter table public.member_changes add constraint member_changes_field_check
   check (field in ('joined', 'status', 'admin', 'tier', 'password', 'type', 'nationality',
-                   'super_admin', 'developer', 'card_id', 'name', 'display_name'));
+                   'super_admin', 'developer', 'card_id', 'name', 'display_name',
+                   'two_step'));                                       -- two_step comes with 022; here too, so this file can run again after it
 create index if not exists member_changes_member on public.member_changes (member_id, changed_at desc);
 
 create or replace function public.log_member_change() returns trigger

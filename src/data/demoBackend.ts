@@ -167,11 +167,16 @@ const desk = {
   owner: (db: Db, id: string) => { const u = db.users.find((x) => x.id === id); return u ? { ...strip(u), approved: statusOf(u) === 'approved' } : null },
 }
 
+const noTwoStep = async (): Promise<never> => { throw new Error('There is no two-step login in demo mode.') }
+
 // PURE: a call in the middle of this list would otherwise keep the whole demo in the live build (check.yml looks for it).
 export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
   ...demoCompanies<Db>(desk),
   ...demoRewards<Db>({ ...desk, async passwordFits(db, id, password) { return db.users.find((x) => x.id === id)?.passwordHash === await hash(password) } }),
   ...demoIntroductions<Db>({ ...desk, byCard(db, no) { const u = db.users.find((x) => x.memberNo === no); return u ? desk.owner(db, u.id) : null } }),
+  // Demo logins have no second step: the site finds none and shows nothing of it.
+  startTwoStep: noTwoStep, verifyTwoStep: noTwoStep, newRecoveryCodes: noTwoStep, recoverTwoStep: noTwoStep, removePhone: noTwoStep, helpTwoStep: noTwoStep, requireTwoStep: noTwoStep,
+  async twoStepStaff() { return null },
   mode: 'demo',
   async currentProfile() {
     const db = await load()

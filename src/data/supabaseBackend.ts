@@ -6,6 +6,7 @@ import { defaultPermissions, PERMISSION_KEYS, roleOf, type PermissionGrid, type 
 import { supabaseCompanies } from './supabaseCompanies'
 import { supabaseIntroductions } from './supabaseIntroductions'
 import { askPoints, supabaseRewards } from './supabaseRewards'
+import { supabaseTwoStep } from './supabaseTwoStep'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
@@ -47,6 +48,8 @@ const STEP_008 = 'Database update needed: run supabase/migrations/008_earth_card
 export function makeSupabaseBackend(): Backend {
   const sb = createClient(config.supabaseUrl!, config.supabaseAnonKey!)
 
+  const twoStep = supabaseTwoStep(sb)
+
   // Ends the login in this browser only. Without a scope, Supabase also ends the member's login in the phone app.
   const endLogin = () => sb.auth.signOut({ scope: 'local' })
 
@@ -56,10 +59,12 @@ export function makeSupabaseBackend(): Backend {
 
   // The signed-in person's permissions. Before database step 014 everyone has their role's defaults.
   async function withPermissions(p: Profile): Promise<Profile> {
+    // Staff may still have to type a code; until then the list below is a member's.
+    const step = p.isAdmin ? await twoStep.twoStepMe().catch(() => null) : null
     const res = await sb.rpc('my_permissions')
-    if (res.error?.code === 'PGRST202') return { ...p, permissions: defaultPermissions(roleOf(p)) }
+    if (res.error?.code === 'PGRST202') return { ...p, twoStep: step, permissions: defaultPermissions(roleOf(p)) }
     const keys = (check(res) as string[] | null) ?? []
-    return { ...p, permissions: keys.filter((k): k is PermissionKey => (PERMISSION_KEYS as string[]).includes(k)) }
+    return { ...p, twoStep: step, permissions: keys.filter((k): k is PermissionKey => (PERMISSION_KEYS as string[]).includes(k)) }
   }
 
   // The permission and feature functions answer { ok, message, ... } and never raise.
@@ -82,6 +87,7 @@ export function makeSupabaseBackend(): Backend {
     ...supabaseCompanies(sb),
     ...supabaseRewards(sb),
     ...supabaseIntroductions(sb),
+    ...twoStep,
     mode: 'supabase',
     async currentProfile() {
       const { data } = await sb.auth.getUser()
@@ -140,13 +146,20 @@ export function makeSupabaseBackend(): Backend {
       const { data } = await sb.auth.getUser()
       if (!data.user?.email) throw new Error('Please log in.')
       // Check the current password first, so a phone left logged in can't be used to take the account over.
-      const checked = await sb.auth.signInWithPassword({ email: data.user.email, password: currentPassword })
+      // With two-step login the check uses a login of its own, which ends right after: logging in again here would lose the code
+      // that was typed, and Supabase changes a password only for a login that has it.
+      const { data: level } = await sb.auth.mfa.getAuthenticatorAssuranceLevel()
+      const second = level?.nextLevel === 'aal2'
+      const checker = second ? createClient(config.supabaseUrl!, config.supabaseAnonKey!, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'password-check' } }) : sb
+      const checked = await checker.auth.signInWithPassword({ email: data.user.email, password: currentPassword })
       if (checked.error) {
         if (checked.error.code === 'invalid_credentials' || /invalid login credentials/i.test(checked.error.message)) throw new Error(MSG.wrongCurrentPassword)
         throw new Error(checked.error.message)
       }
+      if (second) await checker.auth.signOut({ scope: 'local' })
       const { error } = await sb.auth.updateUser({ password: newPassword })
       if (error) {
+        if (error.code === 'insufficient_aal') throw new Error('Type the code from your authenticator app first, then change your password.')
         if (error.code === 'same_password') throw new Error(MSG.samePassword)
         throw new Error(error.message)
       }

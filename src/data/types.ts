@@ -4,6 +4,7 @@ import type { IntroductionsBackend } from '../domain/introductions'
 import type { RewardsBackend } from '../domain/rewards'
 import type { FeatureSwitch } from '../domain/features'
 import type { PermissionChange, PermissionGrid, PermissionKey } from '../domain/permissions'
+import type { TwoStep, TwoStepBackend } from '../domain/twoStep'
 import type { NewsDraft } from '../domain/news'
 import type { RegistrationInput } from '../domain/validation'
 
@@ -25,6 +26,8 @@ export interface Profile {
   status: MemberStatus
   /** On after an admin resets their password: they must choose a new one before anything else. */
   mustChangePassword: boolean
+  /** Staff only, for the logged-in person: where they stand with two-step login (database step 022). */
+  twoStep?: TwoStep | null
   /** Earth Card ID No., given by the database at sign-up, never changed or reused. Null until database step 008 is run. */
   memberNo: number | null
   /** 金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth: the membership tier, which decides the member's promo codes (database step 015). */
@@ -55,7 +58,7 @@ export interface MemberChange {
   memberEmail: string
   /** For 'password', newValue is 'reset' (by an admin) or 'changed' (the member replaced the temporary one).
    *  'tier' lines are from before database step 015, when there was a Basic / Silver / Gold tier. */
-  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality' | 'super_admin' | 'developer' | 'card_id' | 'name' | 'display_name'
+  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality' | 'super_admin' | 'developer' | 'card_id' | 'name' | 'display_name' | 'two_step'
   oldValue: string | null
   newValue: string | null
 }
@@ -115,7 +118,7 @@ export const MSG = {
 export const loginRefusal = (status: MemberStatus) => (status === 'rejected' ? MSG.rejected : MSG.stillWaiting)
 
 /** The boundary between UI and storage. Two implementations: demo (localStorage) and Supabase. */
-export interface Backend extends CompaniesBackend, RewardsBackend, IntroductionsBackend {
+export interface Backend extends CompaniesBackend, RewardsBackend, IntroductionsBackend, TwoStepBackend {
   mode: 'demo' | 'supabase'
   currentProfile(): Promise<Profile | null>
   /** Public settings, readable without logging in. */
