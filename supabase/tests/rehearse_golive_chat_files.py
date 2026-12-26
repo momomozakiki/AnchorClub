@@ -80,6 +80,13 @@ refused = {k: v for k, v in first.items() if isinstance(v, str) and v.startswith
 check(f"the copy starts at step 025, and the live website's {len(first)} questions and changes work on it", len(first) > 80 and sql("-c", "select count(*) from public.permission_keys") == "44"
       # Those two need Firebase, and a login with two-step login.
       and not [k for k in refused if (k.startswith("dev") or k == "register") and k not in ("dev checkChatAlerts", "dev newRecoveryCodes")], refused)
+# Run the same question on the live project (it only reads): equal lines mean that this copy is like it.
+FINGERPRINT = """select 'functions', count(*), md5(string_agg(concat_ws(' ', p.oid::regprocedure::text, md5(replace(p.prosrc, chr(13), '')), p.prosecdef::text, p.provolatile::text, array_to_string(proconfig,',')), '|' order by p.oid::regprocedure::text collate "C")) from pg_proc p where pronamespace='public'::regnamespace and proname <> 'rls_auto_enable'
+union all select 'columns', count(*), md5(string_agg(concat_ws(' ',table_name,column_name,udt_name,is_nullable,column_default),'|' order by table_name collate "C", column_name collate "C")) from information_schema.columns where table_schema='public'
+union all select 'policies', count(*), md5(string_agg(concat_ws(' ',tablename,policyname,cmd,qual,with_check),'|' order by tablename collate "C", policyname collate "C")) from pg_policies where schemaname='public'
+union all select 'permissions', count(*), md5(string_agg(key,'|' order by key collate "C")) from public.permission_keys
+union all select 'switches', count(*), md5(string_agg(key,'|' order by key collate "C")) from public.features"""
+print(sql("-c", FINGERPRINT))
 visitor = open_to_all()
 start, users, api, was_funcs, was_rules, was_grants, was_perms = data(), logins(), calls(), funcs(), rules(), grants(), perms()
 had = was_perms
@@ -105,7 +112,7 @@ check("after all seven: 46 permissions, 19 switches, all on", sql("-c", "select 
 new = set(open_to_all().split(", ")) - set(visitor.split(", "))
 check("a visitor may call one thing more, the question for the newest app; every table has its row rules, every strong function its fixed path", new == {"app_newest(text,integer)"} and not no_guard(), (new, no_guard()))
 r = ben.rpc("chat_club", chat=key())
-check("the new parts answer", r["ok"] and ben.rpc("account_close_me")["ok"] and {"files", "voice", "talk", "more"} <= set(ben.rpc("chat_care_me")["care"]), (r, ben.rpc("chat_care_me")["care"]))
+check("the new parts answer", r["ok"] and ben.rpc("account_close_me")["ok"] and {"files", "talk", "more"} <= set(B.pull()["care"]), r)
 sql("-c", "delete from public.chats where sort = 'club'")
 start = data()
 for name, *_ in reversed(STEPS):

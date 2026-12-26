@@ -3,7 +3,7 @@
 # each step with its own check, all data before and after, the website that is live now against every state, then every way back in reverse,
 # then all seven steps again. docs/go-live-chat-files.md has the order for the real thing.
 #
-#   needs: Docker on Linux, psql, Node, bun, Python 3, and npm's packages. Takes about 50 seconds.
+#   needs: Docker on Linux, psql, Node, bun, Python 3, and npm's packages. Takes about 4 minutes.
 #   usage: supabase/tests/rehearse_golive_chat_files.sh [the commit whose website was live then; 3db4cab without it]
 set -euo pipefail
 cd "$(dirname "$0")/../.."

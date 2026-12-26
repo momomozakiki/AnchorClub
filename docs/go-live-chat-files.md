@@ -1,8 +1,9 @@
 # Going live: the phone app page, chat's files and voice, club chat, account deletion
 
 Takes the live club from database step **025** to **032**, and the website from commit `3db4cab` to stages 10, 11 and 17 to 23.
-Rehearsed on 26 December 2026 on a throwaway copy with fake members: `supabase/tests/rehearse_golive_chat_files.sh`, REHEARSED.
-**Not done yet.** It waits for the owner's yes.
+Rehearsed on 26 December 2026 on a throwaway copy with fake members: `supabase/tests/rehearse_golive_chat_files.sh`, 57 of 57 checks.
+**Not done yet.** It waits for the owner's yes. **The copy is like the live one:** on 26 December 2026 the live database (only read) had the same functions,
+columns, row rules, permissions and switches as the copy at step 025. The rehearsal prints the question that compares them.
 
 ## The order
 
