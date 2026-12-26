@@ -1,0 +1,15 @@
+// Cloudflare hosting for the website (Workers static assets). Guide: docs/cloudflare-hosting.md
+// There is no server code: Cloudflare only serves the files in dist/. Data and login stay in Supabase.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must be the same as the Worker's name in the Cloudflare dashboard, or the build fails there.
+  "name": "anchorclub",
+  "compatibility_date": "2026-12-01",
+  // Runs before every deploy, so an unchecked or demo-mode build can't be published.
+  "build": { "command": "npm run build:cloudflare" },
+  // Pages use #addresses, so only "/" is ever asked for; anything else that isn't a file is a 404.
+  "assets": { "directory": "./dist", "not_found_handling": "none" },
+  "workers_dev": true,
+  // No public preview address for each version or branch: every build uses the live Supabase database.
+  "preview_urls": false
+}

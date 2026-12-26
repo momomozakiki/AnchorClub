@@ -70,6 +70,8 @@ update auth.users set email_confirmed_at = now() where email = 'you@example.com'
 4. Push to `main`; `.github/workflows/deploy.yml` builds and publishes it to `https://<you>.github.io/<repo>/`.
 5. In Supabase → Authentication → URL Configuration, set the Site URL to that address.
 
+Moving the website to Cloudflare (set up, not live yet): [docs/cloudflare-hosting.md](docs/cloudflare-hosting.md).
+
 ## Admin password reset
 **Reset password** on the admin Clients page gives a member a random temporary password (shown once to the admin,
 with a WhatsApp message ready to send, and never saved). At their next login the member sees only **Set a new
@@ -189,6 +191,8 @@ login of the member, for example after losing a phone (a page already open can w
 All logos and page pictures follow one colour theme, written down in [docs/brand/colours.md](docs/brand/colours.md).
 The News logo is `src/assets/news-logo.svg` (Three Blessings: Love, Peace and Joy around the Earth); the other
 ideas and the script that drew them are in `docs/brand/news-logo-ideas/`.
+The website's icon (browser tab, phone home screen) is the phone app's logo, Earth and heart anchor: `public/anchorclub-icon.svg`
+and the PNG sizes beside it. When it changes, give the files new names, or browsers go on showing the old one.
 
 ## Chat (planned, not built)
 A group chat for members is planned, with chats and files kept on each person's phone. Agents and developers: read

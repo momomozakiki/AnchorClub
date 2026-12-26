@@ -24,7 +24,7 @@ try {
   })
   let html = readFileSync(join(out, 'index.html'), 'utf8')
   const swap = (from, to) => { if (html.split(from).length !== 2) stop(`Expected exactly one ${from}`); html = html.replace(from, () => to) }
-  swap('<link rel="icon" type="image/svg+xml" href="./favicon.svg" />', '') // the only file it would still ask for
+  html = html.replace(/<link rel="(icon|apple-touch-icon)"[^>]*>\s*/g, '') // the icons are the only files it would still ask for
   // A bar that stays in view, so nobody takes it for the live website.
   swap('<title>AnchorClub</title>', `<title>TEST COPY (${name}) - AnchorClub</title>`)
   swap('<div id="root"></div>', `<div style="background:#b91c1c;color:#fff;font:600 14px/1.4 system-ui,sans-serif;text-align:center;padding:8px 12px">TEST COPY, not the live website. Uses the ${name} database.</div>

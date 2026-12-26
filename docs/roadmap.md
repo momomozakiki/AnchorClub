@@ -65,7 +65,6 @@ Found by reading the documents against the code on 26 December 2026. The feature
 |---|---|---|---|
 | 20 | A member with a temporary password can still move points by calling the database directly. The website and the app both ask for a new password first | the points functions don't look at `must_change_password` | 7 |
 | 63 | The WhatsApp alert for a new sign-up is off | `.env.production`: `VITE_FORMSPREE_FORM_ID` is empty | 1, needs your Formspree account |
-| 16 | The website still has the old purple logo | `public/favicon.svg` | 2, your choice |
 | 5 | The privacy page says "Template for a demo" | `src/ui/pages.tsx` | 11 |
 
 ## The stages
@@ -369,7 +368,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 13 | `@source not "../docs"` before a merge | `chat.md:373-374` | open | - | 2 |
 | 14 | Merge `feat/app-redesign`; close PR #34 | PR #34 | open | 12, 13 | 2 |
 | 15 | PR #17, Earth Card drafts. The app has its own five designs now | PR #17 | open | you | 2 |
-| 16 | New logo on the website (purple bolt today) | earlier mockup plan `:188`, `public/favicon.svg` | open | you | 2 |
+| 16 | New logo on the website: the app's, Earth and heart anchor | earlier mockup plan `:188`, `public/anchorclub-icon.svg` | done with pull request 36 | - | 2 |
 | 17 | Pull requests don't run the unit tests | `.github/workflows/check.yml`, `tests/` | open, new | - | 2 |
 | 18 | Weak point 2: website Log out ends every login | `weak-points.md:9` | **live** 26 Dec 2026 | - | 4 |
 | 19 | Weak point 3: log registered and display name changes | `weak-points.md:10` | open, changed by `016` and D15 | 8 | 7 |
