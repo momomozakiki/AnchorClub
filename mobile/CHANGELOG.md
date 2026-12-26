@@ -2,6 +2,19 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.15.0+16] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: voice messages, 2 minutes at most. Tap the microphone, speak, send. Or stop first and listen.
+- A call, the screen going dark or a crash keeps what was said. It waits in its chat until you send or delete it.
+- Playing: go to any place, 1x, 1.5x and 2x, and a dot until you have played it. Only your phone knows that.
+- Staff listen to a reported voice message inside the report.
+
+### Needs
+- Database step `029_chat_voice.sql`. Until then the microphone doesn't show.
+- The phone asks for the microphone at the first tap on it, never before.
+
 ## [0.14.0+15] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

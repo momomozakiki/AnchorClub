@@ -6,6 +6,8 @@
 	<string>Opens your chats when you turn on the chat lock.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>AnchorClub uses the camera to scan points codes from other members, and to take a photo when you send one in chat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>AnchorClub uses the microphone only while you record a voice message in chat.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>AnchorClub opens your photos when you choose one to send in chat.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

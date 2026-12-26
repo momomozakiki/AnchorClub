@@ -261,7 +261,7 @@ class FakeChatServer {
           'registered': about['registered'], 'card': about['card'], 'closed': null, 'gone': false, 'may_name': true, 'by': me, 'late': false,
           'items': [
             for (final i in (a['items'] as List).cast<Map<String, dynamic>>())
-              {'id': i['id'], 'body': i['body'], 'by': g.facts[i['id']]!.by, 'at': g.facts[i['id']]!.at, 'match': i['salt'] == '00', 'shown': people[g.facts[i['id']]!.by]!['name']}
+              {'id': i['id'], 'body': i['body'], if (i['type'] != null) ...{'kind': '${i['type']}'.startsWith('audio/') ? 'voice' : 'file', 'type': i['type'], 'name': i['name']}, 'by': g.facts[i['id']]!.by, 'at': g.facts[i['id']]!.at, 'match': i['salt'] == '00', 'shown': people[g.facts[i['id']]!.by]!['name']}
           ],
         });
       case 'chat_reports_list':

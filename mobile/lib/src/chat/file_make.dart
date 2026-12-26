@@ -115,7 +115,7 @@ Future<Uint8List> readyGroupPicture(Uint8List original) async {
 /// A document goes as it is, when chat takes its kind.
 ReadyFile readyDocument(Uint8List bytes, String name) {
   final type = typeOf(bytes);
-  if (type == null || type.startsWith('image/')) {
+  if (type == null || type.startsWith('image/') || type.startsWith('audio/')) {
     throw const FileTrouble('This kind of file can\'t be sent. PDF, Word, Excel, PowerPoint and text can. Old .doc, .xls and .ppt files, and files with macros, can\'t.');
   }
   if (bytes.length > documentLimit) throw const FileTrouble('This document is too large (10 MB at most).');

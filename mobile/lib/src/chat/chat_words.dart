@@ -19,7 +19,7 @@ const missingWords = 'Some messages are missing here. They waited too long for t
 String peopleCount(int n) => n == 1 ? '1 person' : '$n people';
 
 /// "Photo", or a document's name.
-String fileLine(ChatMessage m) => m.isPhoto || m.fileType == null ? 'Photo' : saveName(m.fileName, m.fileType!);
+String fileLine(ChatMessage m) => m.isVoice ? 'Voice message' : m.isPhoto || m.fileType == null ? 'Photo' : saveName(m.fileName, m.fileType!);
 
 extension ChatWords on ChatHub {
   /// The name a message shows. Null for one whose sender the server doesn't name any more.
@@ -33,7 +33,7 @@ extension ChatWords on ChatHub {
         ChatMessage(kind: 'gap') => missingWords,
         ChatMessage(kind: 'system') => m.body ?? 'A member closed their account',
         ChatMessage(isUnknown: true) => unknownKind,
-        ChatMessage(kind: 'file') => [fileLine(m), if ((m.body ?? '').isNotEmpty) m.body].join(': '),
+        ChatMessage(isFile: true) => [fileLine(m), if ((m.body ?? '').isNotEmpty) m.body].join(': '),
         _ => m.body ?? '',
       };
 

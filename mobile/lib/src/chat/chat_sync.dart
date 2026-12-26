@@ -258,11 +258,19 @@ class ChatSync extends ChangeNotifier {
   }
 
   /// Sends a file that is in the folder already.
-  String sendFile(String chat, Map<String, dynamic> file, {String body = '', String? replyTo}) {
-    final id = store.sendFile(chat, file, body: body, replyTo: replyTo);
+  String sendFile(String chat, Map<String, dynamic> file, {String body = '', String? replyTo, String kind = 'file'}) {
+    final id = store.sendFile(chat, file, body: body, replyTo: replyTo, kind: kind);
     _tell();
     _look();
     return id;
+  }
+
+  /// Sends what was recorded. False when it isn't there any more.
+  bool sendDraft(String draft, {String? replyTo}) {
+    final sent = store.sendDraft(draft, replyTo: replyTo) != null;
+    _tell();
+    if (sent) _look();
+    return sent;
   }
 
   /// The store was changed by a screen.

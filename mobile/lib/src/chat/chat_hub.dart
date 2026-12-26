@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'adts.dart';
 import 'chat_alerts.dart';
 import 'chat_api.dart';
 import 'chat_box.dart';
@@ -12,6 +13,8 @@ import 'chat_sync.dart';
 import 'phone_alerts.dart';
 import 'phone_files.dart';
 import 'phone_lock.dart';
+import 'phone_sound.dart';
+import 'voice.dart';
 
 /// [names]: may see who sent a report.
 typedef ChatRights = ({bool staff, bool openGroups, bool moderate, bool settings, bool names});
@@ -20,9 +23,11 @@ const ChatRights noChatRights = (staff: false, openGroups: false, moderate: fals
 /// Chat for the whole app: opens the member's store, talks to the server while the app is in front, and knows whether the chats are
 /// locked. The screens listen to it and never touch the files themselves.
 class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
-  ChatHub(this.api, {required this._member, this.box = const ChatBox(), this.lock = const PhoneLock(), this.phoneFiles = const PhoneFiles(), PhoneAlerts phoneAlerts = const PhoneAlerts(), this._now = DateTime.now}) {
+  ChatHub(this.api, {required this._member, this.box = const ChatBox(), this.lock = const PhoneLock(), this.phoneFiles = const PhoneFiles(), PhoneMic? mic, PhoneSpeaker? speaker, PhoneAlerts phoneAlerts = const PhoneAlerts(), this._now = DateTime.now}) {
     WidgetsBinding.instance.addObserver(this);
     alerts = ChatAlerts(phoneAlerts, api, _changed);
+    recorder = VoiceRecorder(mic ?? PhoneMic());
+    player = VoicePlayer(speaker ?? PhoneSpeaker());
   }
 
   final ChatApi api;
@@ -30,6 +35,14 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   final PhoneLock lock;
   final PhoneFiles phoneFiles;
   late final ChatAlerts alerts;
+
+  /// Voice messages: one recording and one sound at a time, in the whole app.
+  late final VoiceRecorder recorder;
+  late final VoicePlayer player;
+  final _lengths = <String, Duration>{};
+
+  /// How long a voice message on this phone really is, counted in its frames.
+  Duration lengthOf(ChatFile f) => _lengths[f.print] ??= f.file.existsSync() ? soundOf(f.file.readAsBytesSync()).length : f.said;
   final String? Function() _member;
   final DateTime Function() _now;
 
@@ -66,6 +79,7 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   String? get contact => care['contact'] as String?;
   /// The club has photos and documents turned on (database step 028).
   bool get filesOn => (care['files'] as Map?)?['on'] == true;
+  bool get voiceOn => (care['files'] as Map?)?['voice'] == true;
   int get reports => (care['reports'] as num?)?.toInt() ?? 0;
   List<Map<String, dynamic>> get blocked => ((care['blocked'] as List?) ?? const []).cast<Map<String, dynamic>>();
   bool isBlocked(String? id) => id != null && blocked.any((b) => b['id'] == id);
@@ -131,6 +145,9 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
     _run++;
     _opening = null;
     alerts.stop(forget: forget);
+    recorder.stopNow();
+    unawaited(player.stop());
+    _lengths.clear();
     final s = sync;
     sync = null;
     s?.removeListener(_changed);
@@ -262,6 +279,9 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.paused || AppLifecycleState.hidden || AppLifecycleState.detached:
         _front = false;
         _left ??= _now();
+        // Never on in the back: iPhones can lose what was said before, and Android gives silence. What was said is kept.
+        unawaited(recorder.stop());
+        unawaited(player.pause());
         sync?.sleep();
       case AppLifecycleState.inactive:
         break; // still on the screen, for example under the notification shade
@@ -272,6 +292,8 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _close(forget: false);
+    recorder.dispose();
+    player.dispose();
     super.dispose();
   }
 }

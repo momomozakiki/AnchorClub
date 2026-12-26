@@ -32,7 +32,7 @@ page links to them. If another file gives a different order, this one wins.
 | [16. Alerts](#stage-16-alerts) | 14 | **The server's part is live since 26 December 2026.** Needs your Firebase project and the next APK |
 | [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | Not started |
 | [18. Photos and documents](#stage-18-photos-and-documents) | 17 | **Built**, not live |
-| [19. Voice messages](#stage-19-voice-messages) | 18 | Not started |
+| [19. Voice messages](#stage-19-voice-messages) | 18 | **Built**, not live |
 | [20. Club chat and one to one](#stage-20-club-chat-and-one-to-one) | 17, owner's answer | Not started |
 | [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | Not started |
 | [22. Google Play](#stage-22-google-play) | 11 | Not started |
@@ -230,6 +230,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Proof:** a call at every second of a recording; plays between Android phones, also from the middle; the
   same upgrade test as 18.
 - **Why here:** split from files, as its risks are different (microphone, calls). Between Android and iPhone it is tried in stage 23.
+- **Built** on `claude/stage-19-voice-messages`, on top of stage 18: [chat-voice.md](chat-voice.md), database step 029, app 0.15.0. Real phones are left:
+  how it sounds, a real call, the microphone.
 
 #### Stage 20: Club chat and one to one
 - **Goal:** a member can write to the club. **In it:** 49. **First:** 17. **You:** may staff phones keep these chats after a person leaves staff?
@@ -428,8 +430,8 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 44 | iPhone app. Never built; needs a Mac and an Apple account | `chat.md:361`, `mobile/ios/` | open | 1 | 23 |
 | 45 | Photos, documents, My files, F7 | `chat.md:218-239,264` | **built** | 15 | 18 |
 | 46 | File limits, "Erase from this phone", 10 KB preview | `chat.md:101,229-236` | **built** with the suggested numbers, until you answer | - | 18 |
-| 47 | Voice messages, 2 minutes | `chat.md:187-216` | decided | 45 | 19 |
-| 48 | Voice limits; `record` and `just_audio` | `chat.md:194,212` | suggested | - | 19 |
+| 47 | Voice messages, 2 minutes | `chat.md:187-216` | **built** | 45 | 19 |
+| 48 | Voice limits; `record` and `just_audio` | `chat.md:194,212` | **built** with the suggested numbers, until you answer | - | 19 |
 | 49 | Club chat, one to one | `chat.md:326,363` | open | you | 20 |
 | 50 | Edit, mentions, pinned message | `chat.md:326`, `other-apps.md:16` | decided | - | 21 |
 | 51 | Google Drive backup; iCloud question | `chat.md:347-359`, `backup-later.md` | decided as later | 18 | Later |
@@ -452,7 +454,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 68 | Published contact, asked for by the stores | `chat.md:328-329` | **built**: you write it on the website, under Chat > Settings | you | 15 |
 | 69 | Put chat's database steps, functions and staff pages live | new: no stage had it | open | 32 to 35, 41 | 17 |
 | 70 | How iPhone members install the app | `chat.md:361` | open | 44 | 23 |
-| 71 | Statement on recorded sound | `chat.md:329` | open | 4 | 19 |
+| 71 | Statement on recorded sound | `chat.md:329` | **built**: a line in the website's privacy notice | 4 | 19 |
 | 72 | On/off switch for each feature | the owner, 26 Dec 2026 | **live** 26 Dec 2026 | 14 | 3 |
 | 73 | Member companies and their services: a list in the website and the app, checked by staff | the owner, 26 Dec 2026; club guide | **live** 26 Dec 2026 | 72 | 4 |
 | 74 | Club rewards: swap points for something from the club. Used points are cancelled | club guide | **live** 26 Dec 2026 | 72 | 5 |

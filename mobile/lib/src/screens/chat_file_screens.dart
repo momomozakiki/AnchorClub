@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
+import '../chat/adts.dart';
 import '../chat/chat_hub.dart';
 import '../chat/chat_store.dart';
 import '../chat/chat_words.dart';
@@ -15,6 +16,7 @@ import '../format.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_parts.dart';
+import 'chat_voice_parts.dart';
 
 /// Photos and documents in chat (docs/chat-files.md): in the bubble, before they are sent, on the whole screen, sent on, and in My files.
 
@@ -159,6 +161,14 @@ class ChatFileView extends StatelessWidget {
     final f = hub.store!.file(message.id);
     if (f == null) return Text(unknownKind, style: TextStyle(fontStyle: FontStyle.italic, color: ink));
     final moving = hub.sync!.files.moving.contains(message.id), mine = message.sender == hub.me;
+    if (f.isVoice && f.here) {
+      return VoiceRow(hub, message.id, f.file, hub.lengthOf(f), ink: ink, dot: !mine && !message.played, onPlay: mine || message.played
+          ? null
+          : () {
+              hub.store!.played(message.id);
+              hub.sync!.changed();
+            });
+    }
     final note = f.here
         ? null
         : f.state == 'removed'
@@ -170,7 +180,7 @@ class ChatFileView extends StatelessWidget {
                     'asked' => 'Asked for. It comes when a phone that has it connects.',
                     _ => mine ? 'Not on this phone any more. Tap to ask for it.' : 'Not on this phone. Tap to ask for it again.',
                   };
-    final what = f.isPhoto ? 'Photo' : '${saveName(f.name, f.type)}, ${kindName(f.type)}, ${sizeText(f.size)}';
+    final what = f.isPhoto ? 'Photo' : f.isVoice ? 'Voice message, ${lengthText(f.said)}' : '${saveName(f.name, f.type)}, ${kindName(f.type)}, ${sizeText(f.size)}';
     return Semantics(
       button: f.state != 'removed',
       label: [what, if (note == null) 'Open' else note].join('. '),
@@ -216,12 +226,12 @@ class ChatFileView extends StatelessWidget {
   Widget _document(ChatFile f, String? note, bool moving) => ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          moving ? SizedBox.square(dimension: 32, child: CircularProgressIndicator(color: ink, strokeWidth: 3)) : Icon(Icons.description_outlined, size: 32, color: ink),
+          moving ? SizedBox.square(dimension: 32, child: CircularProgressIndicator(color: ink, strokeWidth: 3)) : Icon(f.isVoice ? Icons.mic : Icons.description_outlined, size: 32, color: ink),
           const SizedBox(width: 10),
           Flexible(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(saveName(f.name, f.type), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
-              Text(['${kindName(f.type)}, ${sizeText(f.size)}', ?note].join('. '), style: TextStyle(fontSize: 12, color: ink.withValues(alpha: .85))),
+              Text(f.isVoice ? 'Voice message' : saveName(f.name, f.type), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+              Text([f.isVoice ? lengthText(f.said) : '${kindName(f.type)}, ${sizeText(f.size)}', ?note].join('. '), style: TextStyle(fontSize: 12, color: ink.withValues(alpha: .85))),
             ]),
           ),
         ]),
@@ -293,7 +303,7 @@ class ChatSendOnScreen extends StatelessWidget {
                       InkWell(
                         key: Key('to-${g.id}'),
                         onTap: () {
-                          hub.sync!.sendFile(g.id, f.details);
+                          hub.sync!.sendFile(g.id, f.details, kind: f.isVoice ? 'voice' : 'file');
                           Navigator.pop(context);
                           showMessage(context, 'Sent on to ${g.name}.');
                         },
@@ -314,7 +324,7 @@ class ChatSendOnScreen extends StatelessWidget {
       });
 }
 
-/// Every photo and document that chat keeps on this phone. Nothing leaves it by itself; the member may erase one.
+/// Every photo, document and voice message that chat keeps on this phone. Nothing leaves it by itself; the member may erase one.
 class ChatMyFilesScreen extends StatelessWidget {
   const ChatMyFilesScreen({super.key});
 
@@ -330,16 +340,18 @@ class ChatMyFilesScreen extends StatelessWidget {
               if (i == 0) {
                 return NoticeCard(
                     files.isEmpty
-                        ? 'No photos or documents yet. What you send and get in chat is kept here, on this phone only.'
+                        ? 'No photos, documents or voice messages yet. What you send and get in chat is kept here, on this phone only.'
                         : '${files.length == 1 ? '1 file' : '${files.length} files'}, ${sizeText(bytes)}. They are on this phone only, once each, and stay until you erase them.',
                     icon: Icons.folder_outlined);
               }
-              final f = files[i - 1], photo = f.type.startsWith('image/');
+              final f = files[i - 1], photo = f.type.startsWith('image/'), voice = f.type.startsWith('audio/');
               final chats = {for (final m in f.uses) hub.store!.group(m.chat)?.name}.nonNulls;
-              final name = photo ? 'Photo' : saveName(f.name, f.type);
+              final name = photo ? 'Photo' : voice ? 'Voice message' : saveName(f.name, f.type);
               void open() => photo
                   ? Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatPictureScreen(name, f.file.readAsBytesSync())))
-                  : tell(context, hub.phoneFiles.show(f.file, f.type));
+                  : voice
+                      ? tell(context, hub.player.toggle(f.print, f.file, soundOf(f.file.readAsBytesSync()).length))
+                      : tell(context, hub.phoneFiles.show(f.file, f.type));
               return Material(
                 color: Colors.white,
                 child: InkWell(
@@ -352,13 +364,15 @@ class ChatMyFilesScreen extends StatelessWidget {
                         dimension: 48,
                         child: photo
                             ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(f.file, fit: BoxFit.cover, cacheWidth: 144, excludeFromSemantics: true, errorBuilder: (_, _, _) => const IconDot(Icons.image_outlined, size: 48)))
-                            : const IconDot(Icons.description_outlined, size: 48),
+                            : voice
+                                ? ListenableBuilder(listenable: hub.player, builder: (_, _) => IconDot(hub.player.isPlaying(f.print) ? Icons.pause : Icons.mic, size: 48))
+                                : const IconDot(Icons.description_outlined, size: 48),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                          Text('${photo ? '' : '${kindName(f.type)}, '}${sizeText(f.size)}, ${formatDay(DateTime.fromMillisecondsSinceEpoch(f.savedAt))}', style: const TextStyle(fontSize: 12, color: AppColors.mute)),
+                          Text('${photo || voice ? '' : '${kindName(f.type)}, '}${sizeText(f.size)}, ${formatDay(DateTime.fromMillisecondsSinceEpoch(f.savedAt))}', style: const TextStyle(fontSize: 12, color: AppColors.mute)),
                           Text(chats.isEmpty ? 'In no chat any more' : 'In ${chats.join(', ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: AppColors.mute)),
                         ]),
                       ),
@@ -380,6 +394,7 @@ class ChatMyFilesScreen extends StatelessWidget {
                                   title: 'Erase from this phone?', text: 'Every message on this phone that shows it loses it. Others keep theirs. You can ask for it again, as long as the sender still has it.', yes: 'Erase')) {
                             return;
                           }
+                          await hub.player.stop();
                           final done = hub.store!.eraseFile(f.print);
                           hub.sync!.changed();
                           if (context.mounted) showMessage(context, done ? 'Erased from this phone.' : 'A message with this file is still waiting to be sent.');

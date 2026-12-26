@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:crypto/crypto.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'adts.dart';
 import 'file_kinds.dart';
 
 /// The home of the chats on this phone: an encrypted SQLite file (docs/chat.md section 5, docs/chat-phone.md).
@@ -73,6 +74,13 @@ insert or ignore into files(print, size, type, state) select data ->> 'print', d
   where kind = 'file' and gone_at is null and hidden_at is null and json_valid(data) and data ->> 'print' is not null and data ->> 'size' is not null and data ->> 'type' is not null;
 insert or ignore into file_links(message_id, print, rn) select m.id, f.print, ifnull(m.data ->> 'rn', 0) from messages m join files f on f.print = m.data ->> 'print' where m.kind = 'file' and json_valid(m.data);
 ''',
+    // 3: voice messages (stage 19). The same for those that version 2 kept, and a mark for what was listened to on this phone.
+    '''
+alter table messages add column played_at integer;
+insert or ignore into files(print, size, type, state) select data ->> 'print', data ->> 'size', data ->> 'type', 'waiting' from messages
+  where kind = 'voice' and gone_at is null and hidden_at is null and json_valid(data) and data ->> 'print' is not null and data ->> 'size' is not null and data ->> 'type' is not null;
+insert or ignore into file_links(message_id, print, rn) select m.id, f.print, ifnull(m.data ->> 'rn', 0) from messages m join files f on f.print = m.data ->> 'print' where m.kind = 'voice' and json_valid(m.data);
+''',
   ];
 
   static const wipeAfter = Duration(days: 7);
@@ -97,6 +105,7 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
     s._db.execute('insert or ignore into meta values(?, ?)', ['phone', newId()]);
     s._tidy();
     if (s.steps.length > 1) s._checkFiles();
+    s._checkDrafts();
     return s;
   }
 
@@ -359,7 +368,7 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
         [id, chat, no, no, e['by'], e['kind'], e['body'], _data(e), e['salt'], e['re'], e['at'], 'got']);
     if (e['gone'] != null) _db.execute('update messages set gone_at = ?, gone_by = ? where id = ? and gone_at is null', [now, e['gone'], id]);
     _db.execute('delete from outbox where id = ?', [id]);
-    if (e['kind'] == 'file' && e['data'] is Map && e['gone'] == null) _pointer(id, (e['data'] as Map).cast<String, dynamic>(), known?['hidden_at'] != null);
+    if (fileKinds.contains(e['kind']) && e['data'] is Map && e['gone'] == null) _pointer(id, (e['data'] as Map).cast<String, dynamic>(), known?['hidden_at'] != null);
     // "Do not send" was pressed while it was on its way, and it arrived all the same: take it back from everybody.
     if (known != null && known['hidden_at'] != null && known['state'] == 'waiting') _db.execute('insert or ignore into to_delete values(?)', [id]);
     _db.execute('update chats set after_no = max(after_no, ?), last_no = max(last_no, ?) where id = ?', [no, no, chat]);
@@ -561,6 +570,74 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
     }
   }
 
+  // ---------- recordings that aren't sent yet
+
+  // The folder itself is the list: "chat_id.aac". The id is the message's from its first second, so "sent already" means that a message
+  // with this id exists, and nothing else. A crash can lose neither the list nor the sound.
+  Directory get _speech => Directory(_path('drafts'));
+  final _drafts = <String, VoiceDraft>{};
+
+  /// What was recorded and not sent in this chat, or null. One at a time.
+  VoiceDraft? draft(String chat) => _drafts.values.where((d) => d.chat == chat && d.length > Duration.zero).firstOrNull;
+
+  VoiceDraft startDraft(String chat) {
+    final id = newId();
+    _speech.createSync(recursive: true);
+    return _drafts[id] = VoiceDraft._(id, chat, File('${_speech.path}/${chat}_$id.aac'), Duration.zero);
+  }
+
+  /// Cuts it to its last whole frame. Null, and gone, when it is shorter than [shortest].
+  VoiceDraft? endDraft(String id, {Duration shortest = const Duration(seconds: 1)}) {
+    final d = _drafts[id];
+    if (d == null) return null;
+    if (d.file.existsSync()) {
+      final b = d.file.readAsBytesSync(), s = soundOf(b);
+      if (s.length >= shortest) {
+        if (s.bytes < b.length) {
+          final f = d.file.openSync(mode: FileMode.append);
+          try {
+            f.truncateSync(s.bytes);
+          } finally {
+            f.closeSync();
+          }
+        }
+        return _drafts[id] = VoiceDraft._(id, d.chat, d.file, s.length);
+      }
+    }
+    dropDraft(id);
+    return null;
+  }
+
+  void dropDraft(String id) {
+    final d = _drafts.remove(id);
+    if (d != null && d.file.existsSync()) d.file.deleteSync();
+  }
+
+  /// Send was pressed. The recording is copied, not moved: it goes only after the message is saved (P1, P2).
+  String? sendDraft(String id, {String? replyTo}) {
+    final d = _drafts[id];
+    if (d == null || !d.file.existsSync()) return null;
+    final b = d.file.readAsBytesSync(), print = printOf(b);
+    keepFile(print, 'audio/aac', b);
+    sendFile(d.chat, {'print': print, 'type': 'audio/aac', 'size': b.length, 'seconds': max(1, (d.length.inMilliseconds / 1000).round())}, kind: 'voice', id: id, replyTo: replyTo);
+    dropDraft(id);
+    return id;
+  }
+
+  /// At start, after the database is whole: what was sent goes, what was cut off by a crash is offered in its chat.
+  void _checkDrafts() {
+    if (!_speech.existsSync()) return;
+    for (final f in _speech.listSync().whereType<File>()) {
+      final name = RegExp(r'^(.+)_([0-9a-f-]{36})\.aac$').firstMatch(f.uri.pathSegments.last);
+      if (name == null) continue;
+      final id = name[2]!;
+      _drafts[id] = VoiceDraft._(id, name[1]!, f, Duration.zero);
+      _db.select('select 1 from messages where id = ?', [id]).isNotEmpty ? dropDraft(id) : endDraft(id);
+    }
+  }
+
+  void played(String id) => _db.execute('update messages set played_at = ? where id = ? and played_at is null', [_ms, id]);
+
   // ---------- files on their way out
 
   /// My messages whose file still has to go up, with the key it is locked with. The key stays the same for all tries, so that a file that is
@@ -621,7 +698,7 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
     final m = message(id);
     if (m == null || m.no == null || m.words == null) return null;
     List<Row> side(String sign, String order) => _db.select(
-        "select id, body, salt, data from messages where chat_id = ? and no $sign ? and kind in ('text', 'file') and body is not null order by no $order limit 5", [m.chat, m.no]);
+        "select id, body, salt, data from messages where chat_id = ? and no $sign ? and kind in ('text', 'file', 'voice') and body is not null order by no $order limit 5", [m.chat, m.no]);
     Map<String, dynamic> about(Row r) {
       final d = r['data'] == null ? null : jsonDecode(r['data'] as String);
       return d is Map ? {'type': ?d['type'], 'name': ?d['name']} : const {};
@@ -645,8 +722,8 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
   }
 
   /// The same for a file that is in the folder already ([keepFile]). [file]: print, type, size, and what the others see before they have it.
-  String sendFile(String chat, Map<String, dynamic> file, {String body = '', String? replyTo}) {
-    final m = {'id': newId(), 'chat': chat, 'by': me, 'kind': 'file', 'body': body, 're': replyTo, 'salt': _hex(16), 'at': _ms, 'file': file, 'key': newKey()};
+  String sendFile(String chat, Map<String, dynamic> file, {String body = '', String? replyTo, String kind = 'file', String? id}) {
+    final m = {'id': id ?? newId(), 'chat': chat, 'by': me, 'kind': kind, 'body': body, 're': replyTo, 'salt': _hex(16), 'at': _ms, 'file': file, 'key': newKey()};
     _send(m, _write('send', m));
     return m['id'] as String;
   }
@@ -858,6 +935,9 @@ class ChatGroup {
   bool get isIn => state == 'open' || state == 'closed';
 }
 
+/// Kinds of messages that bring a file.
+const fileKinds = {'file', 'voice'};
+
 class ChatMessage {
   ChatMessage._(Row r, int now)
       : id = r['id'],
@@ -874,6 +954,7 @@ class ChatMessage {
         at = r['at'],
         why = r['why'],
         hidden = r['hidden_at'] != null,
+        played = r['played_at'] != null,
         goneBy = r['gone_at'] == null ? null : (r['gone_by'] ?? 'sender'),
         state = r['state'] == 'waiting' && now - (r['at'] as int) > ChatStore.askAfter.inMilliseconds ? 'old' : r['state'];
 
@@ -883,6 +964,9 @@ class ChatMessage {
 
   /// Deleted on this phone only.
   final bool hidden;
+
+  /// A voice message I have listened to. Only this phone knows.
+  final bool played;
   final String? sender, body, replyTo, why;
   final Object? data;
 
@@ -897,9 +981,12 @@ class ChatMessage {
   final String? goneBy;
 
   /// Made by a newer version of the app.
-  bool get isUnknown => !const {'text', 'system', 'gap', 'file'}.contains(kind);
+  bool get isUnknown => !const {'text', 'system', 'gap', ...fileKinds}.contains(kind);
 
-  Map<String, dynamic> get _file => kind == 'file' && data is Map ? (data! as Map).cast<String, dynamic>() : const {};
+  /// It brings a file: a photo, a document or a voice message.
+  bool get isFile => fileKinds.contains(kind);
+  bool get isVoice => kind == 'voice';
+  Map<String, dynamic> get _file => isFile && data is Map ? (data! as Map).cast<String, dynamic>() : const {};
 
   /// The name the sender's phone gave with a document. Only for reading: the app never uses it for a place on the phone.
   String? get fileName => _file['name'] as String?;
@@ -926,6 +1013,10 @@ class ChatFile {
 
   bool get isPhoto => type.startsWith('image/');
   bool get here => state == 'here';
+  bool get isVoice => type.startsWith('audio/');
+
+  /// As the sender's phone says. When the file is here it is counted instead.
+  Duration get said => Duration(seconds: ((_data['seconds'] as num?) ?? 0).clamp(0, 3600).toInt());
   String? get name => _data['name'] as String?;
 
   /// Width by height, for the space it takes before it is here.
@@ -945,5 +1036,14 @@ class ChatFile {
   }
 
   /// What another message needs to bring the same file, for "Send on".
-  Map<String, dynamic> get details => {'print': print, 'type': type, 'size': size, for (final k in const ['name', 'w', 'h', 'preview']) k: ?_data[k]};
+  Map<String, dynamic> get details => {'print': print, 'type': type, 'size': size, for (final k in const ['name', 'w', 'h', 'preview', 'seconds']) k: ?_data[k]};
+}
+
+/// A recording that isn't sent yet. [length] is zero while it is being made.
+class VoiceDraft {
+  const VoiceDraft._(this.id, this.chat, this.file, this.length);
+
+  final String id, chat;
+  final File file;
+  final Duration length;
 }

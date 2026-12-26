@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +19,7 @@ import 'chat_info_screen.dart';
 import 'chat_parts.dart';
 import 'chat_report_screen.dart';
 import 'chat_rules_screen.dart';
+import 'chat_voice_parts.dart';
 
 /// One group: the messages, newest at the bottom, and the box to write in. Everything comes from the phone, so it opens at once.
 class ChatScreen extends StatefulWidget {
@@ -63,6 +66,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _lastBefore = g?.lastNo ?? 0;
     _text.text = hub.drafts[widget.chat] ?? '';
     hub.addListener(_read);
+    hub.recorder.addListener(_heard);
     WidgetsBinding.instance.addPostFrameCallback((_) => _read());
   }
 
@@ -70,6 +74,8 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     _hub?.showing.remove(widget.chat);
     _hub?.removeListener(_read);
+    _hub?.recorder.removeListener(_heard);
+    if (_hub?.recorder.chat == widget.chat) _hub!.recorder.stop();
     _scroll.dispose();
     _text.dispose();
     _focus.dispose();
@@ -112,6 +118,38 @@ class _ChatScreenState extends State<ChatScreen> {
     _toEnd();
   }
 
+  /// The recording started or stopped, or has something to say.
+  bool _recording = false;
+  void _heard() {
+    if (!mounted) return;
+    final r = _hub!.recorder, on = r.chat == widget.chat;
+    if (on != _recording) setState(() => _recording = on);
+    if (on) return;
+    if (r.takeNote() case final note?) showMessage(context, note);
+  }
+
+  Future<void> _record(ChatHub hub) async {
+    await hub.player.pause();
+    if (mounted) await tell(context, hub.recorder.start(() => hub.store, widget.chat));
+  }
+
+  Future<void> _sendVoice(ChatHub hub) async {
+    final draft = _recording ? await hub.recorder.stop() : hub.store?.draft(widget.chat);
+    if (draft == null || hub.sync == null) return;
+    hub.recorder.takeNote();
+    await hub.player.stop();
+    try {
+      hub.sync!.sendDraft(draft.id, replyTo: _replyTo);
+    } on FileSystemException {
+      if (mounted) showMessage(context, 'This phone is full. Make some room, and try again.');
+      return;
+    }
+    if (!mounted) return;
+    _replyTo = null;
+    _readBefore = hub.store!.group(widget.chat)!.lastNo;
+    _toEnd();
+  }
+
   bool _picking = false;
 
   Future<void> _attach(ChatHub hub) async {
@@ -133,14 +171,14 @@ class _ChatScreenState extends State<ChatScreen> {
   void _go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
   Future<void> _menu(ChatHub hub, ChatMessage m, bool canWrite) async {
-    final mine = m.sender == hub.me, sent = m.no != null, text = m.kind == 'text' || m.kind == 'file' && (m.body ?? '').isNotEmpty;
+    final mine = m.sender == hub.me, sent = m.no != null, text = m.kind == 'text' || m.isFile && (m.body ?? '').isNotEmpty;
     final young = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(m.at)) < const Duration(days: 365);
     final words = text && !hub.isBlocked(m.sender);
     final file = m.goneBy != null || hub.isBlocked(m.sender) ? null : hub.store!.file(m.id);
     final what = await askWhat(context, mine ? 'Your message' : 'Message from ${hub.nameOf(m.sender)}', [
       if (sent && canWrite && (words || file != null)) (key: 'reply', icon: Icons.reply, label: 'Reply'),
       if (words) (key: 'copy', icon: Icons.copy, label: 'Copy'),
-      if (file != null && file.here && hub.filesOn) (key: 'on', icon: Icons.forward_outlined, label: 'Send on'),
+      if (file != null && file.here && (m.isVoice ? hub.voiceOn : hub.filesOn)) (key: 'on', icon: Icons.forward_outlined, label: 'Send on'),
       if (file != null && file.here) (key: 'share', icon: Icons.share_outlined, label: 'Save or share'),
       if (mine && sent) (key: 'seen', icon: Icons.done_all, label: 'Who has read it'),
       if (!sent && m.state != 'waiting') (key: 'again', icon: Icons.refresh, label: 'Try again'),
@@ -355,6 +393,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _composer(ChatHub hub) {
     final re = _replyTo == null ? null : hub.store!.message(_replyTo!);
+    final draft = _recording ? null : hub.store!.draft(widget.chat);
     return Material(
       color: Colors.white,
       child: SafeArea(
@@ -367,7 +406,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 Expanded(child: _Quote(title: 'Replying to ${re.sender == hub.me ? 'yourself' : hub.nameOf(re.sender)}', text: hub.lineOf(re))),
                 IconButton(tooltip: 'Stop replying', icon: const Icon(Icons.close), onPressed: () => setState(() => _replyTo = null)),
               ]),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            if (_recording)
+              RecordingBar(hub.recorder, onSend: () => _sendVoice(hub))
+            else if (draft != null)
+              DraftBar(hub, draft, onSend: () => _sendVoice(hub))
+            else
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (hub.filesOn) IconButton(key: const Key('attach'), tooltip: 'Send a photo or a document', icon: const Icon(Icons.attach_file, color: AppColors.mute), onPressed: () => _attach(hub)),
               Expanded(
                 child: TextField(
@@ -389,8 +433,9 @@ class _ChatScreenState extends State<ChatScreen> {
               const SizedBox(width: 4),
               ListenableBuilder(
                 listenable: _text,
-                builder: (context, _) =>
-                    IconButton.filled(key: const Key('send-message'), tooltip: 'Send', icon: const Icon(Icons.send), onPressed: _text.text.trim().isEmpty ? null : _send),
+                builder: (context, _) => hub.voiceOn && _text.text.trim().isEmpty
+                    ? IconButton.filled(key: const Key('record'), tooltip: 'Record a voice message', icon: const Icon(Icons.mic), onPressed: () => _record(hub))
+                    : IconButton.filled(key: const Key('send-message'), tooltip: 'Send', icon: const Icon(Icons.send), onPressed: _text.text.trim().isEmpty ? null : _send),
               ),
             ]),
           ]),
@@ -457,8 +502,8 @@ class _Bubble extends StatelessWidget {
               if (plain)
                 Text(hub.lineOf(m), style: TextStyle(fontStyle: FontStyle.italic, color: ink.withValues(alpha: .8)))
               else ...[
-                if (m.kind == 'file') Padding(padding: const EdgeInsets.only(top: 2, bottom: 4), child: ChatFileView(hub, m, ink: ink)),
-                if (m.kind != 'file' || (m.body ?? '').isNotEmpty) LinkText(m.body ?? '', open: open, linkColor: mine ? Colors.white : AppColors.blue),
+                if (m.isFile) Padding(padding: const EdgeInsets.only(top: 2, bottom: 4), child: ChatFileView(hub, m, ink: ink)),
+                if (!m.isFile || (m.body ?? '').isNotEmpty) LinkText(m.body ?? '', open: open, linkColor: mine ? Colors.white : AppColors.blue),
               ],
               Text(time, style: TextStyle(fontSize: 11, color: ink.withValues(alpha: .8))),
             ]),

@@ -105,6 +105,14 @@ void main() {
     expect(bob.store.eraseFile(sum), isTrue);
     expect(await bob.files.fetch(pic), isNull);
     await until(() => bob.store.file(pic)!.here, 'the photo, asked for again');
+    // A voice message: noise with the headers of real sound.
+    final spoken = Uint8List.fromList([for (var i = 0; i < 100; i++) ...[0xff, 0xf1, 0x58, 0x40, 16, 0x1f, 0xfc, ...List.filled(121, i)]]);
+    final draft = amy.store.startDraft(club);
+    draft.file.writeAsBytesSync(spoken);
+    amy.store.endDraft(draft.id);
+    expect(amy.sendDraft(draft.id), isTrue);
+    await until(() => bob.store.file(draft.id)?.here == true, 'the voice message');
+    expect([bob.store.message(draft.id)!.isVoice, bob.store.file(draft.id)!.file.readAsBytesSync()], [true, spoken]);
     // Staff remove it: it goes from every phone.
     expect(await admin.act('chat_file_remove', {'message': pic, 'reason': 'A test', 'never': true}), isNull);
     await until(() => [admin, amy, bob].every((p) => p.store.file(pic)!.state == 'removed' && !p.store.fileAt(sum, 'image/jpeg').existsSync()), 'the removal on all phones');

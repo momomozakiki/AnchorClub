@@ -10,7 +10,7 @@ import 'fake_chat_api.dart';
 class FakeChatFiles {
   FakeChatFiles(this.server);
   final FakeChatServer server;
-  bool on = true;
+  bool on = true, voice = true;
   final waiting = <String, FakeWaiting>{};
   final storage = <String, Uint8List>{};
   final trash = <String>{};
@@ -22,7 +22,7 @@ class FakeChatFiles {
   int get rn => removed.isEmpty ? 0 : removed.last.no;
 
   Map<String, dynamic> care(String me) => {
-        'on': on, 'rn': rn, //
+        'on': on, 'voice': voice, 'rn': rn, //
         'wait': {for (final p in server.phones.values.where((p) => p.member == me)) p.id: _for(p).length},
         'asks': {for (final a in asks) if (_by(a.$1) == me && server.phones.values.any((p) => p.member == me && !cant.contains((a.$1, p.id)))) a.$1}.length,
         'trash': trash.length,
@@ -86,7 +86,8 @@ class FakeChatFiles {
         if (fact != null) return {'ok': true, 'sent': true, 'no': fact.no, 'at': fact.at};
         if (!server.chats[a['chat']]!.inside.contains(me)) return no('not_in', 'You are not in this group any more.');
         if (server.halt(me) != null) return server.halt(me);
-        if (!on) return no('off', 'Photos and documents are turned off right now.');
+        if (a['kind'] == 'voice' && !voice) return no('off', 'Voice messages are turned off right now.');
+        if (a['kind'] == 'file' && !on) return no('off', 'Photos and documents are turned off right now.');
         if (removed.any((r) => r.never && r.print == a['print'])) return no('removed', 'The club removed this file. It can\'t be shared.');
         final w = of(a['id'] as String, 'send') ?? FakeWaiting(ChatStore.newId(), 'send', a['id'] as String, a['chat'] as String, a['print'] as String, a['size'] as int);
         waiting[w.path] = w;

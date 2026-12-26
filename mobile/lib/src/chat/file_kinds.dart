@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'adts.dart';
+
 /// Which files chat takes (docs/chat.md section 9). The type is read from the bytes and never believed from a name: a program, a web page or a
 /// file with macros doesn't pass, whatever it is called. The server checks sizes and types again, but it can't look into a locked file.
 
@@ -16,16 +18,17 @@ const _pptx = 'application/vnd.openxmlformats-officedocument.presentationml.pres
 
 const _endings = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf', 'text/plain': 'txt', //
-  _docx: 'docx', _xlsx: 'xlsx', _pptx: 'pptx',
+  _docx: 'docx', _xlsx: 'xlsx', _pptx: 'pptx', 'audio/aac': 'aac',
 };
-const _names = {'application/pdf': 'PDF', 'text/plain': 'Text', _docx: 'Word', _xlsx: 'Excel', _pptx: 'PowerPoint'};
+bool _isDocument(String type) => !type.startsWith('image/') && !type.startsWith('audio/');
+const _names = {'audio/aac': 'Voice message', 'application/pdf': 'PDF', 'text/plain': 'Text', _docx: 'Word', _xlsx: 'Excel', _pptx: 'PowerPoint'};
 
 String extensionOf(String type) => _endings[type] ?? 'bin';
 String? typeOfExtension(String ending) => _endings.entries.where((e) => e.value == ending).firstOrNull?.key;
 String kindName(String type) => _names[type] ?? (type.startsWith('image/') ? 'Photo' : 'File');
-List<String> get documentEndings => [for (final e in _endings.entries) if (!e.key.startsWith('image/')) e.value, 'csv'];
+List<String> get documentEndings => [for (final e in _endings.entries) if (_isDocument(e.key)) e.value, 'csv'];
 
-List<String> get documentTypes => [for (final t in _endings.keys) if (!t.startsWith('image/')) t, 'text/csv'];
+List<String> get documentTypes => [for (final t in _endings.keys) if (_isDocument(t)) t, 'text/csv'];
 
 bool _has(Uint8List b, int at, String s) {
   if (b.length < at + s.length) return false;
@@ -42,6 +45,7 @@ String? typeOf(Uint8List b) {
   if (_has(b, 0, 'RIFF') && _has(b, 8, 'WEBP')) return 'image/webp';
   if (_has(b, 0, '%PDF-')) return 'application/pdf';
   if (_has(b, 0, 'PK\x03\x04')) return _office(b);
+  if (isSound(b)) return 'audio/aac';
   if (b.isEmpty || b.contains(0)) return null;
   try {
     utf8.decode(b);
@@ -129,5 +133,5 @@ String saveName(String? name, String type) {
   if (dot > 0 && n.length - dot <= 6) n = n.substring(0, dot);
   n = n.replaceAll(RegExp(r'^\.+|\.+$'), '');
   if (n.length > 80) n = n.substring(0, 80);
-  return '${n.isEmpty ? (type.startsWith('image/') ? 'AnchorClub photo' : 'AnchorClub document') : n}.$end';
+  return '${n.isEmpty ? 'AnchorClub ${type.startsWith('image/') ? 'photo' : type.startsWith('audio/') ? 'voice message' : 'document'}' : n}.$end';
 }
