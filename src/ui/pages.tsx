@@ -1006,6 +1006,13 @@ export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; 
           <a href="#admin/features" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Features</a>
         </Card>
       )}
+      {can(me, 'features.manage') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Phone app</h2>
+          <p className="mt-1 text-sm text-slate-600">Offer a new version: where members get it, and what is new.</p>
+          <a href="#admin/phone-app" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Phone app</a>
+        </Card>
+      )}
       {can(me, 'permissions.manage') && (
         <Card>
           <h2 className="text-lg font-semibold">Permissions</h2>
@@ -1075,13 +1082,15 @@ export function Privacy() {
   return (
     <Card className="prose mx-auto max-w-2xl space-y-3 text-sm leading-relaxed">
       <h1 className="text-2xl font-bold">Privacy notice</h1>
-      <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
-      <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
-      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, the companies you choose to list, the introductions and deals you take part in, and the time you gave consent.</p>
-      <p><b>Why.</b> To create and manage your membership, show you the offers for your element, and contact you about your membership. We use nationality only to count members by country (membership statistics). Our lawful basis is your consent, given when you register.</p>
-      <p><b>Who sees it.</b> Our staff; for a company you list, every approved member, who sees only what you typed about that company; for an introduction, the other member, who sees the contact details you typed for it only after both of you said yes; for a deal you record, the other member in it and our staff who handle deals; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
-      <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
-      <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
+      <p><b>Who we are.</b> {config.brandName} (“we”) runs this website, the phone app and the club behind them.</p>
+      <p><b>What we keep about you.</b> Your name, email address, phone number, nationality, Earth Card ID number, element, the name and look you chose for your card, and the time you gave consent. Also what you do in the club: your points and every movement of them, the promo codes and rewards you use, the companies you list, and the introductions and deals you take part in. Your password is kept only in a form that nobody can read back.</p>
+      <p><b>Why.</b> To run your membership, show you what is for your element, and contact you about it. We use nationality only to count members by country. We do this with your consent, given when you register.</p>
+      <p><b>Who sees it.</b> Our staff, each only what their role allows. For a company you list, every approved member, who sees only what you typed about that company. For an introduction, the other member, who sees the contact details you typed for it only after both of you said yes. For a deal, the other member in it and the staff who handle deals. When you send or receive points, the other member sees your name.</p>
+      <p><b>Chat.</b> Your chats are kept on your own phone, locked with a key that never leaves it. Our server only passes a message on, and drops it when every phone has it, or after 30 days. The people in a chat see your name, what you write, and when you received and read their messages. For 12 months the server remembers that a message was sent, by whom and when, without its words, so that a report can be checked. When somebody reports a message, staff who handle reports see it and the few messages around it; the words are deleted 90 days after the report is closed. If you remove the app or lose your phone, your chats are gone.</p>
+      <p><b>The phone app.</b> It uses the camera only to read a QR code, and no picture is kept. Your fingerprint or face is checked by your phone; we never receive it. If you turn on chat alerts, Google delivers them, and they never hold what was written or by whom.</p>
+      <p><b>Who works for us.</b> Our database and login are at Supabase, and our website is served by GitHub or Cloudflare. If our registration alert is on, Formspree forwards your registration details to our WhatsApp. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. The home page shows videos from our YouTube channel in YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google).</p>
+      <p><b>How long.</b> While you are a member, and up to 12 months after you ask us to close your membership.</p>
+      <p><b>Your rights.</b> You can ask us at any time to show, correct, export or delete what we have about you, or take back your consent. Message us on WhatsApp with the link at the bottom of this page.</p>
     </Card>
   )
 }

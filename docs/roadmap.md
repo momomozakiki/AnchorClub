@@ -49,6 +49,7 @@ Nothing here stops the building. Newest first.
 
 | What | For |
 |---|---|
+| Make the signing key and keep two copies, before the first member gets the app. Then the paid database plan with the leaked-password check ([list](first-member-app.md#the-owners-list)) | 11 |
 | Ask for the newest APK (0.7.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
 | Try the new features on the live website with your TEST members: list a company, introduce two members, record a deal | 4, 5, 6 |
 | After go-live: set up two-step login on your Profile page, keep the recovery codes away from the phone, then say whether all staff must use it ([how](two-step-login.md#what-you-do)) | 8 |
@@ -73,7 +74,6 @@ Found by reading the documents against the code on 26 December 2026. The feature
 |---|---|---|---|
 | 20 | A member with a temporary password can still move points by calling the database directly | live until step 021 is run | 7, built |
 | 63 | The WhatsApp alert for a new sign-up is off | `.env.production`: `VITE_FORMSPREE_FORM_ID` is empty | 1, needs your Formspree account |
-| 5 | The privacy page says "Template for a demo" | `src/ui/pages.tsx` | 11 |
 
 ## The stages
 
@@ -160,7 +160,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 #### Stage 11: First member version on Android
 - **Goal:** Android members use the app from an APK file: points, News, Offers and the features of stages 4 to 6. **In it:** 27 to 29, 56, 62. **First:** 7 to 10, and the privacy notice (5).
 - **Before it:** look at [the switches with an open point](feature-switches.md#look-at-these-before-real-members-join).
-- **You:** keep two copies of the signing key; pick about 5 people to try it first; say yes to the paid database plan.
+- **Built** on `claude/stage-11-first-member-app`, on top of stage 10: [first-member-app.md](first-member-app.md). Database step 026.
+- **You:** make the signing key and keep two copies; pick about 5 people to try it first; say yes to the paid database plan.
 - **Proof:** one backup is put back on a test copy and the points add up; a second version installs over the first and
   stays logged in; it installs by file on a normal phone in Singapore.
 - **Why here:** changing the key later means removing the app, and with chat that would erase chats.
@@ -381,7 +382,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 2 | Lawyer: member to member transfers | `points-transfers.md:35-39` | open. Blocks nothing: it has a switch | - | 11 |
 | 3 | Lawyer: money for top-ups | `topups.md:66` | open | - | any time |
 | 4 | Adviser: chat, kept files, voices, illegal content | `chat.md:365` | open | - | any time, before 17 |
-| 5 | Privacy notice is still marked "Template" | `README.md:200`, `security-check:137`, `src/ui/pages.tsx:961` | open | - | 11 |
+| 5 | Privacy notice is still marked "Template" | `README.md:200`, `security-check:137`, `src/ui/pages.tsx:961` | **done**: rewritten to what the website, app and chat do | - | 11 |
 | 6 | Go-live cost and handover plan: compare with this list | `README.md:3` | open | you | any time |
 | 7 | Which database steps are live | `topups.md:68-83`, `README.md:125-140` | **done** 26 Dec 2026: up to 020 | - | 1 |
 | 8 | Run what is missing of 014, 015, 016 and go-live 2 and 3. **Go-live 1 is optional: it deletes every account but two** | `topups.md:71-83`, `README.md:136-140` | **done** 26 Dec 2026, in Singapore | 7 | 1 |
@@ -403,9 +404,9 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 24 | Weak point 5: own web address and security headers | `weak-points.md:12`, `security-check:114-119` | headers done, address open | 1 | 10 |
 | 25 | Confirm email, with a real sender | `security-check:68-69` | **built**, waits for the sender | 24 | 10 |
 | 26 | CAPTCHA on sign-up | `security-check:69-70,136` | **left out**: Supabase then refuses every login without it, the phone app's too | 24 | 10 |
-| 27 | Own signing key, with a safe copy | earlier APK plan `:158`, `build.gradle.kts:34`, `mobile/README.md:33` | open | 1 | 11 |
+| 27 | Own signing key, with a safe copy | earlier APK plan `:158`, `build.gradle.kts:34`, `mobile/README.md:33` | **built**: `mobile/scripts/make_key.ps1`; the owner runs it | 1 | 11 |
 | 28 | How Android members install the app | `chat.md:361` | **decided:** APK first | - | 11 |
-| 29 | "Please update" notice in the app | new: an APK has no store to update it | open | - | 11 |
+| 29 | "Please update" notice in the app | new: an APK has no store to update it | **built**, step 026, app 0.13.0 | - | 11 |
 | 30 | Google Play | the owner, 25 Dec 2026 | open | 1, 5, 27 | 22 |
 | 31 | A way to ask for account deletion (none exists) | new: Google's rules | open | - | 22 |
 | 32 | Test project for chat | `chat.md:329-330` | **done**, on a throwaway local one | 23 | 12 |
@@ -438,7 +439,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 59 | Points inside a chat | `other-apps.md:24` | open | 2 | Not planned until a lawyer says yes |
 | 60 | Words kept on the server | `checks.md:103` | dropped | - | Not planned |
 | 61 | Move the website off GitHub Pages. Its rules don't allow running an online business or handling passwords, and our site has a login | new; `README.md:13,64-69`; [cloudflare-hosting.md](cloudflare-hosting.md) | connected as a test address | 24 | 10 |
-| 62 | Paid database plan with automatic backups. The free plan has none and pauses after a quiet week | new; `README.md:182` | open | 23, you (US$25 a month) | 11 |
+| 62 | Paid database plan with automatic backups. The free plan has none and pauses after a quiet week | new; `README.md:182` | open; a backup of your own is built and [was put back in a test](first-member-app.md#a-backup-of-your-own) | 23, you (US$25 a month) | 11 |
 | 63 | The WhatsApp alert for a new sign-up is off: the Formspree id is empty | new; `.env.production`, `src/data/notify.ts:11`, `README.md:5,15` | open | you | 1 |
 | 64 | Each Super Admin sets a points PIN | `topups.md:79` | open | 8 | 1 |
 | 65 | Old copy of removed logins (`backup_2026_12_19`), if it exists | go-live 1, lines 9-12 | open | you | 9 |

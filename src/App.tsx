@@ -13,6 +13,7 @@ import { hasUnseenNews, lastSeenNews, markNewsSeen } from './domain/news'
 import { NewsPage } from './ui/news'
 import { ChatStaffPage } from './ui/chatStaff'
 import { FeaturesPage } from './ui/featuresPage'
+import { PhoneAppPage, PhoneAppSettings } from './ui/phoneApp'
 import { CompaniesPage } from './ui/companies'
 import { DealsPage } from './ui/deals'
 import { IntroductionsPage } from './ui/introductions'
@@ -101,6 +102,11 @@ function Site() {
   const askReports = useCallback(() => { if (can(me, 'chat.moderate')) backend.chatReportsOpen().then(setReports).catch(() => {}); else setReports(0) }, [me])
   useEffect(askReports, [askReports, path])
 
+  // The link to the phone app shows only when there is one to get.
+  const [hasApp, setHasApp] = useState(false)
+  const askApp = useCallback(() => { backend.phoneApp('android').then((a) => setHasApp(!!a)).catch(() => {}) }, [])
+  useEffect(askApp, [askApp])
+
   const go = useCallback((p: string) => { window.location.hash = p.replace(/^\//, '') }, [])
   const logout = async (everywhere = false) => { await backend.logout(everywhere); setMe(null); setLoginPassword(null); setCode(null); go('/') }
   const onLogin = (p: Profile, password: string) => { setMe(p); setLoginPassword(p.mustChangePassword ? password : null) }
@@ -122,6 +128,7 @@ function Site() {
   else if (path === '/register') page = <Register go={go} onAuth={setMe} waNumber={waNumber} />
   else if (path === '/login') page = <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/privacy') page = <Privacy />
+  else if (path === '/app') page = <PhoneAppPage />
   else if (path === '/account') page = me ? (seesOffers(me) ? <Account key={me.id + me.membershipType} me={me} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/news') page = me ? (opensNews(me) ? <NewsPage me={me} onSeen={onNewsSeen} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/companies' || path.startsWith('/companies/')) page = me ? (opensCompanies(me) ? <CompaniesPage me={me} path={path} waiting={waiting} business={business} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
@@ -136,6 +143,7 @@ function Site() {
   else if (path === '/admin/chat' || path.startsWith('/admin/chat/')) page = allowed(['chat.moderate', 'chat.settings', 'chat.open_groups'], me && <ChatStaffPage key={me.id} me={me} path={path} onChanged={askReports} />)
   else if (path === '/admin/settings') page = allowed(settingsKeys, me && <AdminSettings me={me} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
   else if (path === '/admin/features') page = allowed(['features.manage'], <FeaturesPage onChanged={reloadMe} />)
+  else if (path === '/admin/phone-app') page = allowed(['features.manage'], <PhoneAppSettings onChanged={askApp} />)
   else if (path === '/admin/reasons') page = allowed(['points.reasons'], <ReasonsPage />)
   else if (path === '/admin/two-step') page = allowed(['permissions.manage'], <TwoStepPage />)
   else if (path === '/admin/permissions') page = allowed(['permissions.manage'], <PermissionsPage />)
@@ -150,6 +158,7 @@ function Site() {
   const footer = (
     <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
       © {new Date().getFullYear()} {config.brandName} · <a href="#privacy" className="underline">Privacy</a> ·{' '}
+      {hasApp && <><a href="#app" className="underline">Phone app</a> ·{' '}</>}
       <a href={whatsappLink(waNumber)} target="_blank" rel="noopener" className="underline">Message us on WhatsApp</a>
     </footer>
   )

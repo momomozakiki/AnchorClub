@@ -5,6 +5,7 @@ import type { FeatureSwitch } from '../domain/features'
 import { defaultPermissions, PERMISSION_KEYS, roleOf, type PermissionGrid, type PermissionKey } from '../domain/permissions'
 import { supabaseCompanies } from './supabaseCompanies'
 import { supabaseChat } from './supabaseChat'
+import { supabasePhoneApp } from './supabasePhoneApp'
 import { supabaseIntroductions } from './supabaseIntroductions'
 import { askPoints, supabaseRewards } from './supabaseRewards'
 import { supabaseTwoStep } from './supabaseTwoStep'
@@ -92,6 +93,7 @@ export function makeSupabaseBackend(): Backend {
     ...supabaseRewards(sb),
     ...supabaseIntroductions(sb),
     ...supabaseChat(sb),
+    ...supabasePhoneApp(sb),
     ...twoStep,
     mode: 'supabase',
     async currentProfile() {

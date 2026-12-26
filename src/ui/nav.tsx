@@ -36,7 +36,7 @@ function navItems(me: Profile, dots: Dots = {}, mine?: MyRewards): { main: NavIt
     ...(can(me, 'clients.view') ? [{ href: '#admin/clients', label: 'Clients', short: 'Clients', icon: 'clients', active: (p: string) => p === '/admin' || p === '/admin/clients' } as NavItem] : []),
     ...(can(me, 'promos.manage') ? [{ href: '#admin/promos', label: 'Promo codes', short: 'Promos', icon: 'promos', active: (p: string) => p === '/admin/promos' } as NavItem] : []),
     ...(opensChatCare(me) ? [{ href: '#admin/chat', label: 'Chat', short: 'Chat', icon: 'chat', active: (p: string) => p.startsWith('/admin/chat'), dot: !!dots.reports && 'open reports' } as NavItem] : []),
-    ...(settingsKeys.some((k) => can(me, k)) ? [{ href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p: string) => ['/admin/settings', '/admin/features', '/admin/permissions', '/admin/reasons'].includes(p) } as NavItem] : []),
+    ...(settingsKeys.some((k) => can(me, k)) ? [{ href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p: string) => ['/admin/settings', '/admin/features', '/admin/phone-app', '/admin/permissions', '/admin/reasons'].includes(p) } as NavItem] : []),
   ]
   return { main, admin }
 }

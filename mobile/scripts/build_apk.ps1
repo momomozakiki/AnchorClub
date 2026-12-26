@@ -3,7 +3,8 @@
 # on the same PC pin other versions; nothing machine-wide is changed.
 [CmdletBinding()]
 param(
-    [string]$ToolsRoot = "$env:USERPROFILE\develop\anchorclub-android"
+    [string]$ToolsRoot = "$env:USERPROFILE\develop\anchorclub-android",
+    [string]$KeyFolder = "$env:USERPROFILE\develop\anchorclub-key"
 )
 
 Set-StrictMode -Version Latest
@@ -156,6 +157,8 @@ $privateEnv = @{
     ANDROID_USER_HOME = (Join-Path $tools 'user')
     GRADLE_USER_HOME  = (Join-Path $tools 'gradle')
     PUB_CACHE         = (Join-Path $tools 'pub-cache')
+    # The club's own key (scripts\make_key.ps1). While it isn't there the build uses the debug key and says so.
+    ANCHORCLUB_KEY_PROPERTIES = (Join-Path $KeyFolder 'key.properties')
 }
 $previousEnv = @{}
 foreach ($name in $privateEnv.Keys) {

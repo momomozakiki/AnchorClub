@@ -1,0 +1,52 @@
+# The first member version of the phone app (stage 11)
+
+Built on 26 December 2026 on `claude/stage-11-first-member-app`: database step 026, the page "Get the phone app", the update notice in the app,
+the club's own signing key, a backup that was put back, and a new privacy notice. The APK itself is made only when the owner asks.
+
+## What members see
+- **Website, `#app`:** the newest version, how to install it, and what is new. The link in the footer shows only while there is an app to get.
+- **App, Home and Me:** "There is a newer app" with a button to that page. It always says to install over the old app, because removing
+  the app also removes the chats.
+- **App at the start:** when staff say that a version is too old, a page asks for the update first. "Go on this time" always works.
+- **Turn it off:** Settings > Features > Phone app page.
+
+## What staff do for each new version
+1. Build it (`mobile/README.md`) and upload the APK, for example as a release on GitHub. That costs nothing.
+2. Website > Settings > Phone app: version, number (after the plus sign), link, SHA-256 (the build prints it), what is new. Save.
+3. Only after a serious mistake in an old version: raise "Oldest number that is still fine".
+
+## The owner's list
+| What | How | Costs |
+|---|---|---|
+| Make the signing key, once, before the first member gets the app | PowerShell in `mobile`: `.\scripts\make_key.ps1`. Then copy the folder it names to a second safe place | nothing |
+| Paid database plan | Supabase > Billing > Pro. It brings a backup every day and stops the pause after a quiet week | US$25 a month |
+| Leaked-password check | After that: Supabase > Authentication > Passwords > "Prevent use of leaked passwords" | in the plan |
+| About 5 people who try it first, then a normal phone in Singapore | Install, log in, then install the next version over it: still logged in, chats still there | nothing |
+
+A phone with a test app that was signed with the debug key must remove it once before the first real version. No member has one.
+
+## A backup of your own
+The free plan has no backup. `supabase/backup/save.sh` saves everything into one file and only reads. It needs the database password, so the owner
+runs it: Supabase > Connect shows the address. The file holds members' details, so keep it as safe as the signing key.
+`supabase/backup/put_back.sh` puts it into a new, empty project, all or nothing, and checks that the points add up.
+
+**Proof:** `supabase/tests/run_backup_tests.sh` fills a project, saves it, removes it and puts it into a new one. Everybody logs in with the same
+password, all 52 tables have the same rows, every balance is the sum of its movements, and points move on. Passed on 26 December 2026.
+
+## Decisions
+| Decision | Why |
+|---|---|
+| "Too old" can always be passed | One wrong number typed on the website would lock everybody out of their points and chats |
+| The app opens the website's page, not the file | The page says how to install and not to remove the old app, and it works for a store link later |
+| The website's address is in the database | After a move the app follows without a new version |
+| The number can't go down | A phone with 14 never installs 13 |
+| Whoever may turn features on or off may change this | A new permission for one page would only make the Permissions page longer |
+| No "Template" line in the privacy notice any more | The notice now says what the website, the app and chat really do. A test checks that it names them |
+
+## Tests
+`supabase/tests/run_phone_app_tests.sh` (33), `run_backup_tests.sh` (12), `tests/phoneApp.test.ts`, `mobile/test/app_version_test.dart`.
+Not tested here: an install over an older version, and the scripts `make_key.ps1` and `build_apk.ps1` on Windows (only read by PowerShell without a
+mistake; the key command itself was run on Linux).
+
+## The way back
+`supabase/undo/026_phone_app.sql`. The app then says nothing about new versions, and the website page says that there is no app.

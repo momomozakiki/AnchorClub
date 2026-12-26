@@ -12,6 +12,7 @@ import { stockError, topUpError } from '../domain/topups'
 import { demoCompanies, demoCompanyList, type DemoCompany } from './demoCompanies'
 import { demoIntroductions, type DemoBusiness } from './demoIntroductions'
 import { demoChat } from './demoChat'
+import { draftProblem, type AppVersion } from '../domain/phoneApp'
 import { demoRewards, demoRewardsData, type DemoRewards } from './demoRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
@@ -41,6 +42,8 @@ interface Db {
   rewardsDesk?: DemoRewards
   /** Introductions and deal records (database step 020). Optional for the same reason. */
   business?: DemoBusiness
+  /** The phone app's newest version (database step 026). Optional for the same reason. */
+  phoneApps?: { site: string | null; versions: AppVersion[] }
 }
 
 // v3: the element is the membership tier and promo codes list their elements (database step 015).
@@ -174,6 +177,18 @@ const noTwoStep = async (): Promise<never> => { throw new Error('There is no two
 export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
   ...demoCompanies<Db>(desk),
   ...demoChat(),
+  // Mirrors app_newest and the rest of step 026.
+  async phoneApp(platform) { return (await load()).phoneApps?.versions.find((v) => v.platform === platform) ?? null },
+  async phoneApps() { const db = await load(); await need(db, 'features.manage'); return db.phoneApps ?? { site: null, versions: [] } },
+  async savePhoneApp(platform, v) {
+    const db = await load(), by = await need(db, 'features.manage'), all = (db.phoneApps ??= { site: null, versions: [] })
+    const wrong = v && draftProblem(v, all.versions.find((x) => x.platform === platform))
+    if (wrong) throw new Error(wrong)
+    all.versions = all.versions.filter((x) => x.platform !== platform)
+    if (v) all.versions.push({ platform, version: v.version.trim(), build: Number(v.build), link: v.link.trim(), notes: v.notes.trim() || null, print: v.print.trim().toLowerCase() || null, oldest: Number(v.oldest), at: now(), by_email: by.email })
+    save(db)
+  },
+  async saveSiteAddress(site) { const db = await load(); await need(db, 'features.manage'); (db.phoneApps ??= { site: null, versions: [] }).site = site.trim() || null; save(db) },
   ...demoRewards<Db>({ ...desk, async passwordFits(db, id, password) { return db.users.find((x) => x.id === id)?.passwordHash === await hash(password) } }),
   ...demoIntroductions<Db>({ ...desk, byCard(db, no) { const u = db.users.find((x) => x.memberNo === no); return u ? desk.owner(db, u.id) : null } }),
   // Demo logins have no second step: the site finds none and shows nothing of it.

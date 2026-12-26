@@ -2,6 +2,17 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.13.0+14] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- "There is a newer app" on Home and in Me, and a page at the start when the club says that a version is too old. That page can always be passed.
+- The app's version and the privacy notice in Me, and the privacy notice at login.
+- The release can be signed with the club's own key (`scripts/make_key.ps1`).
+
+### Needs
+- Works after database step `026_phone_app.sql`. Until then nothing of it shows.
+
 ## [0.12.0+13] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

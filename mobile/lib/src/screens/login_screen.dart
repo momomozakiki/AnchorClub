@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app_version.dart';
 import '../widgets.dart';
+import 'update_screen.dart';
 
 /// Email and password login. [signIn] returns an error message or null.
 class LoginScreen extends StatefulWidget {
@@ -47,6 +49,8 @@ class _LoginScreenState extends State<LoginScreen> {
               const Text('AnchorClub', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
               const SizedBox(height: 24),
               SoftCard(padding: const EdgeInsets.all(20), child: _form(context)),
+              TextButton(
+                  key: const Key('privacy'), onPressed: () => openSite(context, const AppNews().page('privacy')), child: const Text('Privacy notice')),
             ],
           ),
         ),

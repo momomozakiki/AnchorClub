@@ -17,7 +17,7 @@ What Google asks for, and where AnchorClub stands. The app checked is the test b
 |---|---|---|---|---|
 | The app signed with our own key | Signed with a test key | Make one key, keep two safe copies, use it from the first member version on | Claude makes it, you keep it | [11](../roadmap.md#stage-11-first-member-version-on-android) |
 | An [app bundle](https://developer.android.com/guide/app-bundle) (`.aab` file) | The build script makes an APK only | Add the bundle to the script | Claude | 22 |
-| A [privacy policy](https://support.google.com/googleplay/android-developer/answer/9859455) on a public web page, **and** a link to it inside the app | The website's page still says "Template". The app has no link | An adviser checks the words. Then change the page and add the link | You and an adviser, then Claude | 11, 22 |
+| A [privacy policy](https://support.google.com/googleplay/android-developer/answer/9859455) on a public web page, **and** a link to it inside the app | Done in stage 11: the page `#privacy`, and a link in the app at login and in Me | An adviser may check the words | - | 11 |
 | A login for Google's reviewer | None | Make one approved test member with a few points. Write how to log in and what to try | Claude, you approve | 22 |
 | The store page: icon, banner, pictures, words | Only the icon picture exists | Make them from the real app | Claude, you approve | 22 |
 | The forms | None filled in | [Step 5](2-step-by-step.md#step-5-fill-in-the-forms) | You, with Claude's draft answers | 22 |

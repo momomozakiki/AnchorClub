@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'app_version.dart';
 import 'element.dart';
 import 'server_message.dart';
 import 'two_step.dart';
@@ -136,6 +137,9 @@ abstract class ClubApi {
   Future<void> redeem(String offerId);
   Future<MyProfile> myProfile();
 
+  /// Whether there is a newer app, and where the website is.
+  Future<AppNews> appNews();
+
   /// Two-step login: the phone with the codes is lost. A recovery code takes it away.
   Future<void> recoverTwoStep(String code);
 
@@ -207,6 +211,10 @@ class SupabaseClubApi implements ClubApi {
       rethrow;
     }
   }
+
+  /// Before database step 026 the answer is an error, which counts as "nothing new".
+  @override
+  Future<AppNews> appNews() => _run(() async => AppNews.parse(await client.rpc('app_newest', params: {'platform': platformName, 'build': appBuild})));
 
   @override
   Future<void> recoverTwoStep(String code) => _run(() async => savedValue(await client.rpc('two_step_recover', params: {'code': code}), 'codes_left'));
