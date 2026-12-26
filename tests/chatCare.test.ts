@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { alertsLine, chatTabs, healthLine, longEnough, matchText, opensChatCare, REPORT_REASONS, STOP_DAYS } from '../src/domain/chatCare'
+import { alertsLine, chatTabs, fileText, healthLine, longEnough, matchText, opensChatCare, REPORT_REASONS, STOP_DAYS } from '../src/domain/chatCare'
 import { defaultPermissions, type Role } from '../src/domain/permissions'
 
 const sql = readFileSync(new URL('../supabase/migrations/024_chat_care.sql', import.meta.url), 'utf8')
@@ -37,6 +37,7 @@ describe('the staff pages of chat (database step 024)', () => {
   test('words that were changed are said to be, and unknown is not the same as false', () => {
     expect(new Set([matchText(true), matchText(false), matchText(null)]).size).toBe(3)
     expect(matchText(false)).toStartWith('NOT')
+    expect([fileText({}), fileText({ kind: 'file', type: 'image/png' }), fileText({ kind: 'file', type: 'application/pdf', name: 'Rules.pdf' }), fileText({ kind: 'voice' })]).toEqual([null, 'Photo', 'Document: Rules.pdf', 'Voice message'])
   })
   test('a reason needs 3 characters, as in the database', () => {
     expect([longEnough('  a '), longEnough('abc')]).toEqual([false, true])

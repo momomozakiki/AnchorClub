@@ -2,6 +2,21 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.14.0+15] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: photos and documents. A photo is made smaller and where it was taken is left out. PDF, Word, Excel, PowerPoint and text, 10 MB at most.
+- Each phone keeps one copy of a file, however many chats it is in. "My files" in Chat settings shows them all, with "Erase from this phone".
+- Send on, save or share, and ask again for a file that isn't on this phone.
+- Staff: a picture for a group, a reported file, and "Remove this file everywhere".
+
+### Changed
+- The camera's text on iPhone says that it also takes photos for chat. The app still never asks to look through your photos.
+
+### Needs
+- Database step `028_chat_files.sql`. Until then the button to send a file doesn't show.
+
 ## [0.13.0+14] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

@@ -31,7 +31,7 @@ page links to them. If another file gives a different order, this one wins.
 | [15. Care and control](#stage-15-care-and-control) | 14 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [16. Alerts](#stage-16-alerts) | 14 | **The server's part is live since 26 December 2026.** Needs your Firebase project and the next APK |
 | [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | Not started |
-| [18. Photos and documents](#stage-18-photos-and-documents) | 17 | Not started |
+| [18. Photos and documents](#stage-18-photos-and-documents) | 17 | **Built**, not live |
 | [19. Voice messages](#stage-19-voice-messages) | 18 | Not started |
 | [20. Club chat and one to one](#stage-20-club-chat-and-one-to-one) | 17, owner's answer | Not started |
 | [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | Not started |
@@ -222,6 +222,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Proof:** six chats bring one file, one copy; P4 to P7, R5, R8 and R9 by test; full removal reaches every online phone; an
   upgrade from every released version keeps all chats.
 - **Why here:** voice is a kind of file, so files come first.
+- **Built** on `claude/stage-18-photos-documents-vcbuyx`, on top of stage 17: [chat-files.md](chat-files.md), database step 028, app 0.14.0. The proof
+  is done on computers; real phones are left.
 
 #### Stage 19: Voice messages
 - **Goal:** voice up to 2 minutes. **In it:** 47, 48, 71. **First:** 18. **You:** answer 48; listen to the sound.
@@ -424,8 +426,8 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 42 | Member blocks a member; terms before the first message | `chat.md:328`, no flow for either | **built** in 024: [chat-care.md](chat-care.md) | - | 15 |
 | 43 | Alerts | `chat.md:325,328` | **built** in 025, Android only | 1 | 16 |
 | 44 | iPhone app. Never built; needs a Mac and an Apple account | `chat.md:361`, `mobile/ios/` | open | 1 | 23 |
-| 45 | Photos, documents, My files, F7 | `chat.md:218-239,264` | decided | 15 | 18 |
-| 46 | File limits, "Erase from this phone", 10 KB preview | `chat.md:101,229-236` | suggested | - | 18 |
+| 45 | Photos, documents, My files, F7 | `chat.md:218-239,264` | **built** | 15 | 18 |
+| 46 | File limits, "Erase from this phone", 10 KB preview | `chat.md:101,229-236` | **built** with the suggested numbers, until you answer | - | 18 |
 | 47 | Voice messages, 2 minutes | `chat.md:187-216` | decided | 45 | 19 |
 | 48 | Voice limits; `record` and `just_audio` | `chat.md:194,212` | suggested | - | 19 |
 | 49 | Club chat, one to one | `chat.md:326,363` | open | you | 20 |

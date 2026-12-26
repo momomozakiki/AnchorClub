@@ -20,7 +20,7 @@ export interface ReportLine {
   /** For "Show more". */
   cursor: string
 }
-export interface ReportItem { id: string; by: string | null; body: string; match: boolean | null; at: number; shown: string; registered: string | null }
+export interface ReportItem { id: string; by: string | null; body: string; match: boolean | null; at: number; shown: string; registered: string | null; kind?: string; type?: string; name?: string | null }
 export interface Report extends Omit<ReportLine, 'late' | 'same' | 'cursor'> {
   note: string | null; message: string
   /** Null when the account is gone. */
@@ -66,6 +66,8 @@ export interface ChatCareBackend {
   chatReporter(id: string): Promise<{ name: string; card: number | null }>
   closeChatReport(id: string, outcome: string): Promise<void>
   removeChatMessage(id: string): Promise<void>
+  /** The file of a message goes from every phone, and nobody can send it again (step 028). */
+  removeChatFile(message: string, reason: string): Promise<void>
   chatStops(): Promise<Stop[] | null>
   stopInChat(person: string, days: number | null, reason: string): Promise<void>
   letWriteAgain(person: string): Promise<void>
@@ -107,4 +109,7 @@ export function chatTabs(me: Holder): ChatTab[] {
 }
 export const matchText = (m: boolean | null) =>
   m === true ? 'These are the words that were sent.' : m === false ? 'NOT the words that were sent.' : 'It can’t be checked whether these words were sent.'
+/** What came with a message besides words. The files are on the phones, so the website only names them. */
+export const fileText = (i: Pick<ReportItem, 'kind' | 'type' | 'name'>) =>
+  !i.kind ? null : i.kind === 'voice' ? 'Voice message' : i.type?.startsWith('image/') ? 'Photo' : `Document: ${i.name || 'without a name'}`
 export const longEnough = (words: string) => words.trim().length >= 3

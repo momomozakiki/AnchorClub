@@ -3,8 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'news_links.dart';
 
 /// This app's own version. The same as in pubspec.yaml; test/app_version_test.dart checks it.
-const appVersion = '0.13.0';
-const appBuild = 14;
+const appVersion = '0.14.0';
+const appBuild = 15;
 
 /// The kind of phone, as the database names it (step 026).
 String get platformName => defaultTargetPlatform == TargetPlatform.iOS ? 'iphone' : 'android';

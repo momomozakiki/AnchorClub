@@ -22,6 +22,7 @@ export function supabaseChat(sb: SupabaseClient): ChatCareBackend {
     async chatReporter(id) { const r = await must('chat_report_name', { id }); return { name: r.name as string, card: r.card as number | null } },
     async closeChatReport(id, outcome) { await must('chat_report_close', { id, outcome }) },
     async removeChatMessage(id) { await must('chat_message_remove', { id }) },
+    async removeChatFile(message, reason) { await must('chat_file_remove', { message, reason, never: true }) },
     async chatStops() { return ((await askPoints(sb, 'chat_stops_list'))?.stops ?? null) as Stop[] | null },
     async stopInChat(person, days, reason) { await must('chat_stop', { person, days, reason }) },
     async letWriteAgain(person) { await must('chat_unstop', { person }) },

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { backend } from '../data/backend'
 import type { Profile } from '../data/types'
-import { alertsLine, healthLine, CHAT_LIMITS, chatTabs, longEnough, matchText, REPORT_REASONS, STOP_DAYS, type ChatAlerts, type ChatHealth, type ChatTrial, type ChatLogLine, type ChatSettings, type ChatTab, type Report, type ReportLine, type StaffGroup, type Stop } from '../domain/chatCare'
+import { alertsLine, fileText, healthLine, CHAT_LIMITS, chatTabs, longEnough, matchText, REPORT_REASONS, STOP_DAYS, type ChatAlerts, type ChatHealth, type ChatTrial, type ChatLogLine, type ChatSettings, type ChatTab, type Report, type ReportLine, type StaffGroup, type Stop } from '../domain/chatCare'
 import { newsDate } from '../domain/news'
 import { inputClass, linkClass, type Msg } from './businessTabs'
 import { Alert, Button, Card } from './kit'
@@ -100,9 +100,10 @@ function OneReport({ id, me, run, busy, setMsg }: PartProps & { id: string }) {
   const load = useCallback(() => backend.chatReport(id), [id])
   const [r, again] = useLoad<Report>(load, setMsg)
   const [name, setName] = useState<string | null>(null)
-  const [asking, setAsking] = useState<'stop' | 'close' | 'wipe' | null>(null)
+  const [asking, setAsking] = useState<'stop' | 'close' | 'wipe' | 'file' | null>(null)
   const act = async (f: () => Promise<unknown>, done: string) => { if (await run(f, done)) { setAsking(null); await again() } }
   if (!r) return <><a href="#admin/chat" className={linkClass}>‹ All reports</a><Loading /></>
+  const reported = r.items?.find((i) => i.id === r.message)
   return (
     <section className="space-y-4">
       <a href="#admin/chat" className={linkClass}>‹ All reports</a>
@@ -123,19 +124,24 @@ function OneReport({ id, me, run, busy, setMsg }: PartProps & { id: string }) {
           <li key={i.id} className={`rounded-2xl border bg-white p-4 text-sm ${i.id === r.message ? 'border-2 border-love-500' : 'border-slate-200'}`}>
             {i.id === r.message && <p className="mb-1 text-xs font-semibold text-love-700">Reported message{r.gone && ', removed from the chat'}</p>}
             <p className="text-xs text-slate-500"><b className="text-slate-800">{i.shown}</b>, {moment(i.at)}</p>
-            <p className="break-words whitespace-pre-line">{i.body}</p>
+            {fileText(i) && <p className="break-words font-medium">{fileText(i)}</p>}
+            {i.body && <p className="break-words whitespace-pre-line">{i.body}</p>}
             <p className={`mt-1 text-xs ${i.match ? 'text-slate-500' : 'font-semibold text-red-700'}`}>{matchText(i.match)}</p>
           </li>
         ))}
       </ul>
+      {reported && fileText(reported) && <Empty>Files are only on the phones. To see or hear this one, open the report in the phone app.</Empty>}
       <div className="flex flex-wrap gap-2">
         {!r.gone && <Button disabled={busy} onClick={() => confirm('Remove this message from the chat on every phone?') && act(() => backend.removeChatMessage(r.message), 'Message removed. Each phone drops it the next time it connects.')}>Remove message</Button>}
+        {reported && fileText(reported) && <Button variant="ghost" className={redButton} disabled={busy} onClick={() => setAsking('file')}>Remove the file everywhere</Button>}
         {r.person && !r.stopped && <Button variant="ghost" className={redButton} disabled={busy} onClick={() => setAsking('stop')}>Stop this person</Button>}
         {r.person && me.isSuperAdmin && <Button variant="ghost" className={redButton} disabled={busy} onClick={() => setAsking('wipe')}>Remove everything they wrote</Button>}
         {!r.closed && <Button variant="ghost" disabled={busy} onClick={() => setAsking('close')}>Close report</Button>}
       </div>
       {asking === 'stop' && <StopForm name={r.shown} busy={busy} onCancel={() => setAsking(null)} onStop={(days, why) => act(() => backend.stopInChat(r.person!, days, why), `${r.shown} can’t write in chat now.`)} />}
       {asking === 'close' && <Words label="What was done?" yes="Close report" busy={busy} onCancel={() => setAsking(null)} onYes={(w) => act(() => backend.closeChatReport(id, w), 'Report closed. Its words are deleted after 90 days.')} />}
+      {asking === 'file' && <Words label="Why remove this file from every phone and every group? This can’t be undone, and nobody can send it again." yes="Remove the file" busy={busy} onCancel={() => setAsking(null)}
+        onYes={(w) => act(() => backend.removeChatFile(r.message, w), 'File removed. Each phone drops it the next time it connects.')} />}
       {asking === 'wipe' && <Words label={`Why remove everything ${r.shown} wrote in the last 12 months, in every group and on every phone? This can’t be undone.`} yes="Remove everything" busy={busy} onCancel={() => setAsking(null)}
         onYes={(w) => act(async () => { await backend.removeAllInChat(r.person!, w) }, `Everything ${r.shown} wrote is removed. Each phone drops it the next time it connects.`)} />}
     </section>

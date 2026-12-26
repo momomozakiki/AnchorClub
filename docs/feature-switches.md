@@ -18,6 +18,7 @@ Every switch starts **on** (the owner, 26 December 2026: "Default turn on all th
 | **Introductions** (step 020) | No new introduction, and no yes to one that waits | Those who met still see each other. A no and a stop still work: [introductions-deals.md](introductions-deals.md) |
 | **Deal records** (step 020) | Members can't record a new deal | One already recorded can be confirmed or corrected. Staff go on |
 | **Chat** (step 023) | Nobody can write or receive messages | Chats stay on the phones, waiting messages wait up to 30 days: [chat-server.md](chat-server.md) |
+| **Photos and documents** (step 028) | Nobody can send a photo or document, or change a group's picture | Files that are on their way still arrive. What is on a phone can be opened: [chat-files.md](chat-files.md) |
 | **Chat alerts** (step 025) | Phones don't show "New message" while the app is closed | Chat goes on. Who had them turned on has them again: [chat-alerts.md](chat-alerts.md) |
 | **Two-step login** (step 022) | Staff log in with their password alone | Phones and recovery codes are kept. Only the Developer and Super Admins turn it: [two-step-login.md](two-step-login.md) |
 
