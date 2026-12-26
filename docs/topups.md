@@ -33,6 +33,10 @@ admin's stock), so removing points can't fill an admin's stock from other member
 (they are deleted) and take stock back from an admin. An admin holding stock can't lose admin access or be deleted
 until the SA takes it back.
 
+## Reasons
+From database step 019, giving points to a member needs a reason from the club's list, by QR too. Taking points back, and stock for an admin, still need
+typed words. See [club-rewards.md](club-rewards.md#giving-points).
+
 ## One balance
 Members have one points figure: their **points balance**. Points come only from top-ups (and transfers between
 members). From database step 015 an element (金 Gold, 木 Wood, 水 Water, 火 Fire, 土 Earth) is the membership tier and
@@ -49,7 +53,7 @@ Who may change point limits follows the permission `points.limits` ("Change poin
 Every movement is one line in `point_ledger`: who gave (`actor_id`), to whom, how much, which balance
 (`account`: `points` or `stock`), when, and the QR code. Lines can't be edited or deleted. Admins can read every line,
 including the SA's. The balance check (`points_admin_audit`) proves:
-points created by the SA, less deleted = all balances + all stock + points held in open Send codes,
+points created by the SA, less deleted = all balances + all stock + points held in open Send codes + points used up for rewards and offers (step 019),
 and each balance and each stock equals its own history.
 
 ## Security check (December 2026)
@@ -83,4 +87,5 @@ Roles and permissions (`docs/roles-permissions.md`) go live in the same release.
 7. Build the phone app on your computer (`cd mobile && flutter analyze && flutter test`).
 8. Later database steps, in order: `supabase/migrations/015_elements_as_tier.sql`, then `supabase/go-live/3_remove_sample_promos.sql` (removes the
    three sample promo codes), then `supabase/migrations/016_member_card.sql` (display name and card design, see `docs/roles-permissions.md`). Run 016
-   before shipping an app version that uses them. Then `supabase/migrations/017_feature_switches.sql` ([feature-switches.md](feature-switches.md)).
+   before shipping an app version that uses them. Then `supabase/migrations/017_feature_switches.sql` ([feature-switches.md](feature-switches.md)),
+   `018_member_companies.sql` ([member-companies.md](member-companies.md)) and `019_club_rewards.sql` ([club-rewards.md](club-rewards.md)).

@@ -13,16 +13,17 @@ Every switch starts **on** (the owner, 26 December 2026: "Default turn on all th
 | **My offers** | Members can't see or redeem promo codes | Staff still prepare codes. Codes already redeemed are kept |
 | **Points between members** | Nobody can send points to another member | Top-ups, balances, History, and collecting a Send code made before |
 | **Member companies** (step 018) | Members can't see or list companies | Staff still check companies. Everything typed is kept: [member-companies.md](member-companies.md) |
+| **Club rewards** (step 019) | Nobody can swap points for a club reward | A reward somebody already has can still be used. Staff still prepare rewards: [club-rewards.md](club-rewards.md) |
+| **Partner offers** (step 019) | Nobody can swap points for a partner's offer | Same |
 
-Points have a second, bigger switch: **Pause all transfers** in the phone app (Admin). It stops every QR code at once, top-ups too. It is for an emergency.
+Points have a second, bigger switch: **Pause all transfers** in the phone app (Admin). It stops every QR code at once, top-ups and swaps too. It is for an emergency.
+The database refused this switch until step 019: [club-rewards.md](club-rewards.md#logic-and-flow-check).
 
 ### Coming with their stages
 
 | Feature | Its switch comes with | Off means |
 |---|---|---|
-| Club rewards | [stage 5](roadmap.md) | No new swap. A reward already claimed can still be used |
-| Partner offers | stage 5 | Same |
-| Introductions | stage 6 | No new introduction. Old ones are kept |
+| Introductions | [stage 6](roadmap.md) | No new introduction. Old ones are kept |
 | Deal records | stage 6 | No new record. Old ones are kept for the club |
 | Chat | stage 17 | Nobody can write. Chats stay on the phones |
 
@@ -66,7 +67,6 @@ It uses the [permissions](roles-permissions.md) that were already there, not a s
 | App 0.3.0 and 0.3.1 | Shows it dimmed, and a tap says "You don't have permission". The database refuses |
 | Apps before 0.3.1 | They still use the old Ireland database, which has no switches |
 | A page or app that was already open | Keeps showing it until it is opened again or refreshed. Any action is refused |
-| A visitor who isn't logged in | The home page still says "Each element has its own member offers" |
 
 ## Logic and flow check
 

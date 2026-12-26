@@ -140,7 +140,8 @@ roles, permissions, Earth Card ID 0 and the five elements (see `docs/roles-permi
 then `015_elements_as_tier.sql` (the element is the membership tier, promo codes by element) and go-live step
 `3_remove_sample_promos.sql`, then `016_member_card.sql` for the display name and card design members choose in the phone app
 (see `docs/roles-permissions.md`), then `017_feature_switches.sql` for the on/off switches (see `docs/feature-switches.md`), then `018_member_companies.sql`
-for member companies and their services (see `docs/member-companies.md`).
+for member companies and their services (see `docs/member-companies.md`), then `019_club_rewards.sql` for rewards, partner offers and reasons for giving points
+(see `docs/club-rewards.md`).
 
 ## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`
@@ -169,6 +170,10 @@ Rule tests on a throwaway local database (never the live project): `supabase/tes
 Members list their companies and services under **Companies**, staff check them there, and other members search by profession,
 service or name and contact the company directly. It has its own switch. What members see, who decides, and why:
 [docs/member-companies.md](docs/member-companies.md). It needs `018_member_companies.sql`; without it the menu doesn't show it.
+
+## Club rewards and partner offers
+Members swap points for a reward or an offer, and staff or the partner confirm the code: [docs/club-rewards.md](docs/club-rewards.md). It needs
+`019_club_rewards.sql`; without it the menu doesn't show it.
 
 ## Logging out
 **Log out** ends the login on this browser only, so the phone app stays logged in. **Profile → Log out everywhere** ends every

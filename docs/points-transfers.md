@@ -31,14 +31,25 @@ From database step 015 an element (the membership tier) adds no points; it decid
 - Each request has a one-time key, so a retry on a bad connection never pays twice.
 - Admins can freeze a member's points, clear a PIN, top up from their stock (never their own points; see topups.md), and run a check that
   all points add up. Every admin action is logged.
-- Transfers can be switched off for everyone with one setting.
+- Transfers can be switched off for everyone with one setting. It stops swapping points for rewards too. It works through the app from step 019.
 
-## Legal point (Malaysia)
+## Legal points
+### Malaysia
 Points must stay closed loyalty points: not bought with money, not cashed out, no ringgit value.
 Under the Financial Services Act 2013, issuing e-money needs Bank Negara Malaysia's approval, and limited-purpose
 e-money (including stored rewards) is exempt under conditions published from 2 January 2025.
 A lawyer should confirm that member-to-member transfers fit those conditions before launch. It is in [the roadmap](roadmap.md#things-with-waiting-time) and blocks nothing: points between members have
-an [on/off switch](feature-switches.md). In Singapore the Payment Services Act counts as well.
+an [on/off switch](feature-switches.md).
+
+### Singapore
+The Payment Services Act 2019 decides what is a payment service. The Monetary Authority of Singapore says that it
+[doesn't intend to regulate common loyalty programmes](https://ask.gov.sg/mas/questions/clx8ktis400bzryozdeghrztg) (read on 26 December 2026): points can
+count as "limited purpose" and are then left out. It looks at how a programme is presented, and whether anything in it conflicts with bringing customers to
+the issuer or the shops it names.
+
+How the app is built to stay a loyalty programme: points are free, only the club gives them, they are used only with the club or partners it approved, they are used up
+when swapped, and nobody gets money for them ([club-rewards.md](club-rewards.md)). Points sent between members are the open point, and they have their own switch.
+This is a reading of the page, not legal advice.
 
 ## Going live (owner's decision)
 When each step comes: [roadmap.md](roadmap.md). Which database steps are live: [check first](roadmap.md#check-what-is-live).

@@ -143,7 +143,7 @@ On iPhone keep the folder's protection at "until first unlock", or a pull with t
 
 ## 6. Data on the server
 
-017 (feature switches) is the latest database step. Chat takes the next free number when it is built.
+019 (club rewards) is the latest database step. Chat takes the next free number when it is built.
 
 | Table | Holds | Gone when |
 |---|---|---|

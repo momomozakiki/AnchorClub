@@ -17,7 +17,7 @@ site, the app or an Edge Function, so nobody can make themselves one. Each chang
 
 ## Permissions
 
-31 permissions (30 before database step 015, 28 before 017, 29 before 018) in six groups (Members, Points, News, Promo codes, Member companies, Settings), shown on Settings → Permissions.
+36 permissions (30 before database step 015, 28 before 017, 29 before 018, 31 before 019) in six groups (Members, Points, News, Offers and rewards, Member companies, Settings), shown on Settings → Permissions.
 The list is `public.permission_keys`; which role has which is `public.role_permissions`, read and changed only through
 `permissions_grid()`, `permissions_save(changes, reason)` and `permissions_reset(reason)`. Every save needs a reason and
 is written to `public.permission_changes`.
@@ -30,7 +30,8 @@ Locked cells (`_perm_lock`):
 - The Developer has everything.
 - Only the Developer and Super Admins create points and open the Permissions page.
 - Members never get admin features; they can be given or refused only "Send and gift points by QR" and, from step 018, using
-  [member companies](member-companies.md). After re-running 014, run 017 and 018 again.
+  [member companies](member-companies.md), and from step 019 swapping points for [club rewards and partner offers](club-rewards.md). After re-running 014, run 017,
+  018 and 019 again.
 - Everyone reads News and uses My offers, while those features are on.
 - Super Admins and members don't ask for top-up stock.
 
