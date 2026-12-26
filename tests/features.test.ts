@@ -7,16 +7,20 @@ import type { Profile } from '../src/data/types'
 import { FEATURES, featureOf, memberStart, opensNews } from '../src/domain/features'
 import { BottomNav } from '../src/ui/nav'
 
-const sql = readFileSync(new URL('../supabase/migrations/017_feature_switches.sql', import.meta.url), 'utf8')
+const step = (file: string) => readFileSync(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8')
+// The first switches came in one step; each later one comes with its feature.
+const sql = step('017_feature_switches.sql')
+const later = step('018_member_companies.sql')
 const unquote = (s: string) => s.replace(/''/g, "'")
 
 describe('the list matches the database step', () => {
   test('same switches, words and order', () => {
-    const rows = [...sql.matchAll(/\('([a-z_]+)',\s*'((?:[^']|'')*)',\s*'((?:[^']|'')*)',\s*\d+\)/g)].map((m) => [m[1], unquote(m[2]), unquote(m[3])])
+    const rows = [...[sql, later].map((x) => x.slice(x.indexOf('insert into public.features'))).map((x) => x.slice(0, x.indexOf('on conflict'))).join().matchAll(/\('([a-z_]+)',\s*'((?:[^']|'')*)',\s*'((?:[^']|'')*)',\s*\d+\)/g)].map((m) => [m[1], unquote(m[2]), unquote(m[3])])
     expect(rows).toEqual(FEATURES.map((f) => [f.key, f.label, f.about]))
   })
   test('same permission for each switch', () => {
     const pairs = [...(sql.match(/from \(values (.*)\) v\(key, feature\)/)?.[1] ?? '').matchAll(/\('([a-z_.]+)', '([a-z_]+)'\)/g)].map((m) => [m[1], m[2]])
+    pairs.push(...[...later.matchAll(/set feature = '([a-z_]+)' where key = '([a-z_.]+)'/g)].map((m) => [m[2], m[1]]))
     expect(pairs).toEqual(FEATURES.map((f) => [f.permission, f.key]))
   })
   test('every switch starts on', () => expect(sql).toMatch(/is_on\s+boolean not null default true/))
@@ -32,9 +36,9 @@ const as = async (who: 'admin' | 'helper' | 'wood') => demo.login(`${who}@demo.t
 describe('each switch in both positions (demo data)', () => {
   beforeEach(() => resetDemoData())
 
-  test('all on: a member has News and My offers', async () => {
+  test('all on: a member has every feature', async () => {
     const me = await as('wood')
-    expect(menu(me)).toEqual(['#', '#news', '#account'])
+    expect(menu(me)).toEqual(['#', '#news', '#companies', '#account'])
     expect(memberStart(me)).toBe('/account')
     expect((await demo.listNews())!.length).toBe(2)
     expect((await demo.myPromos()).length).toBe(2)
@@ -44,7 +48,7 @@ describe('each switch in both positions (demo data)', () => {
     await as('admin')
     await demo.setFeature('news', false, 'Not ready')
     let me = await as('wood')
-    expect(menu(me)).toEqual(['#', '#account'])
+    expect(menu(me)).toEqual(['#', '#companies', '#account'])
     expect(opensNews(me)).toBe(false)
     expect(await demo.listNews()).toEqual([])
     expect(await demo.latestNewsAt()).toBeNull()
@@ -62,7 +66,7 @@ describe('each switch in both positions (demo data)', () => {
     await as('admin')
     await demo.setFeature('offers', false, 'Not ready')
     const me = await as('wood')
-    expect(menu(me)).toEqual(['#', '#news'])
+    expect(menu(me)).toEqual(['#', '#news', '#companies'])
     expect(memberStart(me)).toBe('/')
     expect(await demo.myPromos()).toEqual([])
     expect(demo.redeem(code)).rejects.toThrow()

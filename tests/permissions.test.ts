@@ -6,10 +6,11 @@ import { cannotEdit, columnsFor, defaultGrant, defaultPermissions, lockOf, PERMI
 const sql = readFileSync(new URL('../supabase/migrations/014_roles_permissions.sql', import.meta.url), 'utf8')
 const sql015 = readFileSync(new URL('../supabase/migrations/015_elements_as_tier.sql', import.meta.url), 'utf8')
 const sql017 = readFileSync(new URL('../supabase/migrations/017_feature_switches.sql', import.meta.url), 'utf8')
+const sql018 = readFileSync(new URL('../supabase/migrations/018_member_companies.sql', import.meta.url), 'utf8')
 const removed015 = [...(sql015.match(/delete from public\.permission_keys where key in \(([^)]*)\)/)?.[1] ?? '').matchAll(/'([a-z_.]+)'/g)].map((m) => m[1])
 const relabel015 = new Map([...sql015.matchAll(/update public\.permission_keys set label = '((?:[^']|'')*)'\s+where key = '([a-z_.]+)'/g)]
   .map((m) => [m[2], m[1].replace(/''/g, "'")] as const))
-const rows = [...(sql + sql017).matchAll(/\('([a-z_]+\.[a-z_]+)',\s*'([a-z]+)',\s*'((?:[^']|'')*)',\s*(\d+),\s*(true|false),\s*(true|false),\s*(true|false)\)/g)]
+const rows = [...(sql + sql017 + sql018).matchAll(/\('([a-z_]+\.[a-z_]+)',\s*'([a-z]+)',\s*'((?:[^']|'')*)',\s*(\d+),\s*(true|false),\s*(true|false),\s*(true|false)\)/g)]
   .map((m) => ({ key: m[1], group: m[2], label: m[3].replace(/''/g, "'"), sort: Number(m[4]), sa: m[5] === 'true', admin: m[6] === 'true', member: m[7] === 'true' }))
   .sort((a, b) => a.sort - b.sort)
   // Database step 015 removes two permissions and rewords three; apply its statements to the list.
@@ -17,10 +18,10 @@ const rows = [...(sql + sql017).matchAll(/\('([a-z_]+\.[a-z_]+)',\s*'([a-z]+)',\
   .map((r) => ({ ...r, label: relabel015.get(r.key) ?? r.label }))
 
 describe('permission list', () => {
-  test('has 29 permissions, the same as database steps 014, 015 and 017, in the same order', () => {
+  test('has 31 permissions, the same as database steps 014, 015, 017 and 018, in the same order', () => {
     expect(removed015).toEqual(['members.set_tier', 'settings.membership_points'])
     expect(relabel015.size).toBe(3)
-    expect(rows.length).toBe(29)
+    expect(rows.length).toBe(31)
     expect(PERMISSIONS.map((p) => p.key)).toEqual(rows.map((r) => r.key))
   })
   test('same groups, labels and defaults as the database', () => {
@@ -33,7 +34,7 @@ describe('permission list', () => {
 
 describe('locks and roles', () => {
   test('the Developer has everything', () => {
-    expect(defaultPermissions('developer').length).toBe(29)
+    expect(defaultPermissions('developer').length).toBe(31)
     expect(lockOf('developer', 'points.create')).toBe(true)
   })
   test('only the Developer and Super Admins create points or open Permissions', () => {
@@ -43,10 +44,11 @@ describe('locks and roles', () => {
       expect(lockOf('member', k)).toBe(false)
     }
   })
-  test('members get only send, News and My offers', () => {
-    expect(defaultPermissions('member')).toEqual(['points.send', 'news.read', 'offers.use'])
+  test('members get only send, News, member companies and My offers', () => {
+    expect(defaultPermissions('member')).toEqual(['points.send', 'news.read', 'companies.use', 'offers.use'])
     expect(lockOf('member', 'clients.view')).toBe(false)
-    expect(lockOf('member', 'points.send')).toBeNull()
+    expect(lockOf('member', 'companies.check')).toBe(false)
+    expect([lockOf('member', 'points.send'), lockOf('member', 'companies.use')]).toEqual([null, null])
   })
   test('admins lose admin access and limits by default, keep the rest', () => {
     expect(defaultGrant('admin', 'members.admin')).toBe(false)

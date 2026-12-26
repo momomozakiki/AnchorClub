@@ -4,7 +4,7 @@ import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
 import { MSG, type MemberChange, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
 import { ALL_ELEMENTS, earthCardLabel, earthCardNo, elementName, formatPoints, MEMBERSHIP_TYPES, membershipLabel, STARTING_TYPE, type MembershipType } from '../domain/membership'
-import { memberStart, seesOffers } from '../domain/features'
+import { memberStart, seesCompanies, seesOffers } from '../domain/features'
 import { can, isStaff } from '../domain/permissions'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
 import { elementsText, formatDiscount, isForAllElements, isForMember, sortElements } from '../domain/tiers'
@@ -46,6 +46,15 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
           </div>
         </div>
       </section>
+      {me && seesCompanies(me) && (
+        <Card className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold">Member companies</h2>
+            <p className="mt-1 text-sm text-slate-600">Need a lawyer, a builder or a caterer? Ask a member first.</p>
+          </div>
+          <Button onClick={() => go('/companies')}>Find a company</Button>
+        </Card>
+      )}
       <YouTubeChannel />
       {/* The membership tiers are the five elements (database step 015); each has its own offers. */}
       <section>
@@ -989,9 +998,9 @@ export function Privacy() {
       <h1 className="text-2xl font-bold">Privacy notice</h1>
       <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
       <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
-      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, and the time you gave consent.</p>
+      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, the companies you choose to list, and the time you gave consent.</p>
       <p><b>Why.</b> To create and manage your membership, show you the offers for your element, and contact you about your membership. We use nationality only to count members by country (membership statistics). Our lawful basis is your consent, given when you register.</p>
-      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
+      <p><b>Who sees it.</b> Our staff; for a company you list, every approved member, who sees only what you typed about that company; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
       <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
       <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
     </Card>

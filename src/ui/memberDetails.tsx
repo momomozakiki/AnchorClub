@@ -90,7 +90,7 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
 
   const actionText: Record<Action, { ask: string; yes: string; done: string }> = {
     approve: { ask: `Approve ${c.name}? They can log in and see the offers for their element.`, yes: 'Approve', done: `${c.name} is approved.` },
-    reject: { ask: `Reject ${c.name}? They won't be able to log in. You can approve them later.`, yes: 'Reject', done: `${c.name} is rejected.` },
+    reject: { ask: `Reject ${c.name}? They won't be able to log in, and companies they listed go off view. You can approve them later.`, yes: 'Reject', done: `${c.name} is rejected.` },
     makeAdmin: { ask: `Make ${c.name} an admin? They will see every member's details and can change elements, promos and admins.`, yes: 'Make admin', done: `${c.name} is now an admin.` },
     removeAdmin: { ask: `Remove admin access from ${c.name}?`, yes: 'Remove admin', done: `${c.name} is no longer an admin.` },
     reset: { ask: `Reset ${c.name}'s password? Their current password stops working. You'll get a temporary password to send them on WhatsApp, and they must choose a new one when they log in.`, yes: 'Reset password', done: '' },

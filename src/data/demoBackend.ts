@@ -9,6 +9,7 @@ import { config } from '../config'
 import { makeTempPassword } from '../domain/tempPassword'
 import { sortNews, validateNews } from '../domain/news'
 import { stockError, topUpError } from '../domain/topups'
+import { demoCompanies, demoCompanyList, type DemoCompany } from './demoCompanies'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
@@ -31,6 +32,8 @@ interface Db {
   rolePerms?: Record<string, boolean>
   /** Feature switches that somebody changed (database step 017). A missing one is on. */
   features?: Record<string, { on: boolean; at: string; by: string; reason: string }>
+  /** Member companies (database step 018). Optional: older demo data may not have it. */
+  companies?: DemoCompany[]
 }
 
 // v3: the element is the membership tier and promo codes list their elements (database step 015).
@@ -76,6 +79,7 @@ async function seed(): Promise<Db> {
     sessionUserId: null,
     lastMemberNo: no,
     news: demoNews(),
+    companies: demoCompanyList({ wood: users[2].id, water: users[3].id }),
   }
 }
 
@@ -148,7 +152,12 @@ function log(db: Db, by: Db['users'][number] | null, member: Db['users'][number]
   db.changes = [entry, ...(db.changes ?? [])].slice(0, 50)
 }
 
-export const demoBackend: Backend = {
+// PURE: a call in the middle of this list would otherwise keep the whole demo in the live build (check.yml looks for it).
+export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
+  ...demoCompanies<Db>({
+    load, save, need, me, holds: (db, u, key) => holds(db, db.users.find((x) => x.id === u.id)!, key),
+    owner: (db, id) => { const u = db.users.find((x) => x.id === id); return u ? { ...strip(u), approved: statusOf(u) === 'approved' } : null },
+  }),
   mode: 'demo',
   async currentProfile() {
     const db = await load()
@@ -449,7 +458,7 @@ export const demoBackend: Backend = {
     ;(db.features ??= {})[key] = { on, at: now(), by: by.email, reason: reason.trim() }
     save(db)
   },
-}
+}))()
 
 function gridFor(db: Db, by: Db['users'][number]): PermissionGrid {
   const editor = roleOfUser(by)!

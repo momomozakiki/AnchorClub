@@ -1,4 +1,4 @@
-import { opensNews, seesOffers } from '../domain/features'
+import { opensCompanies, opensNews, seesOffers } from '../domain/features'
 import { can, settingsKeys } from '../domain/permissions'
 import type { ReactNode } from 'react'
 import { config } from '../config'
@@ -8,14 +8,18 @@ import { MembershipBadge } from './kit'
 // Navigation for logged-in users: a side bar on screens 768px and wider (Tailwind `md`),
 // and a top bar plus a bottom tab bar on phones. Visitors who aren't logged in keep the top header in App.tsx.
 
-type IconName = 'home' | 'news' | 'offers' | 'clients' | 'promos' | 'settings' | 'logout' | 'profile'
-type NavItem = { href: string; label: string; short: string; icon: IconName; active: (path: string) => boolean; dot?: boolean }
+type IconName = 'home' | 'news' | 'companies' | 'offers' | 'clients' | 'promos' | 'settings' | 'logout' | 'profile'
+/** dot: something new; its words are for screen readers. */
+type NavItem = { href: string; label: string; short: string; icon: IconName; active: (path: string) => boolean; dot?: string | false }
+/** What the menu marks with a red dot. companies: how many wait for this person's check. */
+export type Dots = { news?: boolean; companies?: number }
 
-function navItems(me: Profile, newsDot = false): { main: NavItem[]; admin: NavItem[] } {
+function navItems(me: Profile, dots: Dots = {}): { main: NavItem[]; admin: NavItem[] } {
   const main: NavItem[] = [
     { href: '#', label: 'Home', short: 'Home', icon: 'home', active: (p) => p === '/' },
     // Gone while the feature is off (Settings > Features).
-    ...(opensNews(me) ? [{ href: '#news', label: 'News & Affairs', short: 'News', icon: 'news', active: (p: string) => p === '/news', dot: newsDot } as NavItem] : []),
+    ...(opensNews(me) ? [{ href: '#news', label: 'News & Affairs', short: 'News', icon: 'news', active: (p: string) => p === '/news', dot: dots.news && 'new posts' } as NavItem] : []),
+    ...(opensCompanies(me) ? [{ href: '#companies', label: 'Member companies', short: 'Companies', icon: 'companies', active: (p: string) => p.startsWith('/companies'), dot: !!dots.companies && 'waiting for a check' } as NavItem] : []),
     ...(seesOffers(me) ? [{ href: '#account', label: 'My offers', short: 'Offers', icon: 'offers', active: (p: string) => p === '/account' } as NavItem] : []),
   ]
   // Each admin page shows only for those who may use it (Settings > Permissions).
@@ -30,6 +34,7 @@ function navItems(me: Profile, newsDot = false): { main: NavItem[]; admin: NavIt
 const iconPaths: Record<IconName, ReactNode> = {
   home: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v12h14V9" /><path d="M10 21v-6h4v6" /></>,
   news: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
+  companies: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12.5h18M12 11.5v2" /></>,
   offers: <><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4Z" /><path d="M14 7v10" strokeDasharray="2 2" /></>,
   clients: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.5A5 5 0 0 1 21.5 20" /></>,
   promos: <><path d="M3 12V3h9l9 9-9 9Z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
@@ -58,14 +63,14 @@ function SideLink({ item, path }: { item: NavItem; path: string }) {
       className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${on ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
       <span className="relative"><Icon name={item.icon} />{item.dot && <NewDot />}</span>
       {item.label}
-      {item.dot && <span className="sr-only">(new posts)</span>}
+      {item.dot && <span className="sr-only">({item.dot})</span>}
     </a>
   )
 }
 
 /** Left side bar, shown from 768px wide. */
-export function SideNav({ me, path, onLogout, newsDot }: { me: Profile; path: string; onLogout: () => void; newsDot?: boolean }) {
-  const { main, admin } = navItems(me, newsDot)
+export function SideNav({ me, path, onLogout, dots }: { me: Profile; path: string; onLogout: () => void; dots?: Dots }) {
+  const { main, admin } = navItems(me, dots)
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
       <a href="#" className="px-6 py-5 text-lg font-bold text-brand-900">{config.brandName}</a>
@@ -118,8 +123,8 @@ export function MobileTopBar({ me, path, onLogout }: { me: Profile; path: string
 }
 
 /** Bottom tab bar for phones (under 768px). Leaves room for the iPhone home bar. */
-export function BottomNav({ me, path, newsDot }: { me: Profile; path: string; newsDot?: boolean }) {
-  const { main, admin } = navItems(me, newsDot)
+export function BottomNav({ me, path, dots }: { me: Profile; path: string; dots?: Dots }) {
+  const { main, admin } = navItems(me, dots)
   const items = [...main, ...admin]
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
@@ -129,10 +134,10 @@ export function BottomNav({ me, path, newsDot }: { me: Profile; path: string; ne
           return (
             <li key={i.href}>
               <a href={i.href} aria-current={on ? 'page' : undefined}
-                className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${on ? 'text-brand-600' : 'text-slate-500'}`}>
+                className={`flex flex-col items-center gap-0.5 py-2 font-medium ${items.length > 6 ? 'text-[10px] tracking-tight' : 'text-[11px]'} ${on ? 'text-brand-600' : 'text-slate-500'}`}>
                 <span className="relative"><Icon name={i.icon} className="size-6" />{i.dot && <NewDot />}</span>
                 {i.short}
-                {i.dot && <span className="sr-only">(new posts)</span>}
+                {i.dot && <span className="sr-only">({i.dot})</span>}
               </a>
             </li>
           )

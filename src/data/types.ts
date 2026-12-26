@@ -1,4 +1,5 @@
 import type { MembershipType } from '../domain/membership'
+import type { CompaniesBackend } from '../domain/companies'
 import type { FeatureSwitch } from '../domain/features'
 import type { PermissionChange, PermissionGrid, PermissionKey } from '../domain/permissions'
 import type { NewsDraft } from '../domain/news'
@@ -112,7 +113,7 @@ export const MSG = {
 export const loginRefusal = (status: MemberStatus) => (status === 'rejected' ? MSG.rejected : MSG.stillWaiting)
 
 /** The boundary between UI and storage. Two implementations: demo (localStorage) and Supabase. */
-export interface Backend {
+export interface Backend extends CompaniesBackend {
   mode: 'demo' | 'supabase'
   currentProfile(): Promise<Profile | null>
   /** Public settings, readable without logging in. */

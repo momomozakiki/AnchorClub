@@ -10,8 +10,9 @@ import { whatsappLink } from './domain/whatsapp'
 import { hasUnseenNews, lastSeenNews, markNewsSeen } from './domain/news'
 import { NewsPage } from './ui/news'
 import { FeaturesPage } from './ui/featuresPage'
+import { CompaniesPage } from './ui/companies'
 import { PermissionsPage } from './ui/permissionsPage'
-import { memberStart, opensNews, seesOffers } from './domain/features'
+import { memberStart, opensCompanies, opensNews, seesOffers } from './domain/features'
 import { can, isStaff, settingsKeys, type PermissionKey } from './domain/permissions'
 
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
@@ -45,6 +46,15 @@ export default function App() {
   }, [me, path])
   const onNewsSeen = useCallback((latest: string | null) => { if (me) markNewsSeen(me.id, latest); setNewsDot(false) }, [me])
 
+  // Red dot on Member companies for staff while a company waits for a check. Asked again on every page they open.
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    if (!me || !can(me, 'companies.check')) { setWaiting(0); return }
+    let live = true
+    backend.companiesWaiting().then((n) => { if (live) setWaiting(n) }).catch(() => {})
+    return () => { live = false }
+  }, [me, path])
+
   const go = useCallback((p: string) => { window.location.hash = p.replace(/^\//, '') }, [])
   const logout = async (everywhere = false) => { await backend.logout(everywhere); setMe(null); setLoginPassword(null); go('/') }
   const onLogin = (p: Profile, password: string) => { setMe(p); setLoginPassword(p.mustChangePassword ? password : null) }
@@ -64,6 +74,7 @@ export default function App() {
   else if (path === '/privacy') page = <Privacy />
   else if (path === '/account') page = me ? (seesOffers(me) ? <Account key={me.id + me.membershipType} me={me} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/news') page = me ? (opensNews(me) ? <NewsPage me={me} onSeen={onNewsSeen} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/companies' || path.startsWith('/companies/')) page = me ? (opensCompanies(me) ? <CompaniesPage me={me} path={path} waiting={waiting} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/profile') page = me ? <ProfilePage me={me} onLogoutEverywhere={() => logout(true)} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = allowed(['clients.view'], me && <AdminClients me={me} />)
   else if (path === '/admin/promos') page = allowed(['promos.manage'], me && <AdminPromos me={me} />)
@@ -109,14 +120,14 @@ export default function App() {
   if (me) {
     return (
       <div className="md:flex">
-        <SideNav me={me} path={path} onLogout={() => logout()} newsDot={newsDot} />
+        <SideNav me={me} path={path} onLogout={() => logout()} dots={{ news: newsDot, companies: waiting }} />
         <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
           {demoBanner}
           <MobileTopBar me={me} path={path} onLogout={() => logout()} />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-10">{page}</main>
           <div className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">{footer}</div>
         </div>
-        <BottomNav me={me} path={path} newsDot={newsDot} />
+        <BottomNav me={me} path={path} dots={{ news: newsDot, companies: waiting }} />
       </div>
     )
   }

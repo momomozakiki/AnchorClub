@@ -3,6 +3,7 @@ import { config } from '../config'
 import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import type { FeatureSwitch } from '../domain/features'
 import { defaultPermissions, PERMISSION_KEYS, roleOf, type PermissionGrid, type PermissionKey } from '../domain/permissions'
+import { supabaseCompanies } from './supabaseCompanies'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
@@ -79,6 +80,7 @@ export function makeSupabaseBackend(): Backend {
   }
 
   return {
+    ...supabaseCompanies(sb),
     mode: 'supabase',
     async currentProfile() {
       const { data } = await sb.auth.getUser()
