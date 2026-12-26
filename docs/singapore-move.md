@@ -23,6 +23,7 @@ Each file in [`supabase/singapore/`](../supabase/singapore) is pasted whole into
 | 6 | `6_compare_both.sql` | both | Only reads. The two results must be the same, except the last line (015 and 016) |
 | 7 | `7_close_old.sql` | **old** | Way A only: removes the temporary function. Do it right after step 6 |
 | 8 | `8_tidy_new.sql` | new | After the last copy: removes the copy tools |
+| 9 | `9_protect_new_tables.sql` | new | Any time after step 1: turns row rules on by itself for tables added later, as the old project does |
 
 **Copied:** logins with their password hashes, members, roles, Earth Card IDs, points and their history, PINs, promo codes and uses, news, the WhatsApp
 number, permissions and the change log. **Not copied:** open logins, so everybody logs in again with their old password, and the private copy
@@ -48,6 +49,21 @@ The website and the app don't use this password.
 Members can go on using the old project after a trial copy. To bring the new one up to date, run steps 3 to 7 again: it **replaces** everything in the
 new project, tests included. It stops if somebody has registered only there.
 
+### What has been run
+
+26 December 2026, on the owner's yes, way A:
+
+| Step | Result |
+|---|---|
+| 1, 2 | Loaded from commit `7384939`. All ten checks OK |
+| 3, 4, 5 | 3 logins, 3 members (2 admins), 0 points copied. Step 3 ran without the way B part |
+| 6 | Every line about members, rights and settings is the same. 13 functions differed only in their comments, which step 6 now ignores. The old project alone had the helper of step 9 |
+| 7 | The temporary function is gone from the old project |
+| 8 | Not yet: the copy tools stay until the last copy |
+| 9 | Not yet |
+
+Not done yet: the settings below, a real login, the switch.
+
 ## Set by hand in the new project
 
 - [ ] **Authentication > Sign In / Providers > Email:** Confirm email **off**, minimum password length **8**.
@@ -66,9 +82,27 @@ new project, tests included. It stops if somebody has registered only there.
 
 `docs/reviews/security-check-2026-12.md` names the old project too. That is history: leave it.
 
+## Test a login without touching the live website
+
+The simplest way is one file: a copy of the website that uses the new project. It opens on a computer with a double click, is not
+published, and leaves the live website, the app and the old project alone. Build it with the new project's publishable key
+(**Project Settings > API Keys**; it is public, unlike the secret key):
+
+```bash
+VITE_SUPABASE_URL=https://andtpmncxiasfsxetgwi.supabase.co VITE_SUPABASE_ANON_KEY=sb_publishable_... npm run build:single
+```
+
+The file is `dist/index.html`. Anything saved with it is saved in the new project, and the next copy replaces it.
+
+- [ ] Log in with an old password: own name, Earth Card ID and element are right.
+- [ ] As an admin: **Clients** shows everybody.
+- [ ] Register a made-up person, approve them, log in as them.
+- [ ] Reset that person's password (needs the function above).
+- [ ] Delete the made-up person in the new project under **Authentication > Users**, or the next copy stops.
+
 ## The switch, only when the owner says so
 
-1. Test first with the new address: old password, new sign-up, approval, a password reset, a top-up. Remove test sign-ups.
+1. Test first as above, then once more with the new address: old password, new sign-up, approval, a password reset, a top-up. Remove test sign-ups.
 2. Ask everybody to stop for a few minutes. In the old project, turn off **Allow new users to sign up**.
 3. If step 6 shows a difference, copy again (steps 3 to 7).
 4. Change `.env.production`, publish the website, build and install the new app.

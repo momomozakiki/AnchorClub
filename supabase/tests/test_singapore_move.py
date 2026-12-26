@@ -88,7 +88,7 @@ def top_up(giver, member, amount):
 
 def differences(a, b):
     a, b = a.splitlines(), b.splitlines()
-    return [f"{x} / {y}" for x, y in zip(a, b) if x != y] if len(a) == len(b) == 24 else [a, b]
+    return [f"{x} / {y}" for x, y in zip(a, b) if x != y] if len(a) == len(b) == 25 else [a, b]
 
 
 class Gate(http.server.BaseHTTPRequestHandler):
@@ -111,6 +111,7 @@ class Gate(http.server.BaseHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", 55999), Gate).serve_forever, daemon=True).start()
 OLD_ADDRESS = ("https://eeqctpkymuyeldxgiedi.supabase.co", f"http://{os.environ['GATEWAY']}:55999")
 ONLY_016 = ["99 steps|015| / 99 steps|016|"]
+UNPROTECTED = ["23 new tables protected|yes| / 23 new tables protected|no|"]
 COPIED = "Copied 4 logins, 4 members (2 admins) and 500 points."
 
 # ---- The old project: members, points and history, made the way the website and app make them.
@@ -137,6 +138,10 @@ t = log_in("friend@test.local")
 rpc(dev, "points_set_pin", password=PW, new_pin=PIN)
 rpc(t, "points_set_pin", password=PW, new_pin="135790")
 check("(old project) a member has 500 points", top_up(dev, t, 500) and get(t, "point_accounts?select=balance")[1] == [{"balance": 500}])
+# As on the live project: the helper, and one function without its comments and with other spacing.
+step("9_protect_new_tables.sql")
+plain = re.sub(r"--[^\n]*", "  ", one("select pg_get_functiondef('public.points_topup_pay(text,text,uuid)'::regprocedure)"))
+check("(old project) a function without its comments", sql("-c", plain)[0] == 0)
 old_rows = step("6_compare_both.sql")[1]
 
 # ---- The new project, as step 1 leaves it.
@@ -173,7 +178,16 @@ sql("-c", "alter table public.member_changes drop constraint broken")
 code, out, err = step("5_copy_new.sql")
 check("the copy works", code == 0 and out == COPIED, out + err)
 diff = differences(old_rows, step("6_compare_both.sql")[1])
-check("step 6: every line is the same, except 015 and 016", diff == ONLY_016, diff)
+check("step 6: every line is the same, except the helper and 015 or 016", diff == UNPROTECTED + ONLY_016, diff)
+code, out, err = step("9_protect_new_tables.sql")
+check("step 9 turns the helper on, and can run twice", out == "ensure_rls|t" and step("9_protect_new_tables.sql")[1] == "ensure_rls|t", out + err)
+rows_on = lambda t: one(f"select relrowsecurity from pg_class where oid = '{t}'::regclass")
+sql("-c", "create table public.later (x int); create table public.later_as as select 1 x; create schema other; create table other.elsewhere (x int)")
+check("a new table gets row rules by itself, only in public", [rows_on(x) for x in ("public.later", "public.later_as", "other.elsewhere")] == ["t", "t", "f"])
+check("the helper can't be called over the API", rpc(None, "rls_auto_enable")[0] >= 400)
+sql("-c", "drop table public.later, public.later_as; drop schema other cascade")
+diff = differences(old_rows, step("6_compare_both.sql")[1])
+check("step 6 after step 9: only 015 and 016 differ", diff == ONLY_016, diff)
 check("step 2 still says OK on every row", step("2_check_structure.sql")[1].count("|OK") == 10)
 check("the promo codes are the old project's own",
       one("select string_agg(code || ' ' || is_active, ', ') from public.promo_codes") == "OLDCODE false", one("select code, is_active from public.promo_codes"))
