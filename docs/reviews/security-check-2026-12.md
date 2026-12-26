@@ -10,8 +10,8 @@ Nothing live was changed. Live checks were read-only queries, or queries run as 
 tested on a local copy of the database with `supabase/tests/run_security_tests.sh` (44 checks).
 
 **Since then (25 December 2026):** the findings below stay as written on 19 December. The fixes for M2, L1 and L2 are in the code (011, 016); whether they are
-live isn't confirmed. One more gap was found next to L2: the phone app never asks for the new password. When the open points are done: H1 stages 2
-and 5, M1 and L3 stage 7, L4 stage 8 of the [roadmap](../roadmap.md).
+live isn't confirmed. One more gap was found next to L2: the phone app never asks for the new password. When the open points are done: H1 stages 1
+and 8, M1 and L3 stage 10, L4 stage 11 of the [roadmap](../roadmap.md).
 
 ## Summary
 

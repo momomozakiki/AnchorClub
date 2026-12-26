@@ -165,6 +165,12 @@ step("supabase/migrations/015_elements_as_tier.sql")
 leak = len(bo.get("promo_codes"))
 check("known trap: 015 run again puts its old rule back, and 017 run again mends it",
       leak > 0 and "AGAIN" not in step(STEP) and bo.get("promo_codes") == [], leak)
+sql("-1", "-f", "supabase/undo/017_feature_switches.sql")
+time.sleep(1)
+check("the way back: every feature is on, and everybody has what they had before",
+      all(set(p.rpc("my_permissions")) == set(before[p.id]) for p in everyone) and len(bo.get("promo_codes")) == 2 and len(bo.get("news_posts")) == 2)
+check("the way back: the switches are gone", http("POST", REST + "/rpc/features_list", {}, dev.token)[0] == 404)
+check("017 can be run after it", "AGAIN" not in step(STEP) and len(dev.rpc("features_list")["features"]) == 3)
 own = lambda text: text.split("-- Make the Supabase API see")[0].strip()
 check("schema.sql, for a new project, holds the same step",
       own(open(STEP, encoding="utf-8").read()) in open("supabase/schema.sql", encoding="utf-8").read())

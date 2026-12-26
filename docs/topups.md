@@ -64,7 +64,7 @@ and each balance and each stock equals its own history.
 | PIN guessing | 5 wrong tries lock for 15 minutes | Same |
 | Any admin changes limits | Yes | By permission, SA only at first |
 | Old test admin accounts | Could create points | Can't create points; still worth removing |
-| Members paying money for top-ups | n/a | Points paid for with money may count as e-money under Bank Negara rules; a lawyer should check before that starts ([stage 1](roadmap.md#stage-1-start-what-takes-time)) |
+| Members paying money for top-ups | n/a | Points paid for with money may count as e-money under Bank Negara rules; a lawyer should check before that starts ([roadmap](roadmap.md#things-with-waiting-time)) |
 
 ## Going live (owner's decision)
 **Which of these steps are live isn't confirmed.** Check first: [roadmap.md, Check what is live](roadmap.md#check-what-is-live).
@@ -83,4 +83,4 @@ Roles and permissions (`docs/roles-permissions.md`) go live in the same release.
 7. Build the phone app on your computer (`cd mobile && flutter analyze && flutter test`).
 8. Later database steps, in order: `supabase/migrations/015_elements_as_tier.sql`, then `supabase/go-live/3_remove_sample_promos.sql` (removes the
    three sample promo codes), then `supabase/migrations/016_member_card.sql` (display name and card design, see `docs/roles-permissions.md`). Run 016
-   before shipping an app version that uses them.
+   before shipping an app version that uses them. Then `supabase/migrations/017_feature_switches.sql` ([feature-switches.md](feature-switches.md)).

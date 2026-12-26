@@ -1,0 +1,131 @@
+# Feature switches
+
+**What you get:** one on/off switch for each feature, on the website under **Settings > Features**. It works for everybody at once, on the website and
+in the phone app, without a new app version. **Built and tested on 26 December 2026. Not live yet:** see [Putting it live](#putting-it-live).
+
+Every switch starts **on** (the owner, 26 December 2026: "Default turn on all the features first for testing purposes").
+
+## The switches
+
+| Switch | When it is off | What goes on |
+|---|---|---|
+| **News** | Members can't see News | Staff still write posts, with a note that members can't see them |
+| **My offers** | Members can't see or redeem promo codes | Staff still prepare codes. Codes already redeemed are kept |
+| **Points between members** | Nobody can send points to another member | Top-ups, balances, History, and collecting a Send code made before |
+
+Points have a second, bigger switch: **Pause all transfers** in the phone app (Admin). It stops every QR code at once, top-ups too. It is for an emergency.
+
+### Coming with their stages
+
+| Feature | Its switch comes with | Off means |
+|---|---|---|
+| Member companies and their services | [stage 4](roadmap.md) | Members can't see the list. Staff still check companies |
+| Club rewards | stage 5 | No new swap. A reward already claimed can still be used |
+| Partner offers | stage 5 | Same |
+| Introductions | stage 6 | No new introduction. Old ones are kept |
+| Deal records | stage 6 | No new record. Old ones are kept for the club |
+| Chat | stage 17 | Nobody can write. Chats stay on the phones |
+
+### Look at these before real members join
+
+The owner has decided the starting positions. This list is only a reminder of which switch has an open point. The points themselves are in
+the owner's club guide of 26 December 2026.
+
+| Switch | Open point |
+|---|---|
+| Points between members | The guide says "off at launch": Singapore's rules for loyalty points don't fit points sent between members |
+| Club rewards, partner offers | Points must stay free and be used only with the club or partners it names |
+| Introductions, deal records | Some kinds of deals need a licence before the club may take a commission |
+| Who holds the switches | Super Admins can turn them too. The Developer can take that away under Settings > Permissions |
+
+## How it works
+
+```
+ Settings > Features            the database                       everybody
+ ┌──────────────────┐   ┌──────────────────────────┐   ┌─────────────────────────┐
+ │ News      [ On ] │   │ has_perm('news.read')    │   │ website: menu and page  │
+ │ My offers [ Off] ├──►│ 1. is its feature on?    ├──►│ phone app: tile and row │
+ │ Points    [ On ] │   │ 2. has this role the     │   │ are gone, and the       │
+ └──────────────────┘   │    permission?           │   │ database refuses too    │
+   asks for a reason    └──────────────────────────┘   └─────────────────────────┘
+```
+
+It uses the [permissions](roles-permissions.md) that were already there, not a second system:
+
+- `features` holds the switches. `permission_keys.feature` says which feature a permission belongs to.
+- `has_perm()` looks at the switch **first**, so off is off for the Developer too. Everything that checks a permission follows at once.
+- `my_permissions()` and `points_my()` leave the permission out. The website and the app hide what isn't in that list.
+- A change needs a reason. Who, when and why go to `permission_changes`, with `feature` as the role.
+- `features.manage` ("Turn features on or off") decides who may turn them: the Developer and Super Admins at first.
+
+### Older apps and open pages
+
+| Who | What happens |
+|---|---|
+| App 0.4.0 and later | Hides the feature. While My offers is off, its place in the bar shows History |
+| App 0.3.0 and 0.3.1 | Shows it dimmed, and a tap says "You don't have permission". The database refuses |
+| Apps before 0.3.1 | They still use the old Ireland database, which has no switches |
+| A page or app that was already open | Keeps showing it until it is opened again or refreshed. Any action is refused |
+| A visitor who isn't logged in | The home page still says "Each element has its own member offers" |
+
+## Logic and flow check
+
+Tried on a throwaway database before building, then again on the finished work.
+
+| What could go wrong | What was done |
+|---|---|
+| The Developer always has every permission, so off would not count for them | The switch is checked before that rule |
+| News and promo codes could be **read** without their permission | Both row rules now ask for it |
+| Staff could no longer prepare a feature that is off | Only the member's permission belongs to the switch, never the staff's |
+| Turning off points also stopping top-ups | Only `points.send` belongs to the switch. A top-up uses another permission |
+| Points stuck in a Send code | It can still be collected or cancelled, and it expires by itself (30 minutes) |
+| After login a member lands on My offers | They land on Home while it is off |
+| A member types the PIN and only then hears no | The app says so before it asks for the PIN |
+| Running step 010 or 015 again puts back their old rules | Run 017 again after them. Its last lines say `OK` or `RUN 017 AGAIN` |
+| Running 017 again turning things back on | It keeps every switch as it is |
+| The website going live before the database step | It works as before, without the Features page |
+
+## Decisions, with the reason
+
+| Decided | Why |
+|---|---|
+| Two positions, on and off. No "staff only" | Smallest that works, and today's members are all testers. A third can be added later |
+| Super Admins hold the switches, admins don't | Same people as the Permissions page |
+| The switches are on the website only | It works on a phone too, and needs no new app |
+| Off refuses new Send codes but lets the last ones finish | Nobody loses points. Pause is there when everything must stop |
+| Asks for a reason | It changes what every member sees, so somebody will ask why |
+
+## Tests
+
+| What | How | Result on 26 December 2026 |
+|---|---|---|
+| Database, both positions of each switch, over Supabase's own login and API programs | `supabase/tests/run_feature_tests.sh` (Docker) | 48 of 48 |
+| Older database tests | The other `supabase/tests/run_*.sh` and `test_golive.sh` | All pass |
+| Website rules and pages | `bun test tests/`, `npm run build` | 72 of 72 |
+| The built website against a local Supabase, clicked through in a simulated page: before and after 017, turning, refused, back on | Not in the repository | 23 of 23 |
+| Phone app | `cd mobile && flutter analyze && flutter test` | No issues, 124 of 124 |
+
+**Not tested:** a real browser, a real phone, the app talking to a real database with the switches, and the live project.
+
+## Putting it live
+
+Only when the owner says so. The order matters little: each part works without the others.
+
+1. **Database:** Supabase, project anchorclub-sg > SQL Editor > paste `supabase/migrations/017_feature_switches.sql` > **Run**. It must show six lines with
+   `OK`. Nobody notices anything, because every switch is on.
+2. **Website:** merge this branch, after the new look.
+3. **App:** build 0.4.0 as in [mobile/README.md](../mobile/README.md#build-the-apk) and install it over the old one.
+4. **Try it:** turn My offers off, look with a member's login on the website and the phone, and turn it on again.
+
+**The way back:** run `supabase/undo/017_feature_switches.sql`. Every feature is on again and nothing else changes. The website and the app can stay.
+
+## Adding a switch for a new feature
+
+In that feature's database step:
+
+1. One row in `features` (key, name, what is lost while it is off, order). It starts on.
+2. A permission for what a **member** does, with `feature` set to that key. A separate one for staff, without it.
+3. Every function and row rule checks `has_perm()` with that permission.
+4. In `src/domain/features.ts` one line for demo mode. The Features page itself needs no change.
+5. The website and the app show the feature only when `my_permissions()` has the member's permission.
+6. Say what happens to things already started, and test both positions.

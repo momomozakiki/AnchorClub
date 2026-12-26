@@ -47,7 +47,9 @@ what was tested and how to run it again, weak points in today's code, the backup
   version [suggested]. **Staff**: from `_role_of()`.
 - **Club chat**: one member and the staff. Built after groups, see [roadmap.md](roadmap.md).
 
-## 4. Permissions: 5 new, 28 become 33, new group `chat`
+## 4. Permissions: 5 new, new group `chat`
+
+`chat.use` belongs to a feature `chat`, so chat gets its own [on/off switch](feature-switches.md#adding-a-switch-for-a-new-feature).
 
 | Key | What it allows | Super Admin | Admin | Member |
 |---|---|---|---|---|
@@ -141,7 +143,7 @@ On iPhone keep the folder's protection at "until first unlock", or a pull with t
 
 ## 6. Data on the server
 
-016 is the latest database step today. 017 is kept for the safety fixes in [roadmap.md](roadmap.md), so chat takes the next free number when it is built.
+017 (feature switches) is the latest database step. Chat takes the next free number when it is built.
 
 | Table | Holds | Gone when |
 |---|---|---|

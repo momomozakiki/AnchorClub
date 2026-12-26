@@ -3,8 +3,8 @@
 Tick a box by changing `[ ]` to `[x]`. **You** = the owner. **Claude** = whoever builds the app. Google sometimes renames its buttons, so the words on
 the screen may differ a little.
 
-**Before you start:** [stage 8](../roadmap.md#stage-8-first-member-version-as-an-apk-without-chat) is finished, and nothing under
-[Missing](1-check-before-you-start.md#missing) for stages 1 and 8 is left.
+**Before you start:** [stage 11](../roadmap.md#stage-11-first-member-version-on-android) is finished, and nothing under
+[Missing](1-check-before-you-start.md#missing) for stage 11 is left.
 
 | Step | Who | Cost | Waiting time |
 |---|---|---|---|
@@ -116,7 +116,8 @@ They are under **App content**, and on the Dashboard's list. Claude drafts the a
 
 ## Step 10. When chat is added
 
-Do this before [stage 15](../roadmap.md#stage-15-chat-opens-to-android-members).
+With the owner's order of 26 December 2026, chat is in the app before the first review ([stage 17](../roadmap.md#stage-17-chat-opens-to-android-members)).
+So do this together with steps 5 and 6.
 
 - [ ] The app has terms to accept before the first message, **Report**, **Block**, and staff who handle reports
       ([Google's rule](https://support.google.com/googleplay/android-developer/answer/9876937)).

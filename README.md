@@ -139,7 +139,7 @@ membership types; members who already exist are numbered in the order they joine
 roles, permissions, Earth Card ID 0 and the five elements (see `docs/roles-permissions.md`), then the go-live steps in `supabase/go-live/`,
 then `015_elements_as_tier.sql` (the element is the membership tier, promo codes by element) and go-live step
 `3_remove_sample_promos.sql`, then `016_member_card.sql` for the display name and card design members choose in the phone app
-(see `docs/roles-permissions.md`).
+(see `docs/roles-permissions.md`), then `017_feature_switches.sql` for the on/off switches (see `docs/feature-switches.md`).
 
 ## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`

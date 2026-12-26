@@ -9,7 +9,8 @@ again before you pay.
   and Google's forms are missing.
 - **Biggest doubt:** members can send points to each other. No Google page says whether that counts as a money transfer.
 - **Cost:** US$25 once for Google. The whole app costs about US$337 in the first year with a paid database, before tax and the lawyer.
-- **When:** stage 9 of the [roadmap](../roadmap.md#stage-9-google-play), after members already use the app from an APK file.
+- **When:** stage 22 of the [roadmap](../roadmap.md#stage-22-google-play), after members already use the app from an APK file. Chat is in the app by then,
+  so [step 10](2-step-by-step.md#step-10-when-chat-is-added) comes before the first review.
 
 ## The three files
 
@@ -21,7 +22,7 @@ again before you pay.
 
 ## What to do now
 
-You don't have to wait for stage 9. These take time and cost nothing:
+You don't have to wait for stage 22. These take time and cost nothing:
 
 1. **Decide who owns the Google account:** you, the client, or a company. See [the choice](1-check-before-you-start.md#company-or-personal-account).
 2. **If a company:** ask for its free D-U-N-S number. Google says it can take up to 30 days.

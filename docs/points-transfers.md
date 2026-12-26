@@ -37,7 +37,8 @@ From database step 015 an element (the membership tier) adds no points; it decid
 Points must stay closed loyalty points: not bought with money, not cashed out, no ringgit value.
 Under the Financial Services Act 2013, issuing e-money needs Bank Negara Malaysia's approval, and limited-purpose
 e-money (including stored rewards) is exempt under conditions published from 2 January 2025.
-A lawyer should confirm that member-to-member transfers fit those conditions before launch. It is in [stage 1 of the roadmap](roadmap.md#stage-1-start-what-takes-time), and blocks stage 8.
+A lawyer should confirm that member-to-member transfers fit those conditions before launch. It is in [the roadmap](roadmap.md#things-with-waiting-time) and blocks nothing: points between members have
+an [on/off switch](feature-switches.md). In Singapore the Payment Services Act counts as well.
 
 ## Going live (owner's decision)
 When each step comes: [roadmap.md](roadmap.md). Which database steps are live: [check first](roadmap.md#check-what-is-live).

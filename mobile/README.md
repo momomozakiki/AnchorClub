@@ -30,6 +30,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_apk.ps1
 ```
 - The APK to install is `dist\anchorclub-android.apk`. A copy with the version in its name and a `.sha256` checksum for each are next to it.
 - Before building changed code, raise `version` in `pubspec.yaml` and add a `CHANGELOG.md` entry. The script stops if that version was already built.
-- The APK is signed with the debug key, so it is for testing only. Our own key comes in [stage 8 of the roadmap](../docs/roadmap.md#stage-8-first-member-version-as-an-apk-without-chat), then [Google Play](../docs/google-play/README.md).
+- The APK is signed with the debug key, so it is for testing only. Our own key comes in [stage 11 of the roadmap](../docs/roadmap.md#stage-11-first-member-version-on-android), then [Google Play](../docs/google-play/README.md).
 - This project uses the Flutter version in `.fvmrc` (installed with FVM) and its own Java, Android SDK and caches in `%USERPROFILE%\develop\anchorclub-android`. Other projects are not changed.
 - The address and publishable key come from `.env.production` in the repository root.
