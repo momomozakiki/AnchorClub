@@ -122,6 +122,7 @@ k = key()
 a = swap(ali, "Coffee mug", k)
 c = a["claim"]
 check("a swap takes the points and gives a code", a["ok"] and a["balance"] == 400 and len(c["code"]) == 8 and c["state"] == "open" and c["title"] == "Coffee mug", a)
+check("no limit is not shown as none left", [shelf(ali)["Coffee mug"][x] for x in ("left", "per_member", "mine_left")] == [None, 1, 0], shelf(ali)["Coffee mug"])
 check("the same request again (a lost answer) gives the same code and takes nothing more", swap(ali, "Coffee mug", k) == a and bal(ali) == 400 and len(mine(ali)) == 1)
 check("a second one is refused: one for each member", swap(ali, "Coffee mug")["error"] == "limit" and bal(ali) == 400 and shelf(ali)["Coffee mug"]["mine_left"] == 0)
 check("the history has one line, received by nobody", last(ali)["kind"] == "reward_spend" and last(ali)["amount"] == -100 and last(ali)["note"] == "Coffee mug"
@@ -135,6 +136,7 @@ with ThreadPoolExecutor(8) as pool:
     many = list(pool.map(lambda i: swap(bo, "10% off a buffet"), range(8)))
 check("8 phones at once, one for each member: one swap", sum(x["ok"] for x in many) == 1 and bal(bo) == 150 and {x["error"] for x in many if not x["ok"]} == {"limit"}, many)
 big = save({**base, "title": "Big prize", "points": 150, "per_member": ""})["id"]
+check("no limit for each member is shown as no limit", shelf(bo)["Big prize"]["mine_left"] is None and shelf(bo)["Big prize"]["left"] is None, shelf(bo)["Big prize"])
 with ThreadPoolExecutor(8) as pool:
     many = list(pool.map(lambda i: swap(bo, "Big prize"), range(8)))
 check("8 phones at once with points for one: one swap, never below 0", sum(x["ok"] for x in many) == 1 and bal(bo) == 0 and {x["error"] for x in many if not x["ok"]} == {"not_enough"}, many)

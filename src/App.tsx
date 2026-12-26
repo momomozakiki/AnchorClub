@@ -14,7 +14,7 @@ import { CompaniesPage } from './ui/companies'
 import { RewardsPage } from './ui/rewards'
 import { ReasonsPage } from './ui/rewardsManage'
 import { PermissionsPage } from './ui/permissionsPage'
-import { memberStart, opensCompanies, opensNews, opensRewards, seesOffers } from './domain/features'
+import { memberStart, opensCompanies, opensNews, seesOffers } from './domain/features'
 import { can, isStaff, settingsKeys, type PermissionKey } from './domain/permissions'
 
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
@@ -82,7 +82,8 @@ export default function App() {
   else if (path === '/account') page = me ? (seesOffers(me) ? <Account key={me.id + me.membershipType} me={me} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/news') page = me ? (opensNews(me) ? <NewsPage me={me} onSeen={onNewsSeen} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/companies' || path.startsWith('/companies/')) page = me ? (opensCompanies(me) ? <CompaniesPage me={me} path={path} waiting={waiting} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
-  else if (path === '/rewards' || path.startsWith('/rewards/')) page = me ? (opensRewards(me, mine) ? <RewardsPage key={me.id} me={me} path={path} onChanged={askMine} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  // Always opens, and says itself when it is turned off: somebody who uses their last one then must still see that it is used.
+  else if (path === '/rewards' || path.startsWith('/rewards/')) page = me ? <RewardsPage key={me.id} me={me} path={path} onChanged={askMine} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/profile') page = me ? <ProfilePage me={me} onLogoutEverywhere={() => logout(true)} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = allowed(['clients.view'], me && <AdminClients me={me} />)
   else if (path === '/admin/promos') page = allowed(['promos.manage'], me && <AdminPromos me={me} />)

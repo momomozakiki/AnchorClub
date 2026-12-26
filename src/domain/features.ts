@@ -42,7 +42,7 @@ export const opensCompanies = (me: Holder) => seesCompanies(me) || can(me, 'comp
 
 /** Something to swap points for: from the club, from partners, or both. */
 export const seesRewards = (me: Holder) => can(me, 'rewards.use') || can(me, 'partner_offers.use')
-/** The Rewards page also stays for staff, for whoever still has something to use, and for the owner of a partner company. */
+/** Rewards also stays in the menu for staff, for whoever still has something to use, and for the owner of a partner company. */
 export const opensRewards = (me: Holder, mine?: { open: number; counter: unknown }) =>
   seesRewards(me) || can(me, 'rewards.manage') || can(me, 'rewards.confirm') || !!mine?.open || !!mine?.counter
 

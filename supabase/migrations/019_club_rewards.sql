@@ -327,8 +327,9 @@ begin
       select coalesce(jsonb_agg(jsonb_build_object(
         'id', r.id, 'rev', r.rev, 'title', r.title, 'about', r.about, 'how_to_use', r.how_to_use, 'points', r.points,
         'partner', public._rw_partner_name(r.partner_id), 'partner_about', p.about, 'company_id', p.company_id,
-        'left', greatest(0, r.stock - public._rw_taken(r.id)),
-        'per_member', r.per_member, 'mine_left', greatest(0, r.per_member - public._rw_taken(r.id, me)),
+        -- greatest() skips null, which would turn "no limit" into "none left".
+        'left', case when r.stock is not null then greatest(0, r.stock - public._rw_taken(r.id)) end,
+        'per_member', r.per_member, 'mine_left', case when r.per_member is not null then greatest(0, r.per_member - public._rw_taken(r.id, me)) end,
         'last_day', r.last_day, 'use_by', public._rw_use_by(r)) order by r.points, lower(r.title), r.id), '[]'::jsonb)
       from public.rewards r left join public.partners p on p.id = r.partner_id
       where r.is_active and (r.last_day is null or r.last_day >= public._rw_today())
