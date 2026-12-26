@@ -124,7 +124,7 @@ Supabase directly, so these headers don't touch it. The planned chat is phone-fi
 
 ### What was tested
 
-- Build, type check, lint and 74 tests pass, 11 of them for the new check.
+- Build, type check, lint and 74 tests pass, 11 of them for the new check (again on 26 December 2026, with the Singapore address).
 - Cloudflare's own tool ran the full build and check as a trial deploy, without publishing. With the live settings taken away it refused.
 - Served on Cloudflare's local server: the page, script and icon load with all headers, and unknown addresses, `_headers` and `.env.production` answer 404.
 - Every outside address in the built site was compared with the Content-Security-Policy.
