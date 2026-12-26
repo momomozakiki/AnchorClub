@@ -66,8 +66,12 @@ def press(words, wait=30, field=False):
     return at
 
 
-def write(text):
+def write(text, tries=3):
+    """Types it. On a slow made-up phone a key gets lost now and then: then the box is emptied and it is typed again."""
     shell("input text '" + text.replace(" ", "%s") + "'")
+    if text != PW and tries > 1 and not find(re.escape(text), 5, field=True):
+        shell("input keyevent 123; input keyevent " + "67 " * (len(text) + 5))
+        write(text, tries - 1)
 
 
 def until(fn, wait=30):
