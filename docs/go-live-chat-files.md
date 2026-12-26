@@ -2,8 +2,15 @@
 
 Takes the live club from database step **025** to **032**, and the website from commit `3db4cab` to stages 10, 11 and 17 to 23.
 Rehearsed on 26 December 2026 on a throwaway copy with fake members: `supabase/tests/rehearse_golive_chat_files.sh`, 57 of 57 checks.
-**Not done yet.** It waits for the owner's yes. **The copy is like the live one:** on 26 December 2026 the live database (only read) had the same functions,
-columns, row rules, permissions and switches as the copy at step 025. The rehearsal prints the question that compares them.
+**Done on 26 December 2026** on anchorclub-sg, after the owner's yes, in this order. Before the first step the live database was the same as the
+rehearsed copy at step 025, and after every step the same as the copy at that step: functions, columns, row rules, storage rules, triggers, and what members
+and visitors may do. Each file's lines said `OK`, and no row of the members' data or logins had changed. The files were fetched by the database itself from
+this repository, by their exact commit, and run only when their fingerprint was the tested one. The website followed with the merge of pull request 40.
+One difference, there before and harmless: on the live project the server's own key has wider rights on tables, as Supabase gave them to older projects.
+**Left for the owner:** a first look at the staff pages, logged in.
+
+**The backup** is inside the live project, in the closed schema `backup_2026_12_26_before_026`: every table as it was before 026, and the logins. It holds
+members' details, so remove it when nobody needs it any more: `drop schema backup_2026_12_26_before_026 cascade;`
 
 ## The order
 
