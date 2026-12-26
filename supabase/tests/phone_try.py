@@ -122,6 +122,9 @@ def login():
 
 
 def receive():
+    for _ in range(4):  # back to Home
+        if press(r"\bHome$|^Home\b", 2): break
+        shell("input keyevent 4"); time.sleep(1)
     picture("home-page")
     press(r"^Receive", 20)
     time.sleep(5)
@@ -130,7 +133,6 @@ def receive():
 
 
 def rules():
-    start(); shell("input keyevent 4"); start()
     press(r"\bChat$|^Chat\b", 30)
     check("chat opens on Android: its locked store works", press(r"Tea circle", 40), seen())
     if press(r"Read the chat rules to write", 20):
@@ -239,8 +241,8 @@ def scan():
     check("the camera page stays open", shell(f"pidof {APP}").strip() != "")
 
 
-for name, fn in (("Log in", login), ("Receive points", receive), ("Chat rules", rules), ("Write and get an answer", words), ("Closed right after Send", closed),
-                 ("No connection", offline), ("Voice message", voice), ("A call during a recording", call), ("A photo", photo), ("Scan", scan)):
+for name, fn in (("Log in", login), ("Chat rules", rules), ("Write and get an answer", words), ("Closed right after Send", closed),
+                 ("No connection", offline), ("Voice message", voice), ("A call during a recording", call), ("A photo", photo), ("Receive points", receive), ("Scan", scan)):
     part(name, fn)
 
 log = adb("logcat", "-d", timeout=60).decode(errors="replace")
