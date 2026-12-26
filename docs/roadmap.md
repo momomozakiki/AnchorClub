@@ -23,7 +23,7 @@ page links to them. If another file gives a different order, this one wins.
 | [7. Safety fixes](#stage-7-safety-fixes) | 2 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app on the phones, and pausing the old project (from 1 January 2027), are left |
-| [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | Cloudflare is connected and follows `main`, as a test address. The own address and email are left |
+| [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | **Everything that code can do is built.** Cloudflare follows `main`, as a test address. Buying the address and the email account are yours |
 | [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | Not started |
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Live since 26 December 2026** |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
@@ -62,6 +62,7 @@ Nothing here stops the building. Newest first.
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
 | Try one password reset on the website | 1 |
 | From 1 January 2027: look whether the old Ireland project was quiet for a week, then pause it ([how](singapore-move.md#pausing-the-old-project)) | 9 |
+| Decide in whose name the web address is, buy it, and make an email sender account ([every step](own-address.md#what-you-do)) | 10 |
 | The items in [Things with waiting time](#things-with-waiting-time) | 10, 11, 22, 23 |
 
 ## Asked for or promised, but missing today
@@ -148,7 +149,9 @@ Found by reading the documents against the code on 26 December 2026. The feature
   publishes to GitHub Pages (the live address) and to https://anchorclub.kbsim2004.workers.dev (a test address). Steps: [cloudflare-hosting.md](cloudflare-hosting.md).
 - **Can be done earlier:** part B of the guide, the tests on that address. **Careful:** it uses the real
   database, so anything saved there is really saved. Part C, the switch-over, waits for this stage.
-- **You:** buy or name the domain; do part B; say yes to the switch-over.
+- **Built** on `claude/stage-10-address-email`: the page for the old address, confirming an email, and every step: [own-address.md](own-address.md).
+  CAPTCHA (26) is left out: it would lock the phone app out.
+- **You:** buy or name the domain; do part B; say yes to the switch-over. All steps in order: [own-address.md](own-address.md#what-you-do).
 - **Before you buy the domain:** check that its nameservers (the setting that says who runs the address) can be moved to
   Cloudflare. The prepared setup needs that. If they can't, the guide names another Cloudflare product that works.
 - **Proof:** the site and its headers show on the new address; a real confirmation email arrives.
@@ -397,9 +400,9 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 21 | Weak point 6: login in the key store, Android backup off | `weak-points.md:13` | **built**, app 0.8.0 | - | 7 |
 | 22 | Two-step login for admins | `security-check:56-57`, `topups.md:58`, `weak-points.md:15` | **built** in 022, app 0.9.0 | 8 | 8 |
 | 23 | Region and project | `chat.md:364` | **decided** | 1, 8 | 9 |
-| 24 | Weak point 5: own web address and security headers | `weak-points.md:12`, `security-check:114-119` | open | 1 | 10 |
-| 25 | Confirm email, with a real sender | `security-check:68-69` | open | 24 | 10 |
-| 26 | CAPTCHA on sign-up | `security-check:69-70,136` | open, optional | 24 | 10 |
+| 24 | Weak point 5: own web address and security headers | `weak-points.md:12`, `security-check:114-119` | headers done, address open | 1 | 10 |
+| 25 | Confirm email, with a real sender | `security-check:68-69` | **built**, waits for the sender | 24 | 10 |
+| 26 | CAPTCHA on sign-up | `security-check:69-70,136` | **left out**: Supabase then refuses every login without it, the phone app's too | 24 | 10 |
 | 27 | Own signing key, with a safe copy | earlier APK plan `:158`, `build.gradle.kts:34`, `mobile/README.md:33` | open | 1 | 11 |
 | 28 | How Android members install the app | `chat.md:361` | **decided:** APK first | - | 11 |
 | 29 | "Please update" notice in the app | new: an APK has no store to update it | open | - | 11 |

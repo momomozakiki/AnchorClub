@@ -46,6 +46,9 @@ const STEP_014 = 'Database update needed: run supabase/migrations/014_roles_perm
 const STEP_012 = 'Database update needed: run supabase/migrations/012_nationality.sql in the Supabase SQL Editor.'
 const STEP_008 = 'Database update needed: run supabase/migrations/008_earth_card_and_membership.sql in the Supabase SQL Editor.'
 
+/** Where the link in an email leads: this website, at whatever address it runs. */
+const here = () => (typeof window === 'undefined' ? config.siteAddress : window.location.origin + window.location.pathname)
+
 export function makeSupabaseBackend(): Backend {
   const sb = createClient(config.supabaseUrl!, config.supabaseAnonKey!)
 
@@ -113,7 +116,7 @@ export function makeSupabaseBackend(): Backend {
       const { data, error } = await sb.auth.signUp({
         email: i.email.trim(),
         password: i.password,
-        options: { data: { name: i.name.trim(), phone: i.phone.trim(), nationality: i.nationality, consent: i.consent } },
+        options: { emailRedirectTo: here(), data: { name: i.name.trim(), phone: i.phone.trim(), nationality: i.nationality, consent: i.consent } },
       })
       if (error) {
         if (error.code === 'user_already_exists' || /already registered/i.test(error.message)) throw new Error(MSG.alreadyRegistered)
@@ -121,17 +124,22 @@ export function makeSupabaseBackend(): Backend {
       }
       // With "Confirm email" on, Supabase hides an existing account behind a stand-in user with no identities.
       if (data.user?.identities?.length === 0) throw new Error(MSG.alreadyRegistered)
-      // With "Confirm email" on there is no session yet; approving the member confirms their email.
-      if (!data.session || !data.user) return { profile: null }
+      // With "Confirm email" on there is no session yet: Supabase has sent an email. Approving the member confirms it too.
+      if (!data.session || !data.user) return { profile: null, mail: true }
       const profile = await profileFor(data.user.id)
       if (profile.status !== 'approved') { await endLogin(); return { profile: null } }
       return { profile: await withPermissions(profile) }
     },
+    async resendConfirmation(email) {
+      const { error } = await sb.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: here() } })
+      if (error?.status === 429) throw new Error('Too many emails. Wait a few minutes, then try again.')
+      if (error) throw new Error(error.message)
+    },
     async login(email, password) {
       const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
       if (error) {
-        // With "Confirm email" on, a member who isn't approved yet also has an unconfirmed email.
-        if (error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message)) throw new Error(MSG.stillWaiting)
+        // Only with "Confirm email" on: they haven't pressed the link, and nobody has approved them yet.
+        if (error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message)) throw new Error(MSG.confirmFirst)
         if (error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message)) throw new Error(MSG.wrongLogin)
         throw new Error(error.message)
       }

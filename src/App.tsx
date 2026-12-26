@@ -3,9 +3,11 @@ import { config, isDemoMode } from './config'
 import { backend } from './data/backend'
 import { resetDemoData } from './data/demoBackend'
 import type { Profile } from './data/types'
-import { Button } from './ui/kit'
+import { Alert, Button, Card } from './ui/kit'
 import { BottomNav, MobileTopBar, SideNav, type MyRewards } from './ui/nav'
 import { Account, AdminClients, AdminPromos, AdminSettings, Home, Login, Privacy, ProfilePage, Register, SetNewPassword } from './ui/pages'
+import { EMAIL_LINK_TEXT, openedWith } from './domain/emailLink'
+import { movedLink } from './domain/moved'
 import { whatsappLink } from './domain/whatsapp'
 import { hasUnseenNews, lastSeenNews, markNewsSeen } from './domain/news'
 import { NewsPage } from './ui/news'
@@ -26,7 +28,26 @@ import { can, isStaff, settingsKeys, type PermissionKey } from './domain/permiss
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
 const currentPath = () => '/' + window.location.hash.replace(/^#\/?/, '')
 
+/** The website's old address after a move: says where it is now, and goes there by itself after a moment. */
+function Moved({ to }: { to: string }) {
+  useEffect(() => { const t = setTimeout(() => window.location.replace(to), 6000); return () => clearTimeout(t) }, [to])
+  return (
+    <main className="mx-auto max-w-md px-4 py-16">
+      <Card className="space-y-4 text-center">
+        <h1 className="text-2xl font-bold">{config.brandName} has moved</h1>
+        <p className="text-sm text-slate-600">Our website has a new address. Your account and your points are the same. Log in once more there, and save the new address.</p>
+        <a href={to} className="block rounded-lg bg-brand-600 px-4 py-2 font-medium break-all text-white hover:bg-brand-700">{new URL(to).host}</a>
+      </Card>
+    </main>
+  )
+}
+
 export default function App() {
+  const moved = movedLink(config.movedTo, window.location)
+  return moved ? <Moved to={moved} /> : <Site />
+}
+
+function Site() {
   const [path, setPath] = useState(currentPath())
   const [me, setMe] = useState<Profile | null>(null)
   const [ready, setReady] = useState(false)
@@ -91,6 +112,10 @@ export default function App() {
   const switchedOff = <p>This part of the club is turned off for now. <a href="#" className="font-medium text-brand-600 underline">Go to Home</a></p>
   // After a switch: this person's own menu follows at once. Others see it when they next open the site.
   const reloadMe = useCallback(async () => { const p = await backend.currentProfile().catch(() => null); if (p) setMe(p); return p }, [])
+
+  // What the link in an email brought. Shown once, above whatever page opens; the address is an ordinary one again after the next click.
+  const [mail, setMail] = useState(openedWith)
+  useEffect(() => { if (mail && (me || path === '/login' || path === '/register')) setMail(null) }, [mail, me, path])
 
   let page
   if (!ready) page = <p className="text-slate-500">Loading…</p>
@@ -183,7 +208,7 @@ export default function App() {
           </div>
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">{page}</main>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">{mail && <div className="mb-6"><Alert kind={mail === 'confirmed' ? 'success' : 'info'}>{EMAIL_LINK_TEXT[mail]}</Alert></div>}{page}</main>
       {footer}
     </div>
   )

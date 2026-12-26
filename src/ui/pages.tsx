@@ -160,7 +160,7 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
       const link = whatsappLink(waNumber, registrationMessage(input))
       setWaLink(link)
       if (waWindow) waWindow.location.href = link
-      if (!res.profile) setMsg({ kind: 'success', text: MSG.joinedWaiting })
+      if (!res.profile) setMsg({ kind: 'success', text: res.mail ? MSG.joinedMail : MSG.joinedWaiting })
       else {
         onAuth(res.profile)
         if (waWindow) go('/account')
@@ -223,9 +223,15 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
+  const [sent, setSent] = useState('')
   const [busy, setBusy] = useState(false)
+  async function sendAgain() {
+    setBusy(true); setSent('')
+    try { await backend.resendConfirmation(email); setSent(MSG.mailSent) }
+    catch (x) { setSent((x as Error).message) } finally { setBusy(false) }
+  }
   async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('')
+    e.preventDefault(); setBusy(true); setErr(''); setSent('')
     try { const p = await backend.login(email, password); onAuth(p, password); go(isStaff(p) ? '/admin' : memberStart(p)) }
     catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
@@ -236,6 +242,8 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
         <Field id="email" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         <PasswordField id="password" label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         {err && <Alert kind="error">{err}</Alert>}
+        {err === MSG.confirmFirst && <Button type="button" variant="ghost" disabled={busy} className="w-full" onClick={sendAgain}>Send the email again</Button>}
+        {sent && <Alert kind="info">{sent}</Alert>}
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Logging in…' : 'Log in'}</Button>
       </form>
       {isDemoMode && (

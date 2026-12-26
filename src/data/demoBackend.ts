@@ -211,6 +211,7 @@ export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
     save(db)
     return { profile: null } // waits for an admin, like the real site
   },
+  async resendConfirmation() { /* the demo sends no emails */ },
   async login(email, password) {
     const db = await load()
     const u = db.users.find((x) => x.email === email.trim().toLowerCase())
