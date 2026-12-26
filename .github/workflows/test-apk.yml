@@ -1,5 +1,6 @@
 # Builds a TEST version of the phone app, for when the usual computer isn't at hand.
-# Runs only on the branch named below. Publishes nothing: the file is kept with the run for 7 days.
+# Runs only on the branch named below. Makes no release: the file is kept with the run for 7 days, and as loose
+# pieces in the repository's storage, on no branch, from which the owner's assistant can fetch it.
 #
 # - Same checks as mobile/scripts/build_apk.ps1: package, version, signature, database address and key.
 # - Signed with a debug key that this run makes and then throws away, so the app from another computer (or
@@ -94,3 +95,28 @@ jobs:
           path: ${{ runner.temp }}/${{ steps.check.outputs.name }}
           retention-days: 7
           if-no-files-found: error
+
+  # Apart from the build, so nothing from the app's packages ever runs with the right to write.
+  hand-over:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: anchorclub-test-apk
+      - name: Store the pieces
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.build.outputs.name }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          echo "$SHA256  $NAME" | sha256sum -c -
+          split -b 15M -d "$NAME" piece.
+          for p in piece.*; do
+            base64 -w0 "$p" | jq -Rs '{content: ., encoding: "base64"}' > body.json
+            echo "PIECE $p $(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input body.json -q .sha)"
+          done
+          echo "FILE $NAME $SHA256"
