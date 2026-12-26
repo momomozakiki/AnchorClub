@@ -60,9 +60,11 @@ new project, tests included. It stops if somebody has registered only there.
 | 6 | Every line about members, rights and settings is the same. 13 functions differed only in their comments, which step 6 now ignores. The old project alone had the helper of step 9 |
 | 7 | The temporary function is gone from the old project |
 | 8 | Not yet: the copy tools stay until the last copy |
-| 9 | Not yet |
+| 9 | On in the new project |
+| Settings | Confirm email off and minimum password length 8, set by the owner |
+| `admin-reset-password` | Deployed to the new project with Verify JWT on (version 1). Not tried yet |
 
-Not done yet: the settings below, a real login, the switch.
+Not done yet: a real login, a real password reset, the last copy, the switch.
 
 ## Set by hand in the new project
 
@@ -84,21 +86,27 @@ Not done yet: the settings below, a real login, the switch.
 
 ## Test a login without touching the live website
 
-The simplest way is one file: a copy of the website that uses the new project. It opens on a computer with a double click, is not
-published, and leaves the live website, the app and the old project alone. Build it with the new project's publishable key
-(**Project Settings > API Keys**; it is public, unlike the secret key):
+The simplest way is one file: a copy of the website that uses the new project, with a red **TEST COPY** bar. It opens on a computer with a double
+click, is not published, and leaves the live website, the app and the old project alone. The publishable key is under
+**Project Settings > API Keys** of the new project. It is public, unlike the secret key.
 
 ```bash
-VITE_SUPABASE_URL=https://andtpmncxiasfsxetgwi.supabase.co VITE_SUPABASE_ANON_KEY=sb_publishable_... npm run build:single
+npm ci
+node scripts/build-test-copy.mjs Singapore https://andtpmncxiasfsxetgwi.supabase.co sb_publishable_... AnchorClub-Singapore-TEST.html
 ```
 
-The file is `dist/index.html`. Anything saved with it is saved in the new project, and the next copy replaces it.
+The script stops if the live project's address, demo logins or a secret key are in the file.
 
-- [ ] Log in with an old password: own name, Earth Card ID and element are right.
-- [ ] As an admin: **Clients** shows everybody.
-- [ ] Register a made-up person, approve them, log in as them.
-- [ ] Reset that person's password (needs the function above).
-- [ ] Delete the made-up person in the new project under **Authentication > Users**, or the next copy stops.
+1. [ ] Log in with your old password. **Clients** shows all members with the right Card IDs.
+2. [ ] In a private window, open the file again and join as a made-up person. WhatsApp opens: close it.
+3. [ ] In the first window, approve that person. In the private window, log in as them.
+4. [ ] Reset that person's password, log in with the temporary one and choose a new one.
+5. [ ] Top up that person with your points PIN. A PIN can only be set in the phone app, so without one leave this for the test version of the app.
+6. [ ] **Clean up:** take the points back (Supabase refuses to delete somebody who has points), then delete the person in the new project under
+   **Authentication > Users**. A last copy stops while an account exists only there.
+
+The file was tried in a simulated page against a local copy of Supabase: wrong password, login, joining, approving, top-up and the clean-up. It can't show a real
+browser, the real project or the password reset. The YouTube player may show an error in it, because the file has no web address.
 
 ## The switch, only when the owner says so
 
