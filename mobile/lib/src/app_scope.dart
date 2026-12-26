@@ -4,10 +4,11 @@ import 'club_api.dart';
 import 'companies_api.dart';
 import 'format.dart';
 import 'points_api.dart';
+import 'rewards_api.dart';
 
-/// Hands the points, club and companies APIs to every screen, so tests can use fake ones.
+/// Hands the points, club, companies and rewards APIs to every screen, so tests can use fake ones.
 class AppScope extends InheritedNotifier<ValueNotifier<bool>> {
-  const AppScope({super.key, required this.api, this.club, this.companies, ValueNotifier<bool>? balanceHidden, required super.child})
+  const AppScope({super.key, required this.api, this.club, this.companies, this.rewards, ValueNotifier<bool>? balanceHidden, required super.child})
       : super(notifier: balanceHidden);
 
   final PointsApi api;
@@ -15,12 +16,14 @@ class AppScope extends InheritedNotifier<ValueNotifier<bool>> {
   /// Only null in tests of screens that don't use it.
   final ClubApi? club;
   final CompaniesApi? companies;
+  final RewardsApi? rewards;
 
   static AppScope _of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!;
 
   static PointsApi apiOf(BuildContext context) => _of(context).api;
   static ClubApi clubOf(BuildContext context) => _of(context).club!;
   static CompaniesApi companiesOf(BuildContext context) => _of(context).companies!;
+  static RewardsApi rewardsOf(BuildContext context) => _of(context).rewards!;
 
   /// True while the member keeps their balance hidden (the eye on the Earth Card).
   static bool balanceHiddenOf(BuildContext context) => _of(context).notifier?.value ?? false;
@@ -31,7 +34,11 @@ class AppScope extends InheritedNotifier<ValueNotifier<bool>> {
 
   @override
   bool updateShouldNotify(AppScope oldWidget) =>
-      api != oldWidget.api || club != oldWidget.club || companies != oldWidget.companies || super.updateShouldNotify(oldWidget);
+      api != oldWidget.api ||
+      club != oldWidget.club ||
+      companies != oldWidget.companies ||
+      rewards != oldWidget.rewards ||
+      super.updateShouldNotify(oldWidget);
 }
 
 /// The member's own balance as text, or dots while it is hidden. Every screen that shows a balance

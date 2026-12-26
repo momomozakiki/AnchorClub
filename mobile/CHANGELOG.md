@@ -2,6 +2,20 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.6.0+7] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Use your points: swap points for a reward from the club or an offer from a partner, with the points PIN. It has a row on Home and in Me, and shares the Offers tab with My offers, whose codes use no points.
+- What you swapped for has a code and a QR to show at the counter. You can cancel a club reward until it is used, and mark a partner's offer as used while the partner watches.
+- Staff, and the owner of a partner company for its own offers, scan or type a member's code, see what it is and confirm it once.
+- Topping up a member asks for a reason from the club's list. Taking points back still asks for typed words.
+- Admin, Check shows how many points are used up for rewards and offers.
+
+### Needs
+- All of this works after database step `019_club_rewards.sql`. Until then the app doesn't show it, and a top-up asks for no reason.
+- Staff add rewards, partners and reasons, and cancel a member's reward, on the website.
+
 ## [0.5.0+6] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

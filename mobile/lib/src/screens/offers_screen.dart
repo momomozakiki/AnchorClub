@@ -5,9 +5,11 @@ import '../club_api.dart';
 import '../ticket.dart';
 import '../widgets.dart';
 
-/// The Offers tab: the promo codes for this member's element. Codes are made on the website.
+/// "My offers" in the Offers tab: the promo codes for this member's element. They use no points. Codes are made on the website.
 class OffersScreen extends StatefulWidget {
-  const OffersScreen({super.key, required this.superAdmin});
+  const OffersScreen({super.key, required this.superAdmin, this.title = const TabTitle('My offers')});
+
+  final Widget title;
 
   /// A Super Admin has all elements, so every active code is for them.
   final bool superAdmin;
@@ -102,7 +104,7 @@ class _OffersScreenState extends State<OffersScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: tabPadding(context),
             children: [
-              const TabTitle('My offers'),
+              widget.title,
               if (_offers!.isEmpty) const SoftCard(child: Text('No offers for your element right now.')),
               for (final o in _offers!)
                 OfferTicket(o, used: _redeemed.contains(o.id), onRedeem: _busy ? null : () => _redeem(o)),

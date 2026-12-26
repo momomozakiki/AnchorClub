@@ -33,6 +33,9 @@ class Access {
   bool get hasOffers => perms.can('offers.use');
   bool get hasCompanies => perms.can('companies.use');
 
+  /// Something to swap points for: club rewards, partner offers, or both.
+  bool get hasRewards => perms.can('rewards.use') || perms.can('partner_offers.use');
+
   static const notOpen = 'This is turned off by the club for now.';
   static const sendOff = 'Sending points to other members is turned off by the club for now.';
 

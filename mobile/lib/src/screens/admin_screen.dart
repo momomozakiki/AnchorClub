@@ -30,6 +30,9 @@ class _AdminScreenState extends State<AdminScreen> {
   List<AdminAccount>? _accounts;
   Map<String, dynamic>? _settings;
   PointsResult? _audit;
+
+  /// Null: the club has no list, so any words will do.
+  List<PointReason>? _reasons;
   String? _error;
 
   late final _keys = widget.keys ?? RequestKeys();
@@ -56,6 +59,7 @@ class _AdminScreenState extends State<AdminScreen> {
       final audit = _can('points.audit')
           ? await api.adminAudit()
           : PointsResult.failure('not_admin', 'You don\'t have permission to run the points check.');
+      final reasons = widget.superAdmin || _can('points.topup') ? await api.reasons() : null;
       // An older, slower answer must not replace newer balances.
       if (!mounted || run != _run) return;
       setState(() {
@@ -63,6 +67,7 @@ class _AdminScreenState extends State<AdminScreen> {
         _accounts = accounts;
         _settings = settings;
         _audit = audit;
+        _reasons = reasons;
         _error = null;
       });
     } catch (_) {
@@ -178,7 +183,7 @@ class _AdminScreenState extends State<AdminScreen> {
     final api = AppScope.apiOf(context);
     switch (choice) {
       case 'adjust':
-        final input = await askAdjust(context, 'Points for ${a.name}', 'Top up', 'Take back');
+        final input = await askAdjust(context, 'Points for ${a.name}', 'Top up', 'Take back', reasons: _reasons);
         if (input == null) return;
         await _submitKeyed('adjust', a, input, api.adminAdjust);
       case 'stock':
@@ -289,6 +294,8 @@ class _AdminScreenState extends State<AdminScreen> {
           ListTile(dense: true, title: Text('  ${(c as Map)['who']}'), trailing: Text(formatPoints(c['amount'] as num))),
         ListTile(title: const Text('In member balances'), trailing: Text(formatPoints(a['balances'] as num))),
         ListTile(title: const Text('In admins\' top-up stock'), trailing: Text(formatPoints((a['stock'] as num?) ?? 0))),
+        if (a['used_up'] != null)
+          ListTile(title: const Text('Used up for rewards and offers'), trailing: Text(formatPoints(a['used_up'] as num))),
         ListTile(title: const Text('Held in open Send codes'), trailing: Text(formatPoints(a['held_in_codes'] as num))),
         for (final m in (a['mismatched_members'] as List? ?? const []))
           ListTile(

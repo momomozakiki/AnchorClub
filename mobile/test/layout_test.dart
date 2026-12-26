@@ -1,6 +1,9 @@
 import 'package:anchorclub_mobile/src/club_api.dart';
 import 'package:anchorclub_mobile/src/companies_api.dart';
+import 'package:anchorclub_mobile/src/points_api.dart';
+import 'package:anchorclub_mobile/src/rewards_api.dart';
 import 'package:anchorclub_mobile/src/screens/confirm_screen.dart';
+import 'package:anchorclub_mobile/src/screens/counter_screen.dart';
 import 'package:anchorclub_mobile/src/screens/login_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'fake_api.dart';
 import 'fake_club_api.dart';
 import 'fake_companies_api.dart';
+import 'fake_rewards_api.dart';
 import 'harness.dart';
 
 /// A small phone with large text. A part that doesn't fit throws, which fails the test.
@@ -103,6 +107,58 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('rewards: every screen fits', (tester) async {
+    smallPhone(tester);
+    final handle = tester.ensureSemantics();
+    final long = Reward(
+      id: 'r9',
+      title: 'Ten percent off a complete kitchen renovation with everything in it, yes really',
+      about: 'Words about it. ' * 40,
+      howToUse: 'Show the code before you pay. ' * 8,
+      points: 123456789,
+      partner: 'Muhammad Hafizuddin Import Export and Logistics Services Private Limited',
+      partnerAbout: 'An address with many words. ' * 8,
+      left: 5,
+      perMember: 3,
+      mineLeft: 3,
+      useBy: '2027-01-25',
+    );
+    final rewards = FakeRewardsApi()
+      ..balance = 987654321
+      ..counter = true
+      ..rewards = [long, umbrella];
+    Future<void> check(String screen) async {
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: screen);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: screen);
+    }
+
+    Future<void> down() async {
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -5000));
+      await tester.pumpAndSettle();
+    }
+
+    await start(tester, FakePointsApi()..permissions = ['offers.use', 'rewards.use', 'partner_offers.use'], club: club(), rewards: rewards);
+    await tapKey(tester, 'rewards');
+    await check('list');
+    await tapKey(tester, 'reward-r9');
+    await check('one reward');
+    await down();
+    await check('one reward, lower part');
+    await tester.enterText(find.byKey(const Key('pin')), '135790');
+    await tapKey(tester, 'swap');
+    await check('its code');
+    await down();
+    await check('its code, lower part');
+    await tester.pumpWidget(wrap(FakePointsApi(), const CounterScreen(code: 'ABCDEFG2'), rewards: rewards));
+    await tester.pumpAndSettle();
+    await check('counter');
+    await tapKey(tester, 'counter-confirm');
+    await tester.pumpWidget(wrap(FakePointsApi(), const CounterScreen(), rewards: rewards, key: const Key('typed')));
+    await tester.pumpAndSettle();
+    await check('counter, typed');
+    handle.dispose();
+  });
+
   testWidgets('Log in and Confirm fit too', (tester) async {
     smallPhone(tester);
     await tester.pumpWidget(wrap(FakePointsApi(), LoginScreen(signIn: (_, _) async => 'No')));
@@ -110,6 +166,7 @@ void main() {
     final api = FakePointsApi()
       ..isAdmin = true
       ..stock = 9000000
+      ..reasonList = [const PointReason('Bought from a partner or member company, or another long reason')]
       ..scanned = {
         'ok': true, 'action': 'pay', 'amount': 5000000, 'other': 'Muhammad Hafizuddin bin Abdullah (Earth Card ID No. 00000002)',
         'can_top_up': true, 'stock': 9000000, 'note': 'x' * 50,
@@ -117,6 +174,9 @@ void main() {
     await tester.pumpWidget(wrap(api, const ConfirmScreen(code: 'ACPT1.abcdefghijklmnopqrstuvwxyz012345')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byKey(const Key('pin')), 100, scrollable: find.byType(Scrollable).first);
+    await tapKey(tester, 'reason');
+    await tester.tap(find.textContaining('Bought from').last);
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('pin')), '135790');
     await tapKey(tester, 'confirm');
     expect(find.byKey(const Key('confirm-result')), findsOneWidget);

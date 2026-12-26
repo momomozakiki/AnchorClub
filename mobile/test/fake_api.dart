@@ -156,8 +156,8 @@ class FakePointsApi implements PointsApi {
   }
 
   @override
-  Future<PointsResult> topupPay(String qr, String pin, String key) async {
-    calls.add('topupPay');
+  Future<PointsResult> topupPay(String qr, String pin, String key, {String? reason}) async {
+    calls.add(reason == null ? 'topupPay' : 'topupPay:$reason');
     keys.add(key);
     if (pin != this.pin) return _err('wrong_pin', 'Wrong PIN. 4 tries left.');
     final amount = scanned!['amount'] as int;
@@ -167,6 +167,13 @@ class FakePointsApi implements PointsApi {
     }
     return PointsResult({'ok': true, 'amount': amount, 'created': isSuperAdmin, 'stock': stock});
   }
+
+  /// Null: a server from before step 019, which has no list.
+  List<PointReason>? reasonList;
+  bool reasonsDown = false;
+
+  @override
+  Future<List<PointReason>?> reasons() async => reasonsDown ? throw Exception('offline') : reasonList;
 
   @override
   Future<PointsResult> preview(String qr) async {

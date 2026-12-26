@@ -21,6 +21,8 @@ class MeScreen extends StatelessWidget {
     required this.onPin,
     required this.onNews,
     required this.onOffers,
+    required this.onRewards,
+    required this.onCounter,
     required this.onCompanies,
     required this.onMyCompanies,
     required this.onAdmin,
@@ -35,6 +37,8 @@ class MeScreen extends StatelessWidget {
   final VoidCallback onPin;
   final VoidCallback onNews;
   final VoidCallback onOffers;
+  final VoidCallback onRewards;
+  final VoidCallback onCounter;
   final VoidCallback onCompanies;
   final VoidCallback onMyCompanies;
   final VoidCallback onAdmin;
@@ -83,7 +87,7 @@ class MeScreen extends StatelessWidget {
               blocked: access.pinBlocked,
               onTap: onPin),
         ]),
-        if (access.hasNews || access.hasOffers || access.hasCompanies)
+        if (access.hasNews || access.hasOffers || access.hasCompanies || data.showsRewards || data.rewards.counter)
           ..._section('Club', [
             if (access.hasCompanies) ...[
               MenuRow(
@@ -101,6 +105,20 @@ class MeScreen extends StatelessWidget {
                   icon: Icons.confirmation_number_outlined,
                   title: 'My offers',
                   onTap: onOffers),
+            if (data.showsRewards)
+              MenuRow(
+                  key: const Key('me-rewards'),
+                  icon: Icons.card_giftcard,
+                  title: 'Use your points',
+                  value: data.rewards.open == 0 ? null : '${data.rewards.open} ready',
+                  onTap: onRewards),
+            if (data.rewards.counter)
+              MenuRow(
+                  key: const Key('me-counter'),
+                  icon: Icons.verified_outlined,
+                  title: 'Confirm a code',
+                  subtitle: 'When a member uses a reward or offer',
+                  onTap: onCounter),
           ]),
         if (access.canOpenAdmin)
           ..._section('Admin', [

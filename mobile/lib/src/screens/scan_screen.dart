@@ -7,7 +7,7 @@ import '../theme.dart';
 
 typedef ScannerBuilder = Widget Function(void Function(String raw) onCode);
 
-/// The Scan tab. Opens the camera and reads AnchorClub points codes only. Anything else
+/// The Scan tab. Opens the camera and reads AnchorClub codes only: points, and rewards for the counter. Anything else
 /// (a payment QR from another app, a web link) is ignored, never opened.
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key, required this.onCode, this.scanner});
@@ -28,9 +28,9 @@ class _ScanScreenState extends State<ScanScreen> {
 
   void _onCode(String raw) {
     if (_found || !mounted) return;
-    final code = parsePointsQr(raw);
+    final code = parsePointsQr(raw) ?? (parseRewardQr(raw) == null ? null : raw.trim());
     if (code == null) {
-      setState(() => _hint = 'That isn\'t an AnchorClub points code.');
+      setState(() => _hint = 'That isn\'t an AnchorClub code.');
       return;
     }
     // The camera can report the same code again before it is off.

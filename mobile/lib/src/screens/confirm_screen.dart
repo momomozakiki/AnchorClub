@@ -6,6 +6,7 @@ import '../format.dart';
 import '../points_api.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'admin_dialogs.dart';
 
 /// Shows what a scanned code will do, from the server, before anything moves.
 ///
@@ -28,6 +29,11 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
   PointsResult? _done;
   bool _busy = false;
 
+  /// Giving points needs a reason from the club's list. Null: there is no list, so nothing is asked.
+  List<PointReason>? _reasons;
+  bool _reasonsDown = false;
+  String? _reason;
+
   /// What was sent, for the answer and for a retry.
   String? _sent;
 
@@ -42,7 +48,23 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
 
   Future<void> _load() async {
     final r = await AppScope.apiOf(context).preview(widget.code);
+    if (r['can_top_up'] == true && mounted) await _loadReasons();
     if (mounted) setState(() => _preview = r);
+  }
+
+  Future<void> _loadReasons() async {
+    List<PointReason>? list;
+    var down = false;
+    try {
+      list = await AppScope.apiOf(context).reasons();
+    } catch (_) {
+      down = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _reasons = list;
+      _reasonsDown = down;
+    });
   }
 
   /// 'pay', 'collect', 'top_up' or 'give_stock'.
@@ -67,6 +89,10 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       showMessage(context, 'Enter your 6-digit points PIN.');
       return;
     }
+    if (mode == 'top_up' && (_reasonsDown || (_reasons != null && _reason == null))) {
+      showMessage(context, 'Choose a reason.');
+      return;
+    }
     setState(() {
       _sent = mode;
       _busy = true;
@@ -76,6 +102,7 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       case 'collect':
         r = await api.claim(widget.code, _key.value);
       case 'top_up':
+        r = await api.topupPay(widget.code, _pin.text, _key.value, reason: _reason);
       case 'give_stock':
         r = await api.topupPay(widget.code, _pin.text, _key.value);
       default:
@@ -226,6 +253,18 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
       ],
       Text(explain),
       const SizedBox(height: 14),
+      if (mode == 'top_up' && _reasonsDown)
+        NoticeCard('Couldn\'t load the reasons for giving points.',
+            icon: Icons.cloud_off_outlined, action: 'Try again', onAction: _loadReasons)
+      else if (mode == 'top_up' && _reasons != null) ...[
+        ReasonField(
+            key: const Key('reason'),
+            reasons: _reasons!,
+            value: _reason,
+            // After a lost answer only the same top-up can be repeated safely.
+            onChanged: _fixed ? null : (r) => setState(() => _reason = r.label)),
+        const SizedBox(height: 14),
+      ],
       if (mode != 'collect') PinField(key: const Key('pin'), controller: _pin, enabled: !_busy),
       const SizedBox(height: 20),
       if (_busy)

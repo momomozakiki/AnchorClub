@@ -123,7 +123,7 @@ void main() {
     expect(find.byType(ScanScreen), findsOneWidget);
     feed('https://phishing.example/login');
     await tester.pump();
-    expect(find.text('That isn\'t an AnchorClub points code.'), findsOneWidget);
+    expect(find.text('That isn\'t an AnchorClub code.'), findsOneWidget);
     expect(api.calls, isEmpty);
 
     feed(code);

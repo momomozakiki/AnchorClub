@@ -6,11 +6,13 @@ import '../app_scope.dart';
 import '../bottom_bar.dart';
 import '../format.dart';
 import '../member_data.dart';
+import '../qr_payload.dart';
 import '../widgets.dart';
 import 'admin_screen.dart';
 import 'card_design_screen.dart';
 import 'companies_screen.dart';
 import 'confirm_screen.dart';
+import 'counter_screen.dart';
 import 'display_name_screen.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
@@ -21,6 +23,7 @@ import 'news_screen.dart';
 import 'offers_screen.dart';
 import 'pin_screen.dart';
 import 'receive_screen.dart';
+import 'rewards_screen.dart';
 import 'scan_screen.dart';
 import 'send_screen.dart';
 import 'top_up_choices.dart';
@@ -65,10 +68,16 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   /// Kept here and not in Admin, so leaving Admin after a lost answer doesn't make the retry a second top-up.
   final _adjustKeys = RequestKeys();
 
+  /// The same for swapping points.
+  final _swapKeys = RequestKeys();
+
+  /// Which part of the Offers tab shows, when both are there: swapping points, or the promo codes.
+  bool _codes = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _data ??= MemberData(AppScope.apiOf(context), AppScope.clubOf(context))
+    _data ??= MemberData(AppScope.apiOf(context), AppScope.clubOf(context), AppScope.rewardsOf(context))
       ..addListener(_checkPassword)
       ..refresh();
     widget.routes.subscribe(this, ModalRoute.of(context)! as PageRoute<dynamic>);
@@ -92,6 +101,11 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
 
   void _show(BarItem tab) => setState(() => _tab = tab);
 
+  void _showOffers({required bool codes}) {
+    _codes = codes;
+    _show(BarItem.offers);
+  }
+
   void _open(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
   /// Opens a screen only when nothing blocks it; otherwise says why.
@@ -112,7 +126,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   /// Leaves the Scan tab at once, so the camera goes off and the same code can't be read twice.
   void _onCode(String code) {
     _show(BarItem.home);
-    _open(ConfirmScreen(code: code));
+    final reward = parseRewardQr(code);
+    _open(reward == null ? ConfirmScreen(code: code) : CounterScreen(code: reward));
   }
 
   /// After a top-up: close what is above the shell and show the new balance on Home.
@@ -198,7 +213,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
           bottomNavigationBar: ListenableBuilder(
             listenable: data,
             builder: (context, _) {
-              final noOffers = data.access?.hasOffers == false;
+              final noOffers = data.access?.hasOffers == false && !data.showsRewards;
               return BottomBar(
                 current: _tab,
                 historyForOffers: noOffers,
@@ -215,7 +230,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
         BarItem.topUp when a.isAdmin => TopUpChoices(access: a, onChosen: (c) => _choose(a, c)),
         BarItem.topUp when a.blocked != null => BlockedTab('Top up', a.blocked!),
         BarItem.topUp => TabList(children: [const TabTitle('Top up'), TopUpForm(me: a.me, onDone: _toppedUp)]),
-        BarItem.scan when a.blocked != null => BlockedTab('Scan a code', a.blocked!),
+        // A reward can be confirmed while points can't move.
+        BarItem.scan when a.blocked != null && !data.rewards.counter => BlockedTab('Scan a code', a.blocked!),
         BarItem.scan => ScanScreen(onCode: _onCode, scanner: widget.scanner),
         BarItem.home => HomeScreen(
             access: a,
@@ -223,19 +239,24 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onSend: () => _send(a),
             onReceive: () => _openIf(a.blocked, () => const ReceiveScreen()),
             onNews: () => _news(a),
-            onOffers: () => _show(BarItem.offers),
+            onOffers: () => _showOffers(codes: true),
+            onRewards: () => _showOffers(codes: false),
             onCompanies: _companies,
             onHistory: _history,
             onSetPin: () => _pin(a),
           ),
+        BarItem.offers when data.showsRewards && !(_codes && a.hasOffers) => RewardsScreen(
+            title: _offersTitle(a, 'Use points'), keys: _swapKeys, pinSet: a.pinSet, onSetPin: () => _pin(a)),
         BarItem.offers when a.offersBlocked != null => BlockedTab('My offers', a.offersBlocked!),
-        BarItem.offers => OffersScreen(superAdmin: a.isSuperAdmin),
+        BarItem.offers => OffersScreen(superAdmin: a.isSuperAdmin, title: _offersTitle(a, 'My offers', rewards: data.showsRewards)),
         BarItem.me => MeScreen(
             access: a,
             data: data,
             onDisplayName: () => _open(DisplayNameScreen(data: data)),
             onCardDesign: () => _open(CardDesignScreen(data: data)),
-            onOffers: () => _show(BarItem.offers),
+            onOffers: () => _showOffers(codes: true),
+            onRewards: () => _showOffers(codes: false),
+            onCounter: () => _open(const CounterScreen()),
             onPin: () => _pin(a),
             onHistory: _history,
             onNews: () => _news(a),
@@ -245,4 +266,24 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             signOut: widget.signOut,
           ),
       };
+
+  /// The title of the Offers tab. With both kinds of offers there, it lets the member choose.
+  Widget _offersTitle(Access a, String only, {bool rewards = true}) => !rewards || !a.hasOffers
+      ? TabTitle(only)
+      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const TabTitle('Offers'),
+          SegmentedButton<bool>(
+            key: const Key('offer-part'),
+            segments: const [
+              ButtonSegment(value: false, label: Text('Use points')),
+              ButtonSegment(value: true, label: Text('My offers')),
+            ],
+            selected: {_codes},
+            showSelectedIcon: false,
+            onSelectionChanged: (v) => _showOffers(codes: v.first),
+          ),
+          const SizedBox(height: 14),
+          if (_codes)
+            const Padding(padding: EdgeInsets.fromLTRB(2, 0, 2, 14), child: Text('Codes for your element. They use no points.')),
+        ]);
 }
