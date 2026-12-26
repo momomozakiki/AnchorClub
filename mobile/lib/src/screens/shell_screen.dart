@@ -162,7 +162,17 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
               ),
             ),
           ),
-          bottomNavigationBar: BottomBar(current: _tab, onTap: _show),
+          bottomNavigationBar: ListenableBuilder(
+            listenable: data,
+            builder: (context, _) {
+              final noOffers = data.access?.hasOffers == false;
+              return BottomBar(
+                current: _tab,
+                historyForOffers: noOffers,
+                onTap: (item) => noOffers && item == BarItem.offers ? _history() : _show(item),
+              );
+            },
+          ),
         ),
       ),
     );

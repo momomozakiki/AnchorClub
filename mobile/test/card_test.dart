@@ -52,8 +52,8 @@ Widget card(String design,
 Future<void> _loadRoboto() async {
   final fonts = Directory('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts');
   final loader = FontLoader('Roboto');
-  for (final style in ['regular', 'medium', 'bold', 'black']) {
-    final file = File('${fonts.path}/roboto-$style.ttf');
+  for (final style in ['Regular', 'Medium', 'Bold', 'Black']) {
+    final file = File('${fonts.path}/Roboto-$style.ttf');
     loader.addFont(file.readAsBytes().then((b) => ByteData.sublistView(b)));
   }
   await loader.load();

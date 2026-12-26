@@ -248,7 +248,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 : 'You don\'t have permission to change these.'),
           ),
         SwitchListTile(
-          title: const Text('Members can transfer points'),
+          title: const Text('Points move by QR (top-ups too)'),
           value: s['transfers_enabled'] == true,
           onChanged: (v) => _saveSetting('transfers_enabled', v),
         ),

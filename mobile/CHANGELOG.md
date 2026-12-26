@@ -2,6 +2,19 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.4.0+5] - 2026-12-26
+Test build, signed with the debug key. Not for giving to members.
+
+### Added
+- The club can turn News, My offers and points between members on or off for everybody, on the website under Settings > Features. The app hides a feature that is off. While My offers is off, its place in the bar shows History.
+- Scanning another member's Receive code while sending is off says so before asking for the PIN. Topping up a member goes on.
+
+### Changed
+- In Admin, the switch that stops all points by QR says that it stops top-ups too.
+
+### Needs
+- The switches work after database step `017_feature_switches.sql`. Until then every feature shows as before.
+
 ## [0.3.1+4] - 2026-12-26
 Test build, signed with the debug key. Not for giving to members.
 

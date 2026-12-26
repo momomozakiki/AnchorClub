@@ -26,13 +26,21 @@ class Access {
     return null;
   }
 
-  String? get sendBlocked =>
-      blocked ?? (perms.can('points.send') ? null : 'You don\'t have permission to send points.');
+  /// The features a member uses. The club can turn each one off for everybody (website: Settings > Features).
+  /// The server then leaves its permission out, and the app hides the feature instead of showing it blocked.
+  bool get hasSend => perms.can('points.send');
+  bool get hasNews => perms.can('news.read');
+  bool get hasOffers => perms.can('offers.use');
+
+  static const notOpen = 'This is turned off by the club for now.';
+  static const sendOff = 'Sending points to other members is turned off by the club for now.';
+
+  String? get sendBlocked => blocked ?? (hasSend ? null : sendOff);
 
   String? get pinBlocked => canUse ? null : blocked;
 
-  String? get newsBlocked => perms.can('news.read') ? null : 'You don\'t have permission to read News.';
-  String? get offersBlocked => perms.can('offers.use') ? null : 'You don\'t have permission to use offers.';
+  String? get newsBlocked => hasNews ? null : notOpen;
+  String? get offersBlocked => hasOffers ? null : notOpen;
 
   bool get canAskStock => isAdmin && !isSuperAdmin && perms.can('points.request_stock');
   bool get canOpenAdmin => isAdmin && perms.can('points.view_all');

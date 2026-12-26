@@ -79,15 +79,16 @@ class MeScreen extends StatelessWidget {
               blocked: access.pinBlocked,
               onTap: onPin),
         ]),
-        ..._section('Club', [
-          MenuRow(key: const Key('me-news'), icon: Icons.newspaper, title: 'News', blocked: access.newsBlocked, onTap: onNews),
-          MenuRow(
-              key: const Key('me-offers'),
-              icon: Icons.confirmation_number_outlined,
-              title: 'My offers',
-              blocked: access.offersBlocked,
-              onTap: onOffers),
-        ]),
+        if (access.hasNews || access.hasOffers)
+          ..._section('Club', [
+            if (access.hasNews) MenuRow(key: const Key('me-news'), icon: Icons.newspaper, title: 'News', onTap: onNews),
+            if (access.hasOffers)
+              MenuRow(
+                  key: const Key('me-offers'),
+                  icon: Icons.confirmation_number_outlined,
+                  title: 'My offers',
+                  onTap: onOffers),
+          ]),
         if (access.canOpenAdmin)
           ..._section('Admin', [
             MenuRow(key: const Key('admin'), icon: Icons.admin_panel_settings_outlined, title: 'Admin tools', onTap: onAdmin),

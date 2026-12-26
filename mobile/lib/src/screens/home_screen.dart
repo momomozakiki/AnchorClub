@@ -8,7 +8,7 @@ import '../my_card.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-/// The Home tab: the Earth Card, four tiles and the latest activity.
+/// The Home tab: the Earth Card, up to four tiles (none for a feature that is turned off) and the latest activity.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -73,10 +73,10 @@ class HomeScreen extends StatelessWidget {
     return Row(
       spacing: 8,
       children: [
-        tile('send', Icons.send_outlined, 'Send', AppColors.pale, AppColors.skyTop, access.sendBlocked, onSend),
+        if (access.hasSend) tile('send', Icons.send_outlined, 'Send', AppColors.pale, AppColors.skyTop, access.sendBlocked, onSend),
         tile('receive', Icons.download, 'Receive', AppColors.navy, Colors.white, access.blocked, onReceive),
-        tile('news', Icons.newspaper, 'News', AppColors.gold, AppColors.navy, access.newsBlocked, onNews),
-        tile('offers', Icons.confirmation_number_outlined, 'Offers', AppColors.blue, Colors.white, access.offersBlocked, onOffers),
+        if (access.hasNews) tile('news', Icons.newspaper, 'News', AppColors.gold, AppColors.navy, access.newsBlocked, onNews),
+        if (access.hasOffers) tile('offers', Icons.confirmation_number_outlined, 'Offers', AppColors.blue, Colors.white, access.offersBlocked, onOffers),
       ],
     );
   }

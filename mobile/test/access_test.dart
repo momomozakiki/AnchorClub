@@ -85,15 +85,12 @@ void main() {
       expect(find.byType(TopUpForm), findsOneWidget);
     });
 
-    testWidgets('a missing permission blocks its tile, tab and row', (tester) async {
+    testWidgets('a missing permission hides a member feature, and blocks an admin row', (tester) async {
       final club = FakeClubApi();
       await start(tester, FakePointsApi()..isAdmin = true..permissions = ['points.view_all'], club: club);
-      for (final tile in ['send', 'news']) {
-        await tapKey(tester, tile);
-        expect(find.byType(HomeScreen), findsOneWidget);
+      for (final tile in ['send', 'news', 'offers']) {
+        expect(find.byKey(Key(tile)), findsNothing);
       }
-      await tapKey(tester, 'bar-offers');
-      expect(whyNot(tester), 'You don\'t have permission to use offers.');
       expect(club.calls.toSet(), {'myProfile'});
       await tapKey(tester, 'bar-topUp');
       expect(find.text('You don\'t have permission to top up members.'), findsOneWidget);
@@ -160,7 +157,7 @@ void main() {
 
     testWidgets('admin without the right to see members: no empty Admin section', (tester) async {
       tall(tester);
-      await start(tester, FakePointsApi()..isAdmin = true..permissions = ['points.send']);
+      await start(tester, FakePointsApi()..isAdmin = true..permissions = ['points.send', 'news.read']);
       await tapKey(tester, 'bar-me');
       expect(sections(tester), ['My card', 'Points', 'Club', 'Account']);
     });

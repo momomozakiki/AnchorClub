@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../access.dart';
 import '../app_scope.dart';
 import '../format.dart';
 import '../points_api.dart';
@@ -132,6 +133,9 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: !p.ok
                     ? [_message(p.message, ok: false)]
+                    // Said before the PIN is asked. Servers before database step 014 don't send can_send.
+                    : _done == null && !_fixed && _mode(p) == 'pay' && p['can_send'] == false
+                    ? [_message(Access.sendOff, ok: false)]
                     : _done != null
                         ? [_doneMessage(p, _done!)]
                         : _ask(p),
@@ -208,7 +212,7 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
           if (note != null && note.isNotEmpty) Text('Note: $note', textAlign: TextAlign.center),
         ]),
       ),
-      if (p['action'] == 'pay' && p['can_top_up'] == true) ...[
+      if (p['action'] == 'pay' && p['can_top_up'] == true && p['can_send'] != false) ...[
         SegmentedButton<bool>(
           key: const Key('topup-or-pay'),
           segments: [

@@ -18,10 +18,13 @@ enum BarItem {
 
 /// The bottom bar, with Home raised in the middle.
 class BottomBar extends StatelessWidget {
-  const BottomBar({super.key, required this.current, required this.onTap});
+  const BottomBar({super.key, required this.current, required this.onTap, this.historyForOffers = false});
 
   final BarItem current;
   final ValueChanged<BarItem> onTap;
+
+  /// While offers are turned off, their place shows History, so the bar keeps five places with Home in the middle.
+  final bool historyForOffers;
 
   static const _raised = 24.0;
 
@@ -59,6 +62,8 @@ class BottomBar extends StatelessWidget {
 
   Widget _slot(BarItem item) {
     final on = item == current;
+    final history = item == BarItem.offers && historyForOffers;
+    final icon = history ? Icons.history : item.icon;
     final color = on ? AppColors.blue : AppColors.mute;
     return Semantics(
       button: true,
@@ -69,8 +74,8 @@ class BottomBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(height: 32, child: item.icon == null ? null : Icon(item.icon, size: 24, color: color)),
-            Text(item.label,
+            SizedBox(height: 32, child: icon == null ? null : Icon(icon, size: 24, color: color)),
+            Text(history ? 'History' : item.label,
                 maxLines: 1,
                 style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: color)),
           ]),
