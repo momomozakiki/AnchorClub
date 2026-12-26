@@ -6,12 +6,13 @@
 # - Signed with a debug key that this run makes and then throws away, so the app from another computer (or
 #   another run) must be uninstalled first. For testing only, never for members.
 # - Uses no secrets. Accepts no Android licence: it stops if the runner lacks one.
+# - The finished file is also installed and opened on made-up phones (Android emulators), logged out. Pictures are kept with it.
 name: Test APK
 
 on:
   push:
-    branches: [claude/singapore-database-move-0zwudt]
-    paths: ['mobile/**', '.env.production', '.github/workflows/test-apk.yml']
+    branches: [claude/project-thread-oi4hmw]
+    paths: ['mobile/**', '!mobile/**.md', '.env.production', '.github/workflows/test-apk.yml']
 
 permissions: {}
 
@@ -75,7 +76,10 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/aapt2" dump badging "$apk" | tee "$RUNNER_TEMP/badging" | grep -E '^(package|minSdk|sdkVersion|targetSdk|native-code)|uses-permission'
           grep -q "^package: name='club.anchorclub.anchorclub_mobile' versionCode='${version#*+}' versionName='${version%+*}'" "$RUNNER_TEMP/badging"
+          grep -q "uses-permission: name='android.permission.RECORD_AUDIO'" "$RUNNER_TEMP/badging"
+          if grep -E "permission.(READ_MEDIA|READ_EXTERNAL|WRITE_EXTERNAL|MANAGE_EXTERNAL|ACCESS_.*LOCATION|READ_CONTACTS)" "$RUNNER_TEMP/badging"; then echo "The app asks for too much"; exit 1; fi
           "$tools/apksigner" verify --print-certs "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk" && echo "Fits phones with 16 KB memory pages"
           mkdir "$RUNNER_TEMP/x" && unzip -q "$apk" -d "$RUNNER_TEMP/x"
           for so in "$RUNNER_TEMP"/x/lib/*/libapp.so; do
             grep -qaF "$VITE_SUPABASE_URL" "$so" && grep -qaF "$VITE_SUPABASE_ANON_KEY" "$so" || { echo "$so: address or key missing"; exit 1; }
@@ -96,9 +100,68 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # Does the finished file open at all? Nobody is logged in, so nothing is written on the live project.
+  open-it:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        android: [29, 35]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: anchorclub-test-apk
+      - name: A made-up phone, with only the licences the runner has
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) > "$RUNNER_TEMP/licences"
+          image="system-images;android-${{ matrix.android }};google_apis;x86_64"
+          bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$bin/sdkmanager" --install platform-tools emulator "$image" < /dev/null | tail -3
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) | diff "$RUNNER_TEMP/licences" -
+          echo "No licence was added"
+          mkdir -p "$HOME/avd" && export ANDROID_AVD_HOME="$HOME/avd" && echo "ANDROID_AVD_HOME=$HOME/avd" >> "$GITHUB_ENV"
+          echo no | "$bin/avdmanager" create avd -n phone -k "$image" --device pixel_5
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+      - name: Install it, open it, close it, open it again
+        run: |
+          emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          sleep 5; kill -0 $! 2> /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          app=club.anchorclub.anchorclub_mobile
+          mkdir seen
+          adb install anchorclub-android-*-test.apk
+          adb logcat -c
+          for turn in first second; do
+            adb shell am start -W -n "$app/.MainActivity"
+            sleep 25
+            adb exec-out screencap -p > "seen/android-${{ matrix.android }}-$turn.png"
+            adb shell pidof "$app" || { echo "The app isn't running"; adb logcat -d | tail -200; exit 1; }
+            adb shell am force-stop "$app"
+          done
+          # Its own file over the same app: Android takes it, as with an update.
+          adb install -r anchorclub-android-*-test.apk
+          adb logcat -d > "$RUNNER_TEMP/log"
+          grep -E ' flutter *:|AndroidRuntime|DEBUG *:|Firebase' "$RUNNER_TEMP/log" | head -60 || true
+          if grep -E "FATAL EXCEPTION|Fatal signal|Unhandled Exception" "$RUNNER_TEMP/log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seen-${{ matrix.android }}
+          path: seen/
+          retention-days: 7
+
   # Apart from the build, so nothing from the app's packages ever runs with the right to write.
   hand-over:
-    needs: build
+    needs: [build, open-it]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -107,6 +170,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: anchorclub-test-apk
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: seen-*
+          path: seen
+          merge-multiple: true
       - name: Store the pieces
         env:
           GH_TOKEN: ${{ github.token }}
@@ -120,3 +188,8 @@ jobs:
             echo "PIECE $p $(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input body.json -q .sha)"
           done
           echo "FILE $NAME $SHA256"
+          for p in seen/*.png; do
+            [ -s "$p" ] || continue
+            base64 -w0 "$p" | jq -Rs '{content: ., encoding: "base64"}' > body.json
+            echo "PICTURE $p $(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input body.json -q .sha)"
+          done

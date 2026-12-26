@@ -10,8 +10,20 @@ the club's own signing key, a backup that was put back, and a new privacy notice
 - **App at the start:** when staff say that a version is too old, a page asks for the update first. "Go on this time" always works.
 - **Turn it off:** Settings > Features > Phone app page.
 
+## The version for members, on the PC
+In Windows PowerShell. The tools are those of the earlier builds (`mobile/README.md`).
+
+1. The newest code, in a folder of its own: `git clone https://github.com/momomozakiki/AnchorClub.git anchorclub-members`, then `cd anchorclub-members\mobile`.
+2. **Once, ever:** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make_key.ps1`. It makes `%USERPROFILE%\develop\anchorclub-key` with two files:
+   the key and its password.
+3. Copy that whole folder to **two safe places** away from the PC, such as two USB sticks in different houses. Not to GitHub, a chat or an email.
+   Without it no phone can take an update any more, and whoever has it can make an app that passes for ours.
+4. `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_apk.ps1`. It must show `CN=AnchorClub`. A yellow line "signed with the Android debug key"
+   means that it didn't find the key: don't give that file to members.
+5. The app is `dist\anchorclub-android.apk`. The script prints its SHA-256 for the website.
+
 ## What staff do for each new version
-1. Build it (`mobile/README.md`) and upload the APK, for example as a release on GitHub. That costs nothing.
+1. Build it (steps 1, 4 and 5 above) and upload the APK, for example as a release on GitHub. That costs nothing.
 2. Website > Settings > Phone app: version, number (after the plus sign), link, SHA-256 (the build prints it), what is new. Save.
 3. Only after a serious mistake in an old version: raise "Oldest number that is still fine".
 
@@ -45,8 +57,16 @@ password, all 52 tables have the same rows, every balance is the sum of its move
 
 ## Tests
 `supabase/tests/run_phone_app_tests.sh` (33), `run_backup_tests.sh` (12), `tests/phoneApp.test.ts`, `mobile/test/app_version_test.dart`.
-Not tested here: an install over an older version, and the scripts `make_key.ps1` and `build_apk.ps1` on Windows (only read by PowerShell without a
-mistake; the key command itself was run on Linux).
+
+**The app itself, 26 December 2026.** Made on GitHub's computers, because Android's tools can't be reached from where this was written:
+- `windows-scripts.yml`: both PowerShell scripts, on Windows with a throwaway key. The app is signed `CN=AnchorClub`, and a second key is refused.
+- `test-apk.yml`: the test APK of 0.19.0. It opens, logged out, on made-up phones with Android 10 and 15.
+- `try-app.yml` (`supabase/tests/run_phone_try.sh`): the same code against a throwaway project, used like a member would. **Android 15: 25 of 25**: log in,
+  chat rules, write and get an answer, closed right after Send, written without a connection, a voice message, a call during a recording, a photo,
+  Receive, the camera page. With Flutter's older way of drawing, because the newer one crashes the made-up phone's own graphics.
+  The app as it is passed on Android 10 up to the photo.
+
+**Not tested:** a real phone, a real camera and microphone, points between two phones, and an install over an older version with chats in it.
 
 ## The way back
 `supabase/undo/026_phone_app.sql`. The app then says nothing about new versions, and the website page says that there is no app.

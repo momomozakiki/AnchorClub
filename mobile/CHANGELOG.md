@@ -3,7 +3,10 @@
 Changes to the AnchorClub phone app. Newest first.
 
 ## [0.19.0+20] - 2026-12-26
-Not built yet: the APK is made when the owner asks for one. The iPhone app needs a Mac.
+Test build, signed with a test key. Not for giving to members. The iPhone app needs a Mac.
+
+### Fixed
+- The Android build itself, which nobody had run since 0.3.1: it stopped with Java 17, and on Windows when the project is on another drive than C:.
 
 ### Added
 - iPhone: chats stay out of iCloud and computer backups, and can be saved while the screen is locked. Alerts through Apple. Nothing of it has run on an
