@@ -81,6 +81,7 @@ signing key and the move to Singapore.
 - **Proof:** same member count; the points check adds up; an old password, a **new sign-up**, a reset and one admin's
   two-step login all work. Then save a copy of the old project and pause it.
 - **Why here:** the app has the address built in. After release, every member would need a new app.
+- **Prepared:** [singapore-move.md](singapore-move.md) has the tested steps, the settings, the switch and the way back. Go-live 1 is never part of it.
 
 #### Stage 7: Own web address, new website host, email
 - **Goal:** weak point 5 is closed. **In it:** 24 to 26, 61. **First:** 1, 6.
