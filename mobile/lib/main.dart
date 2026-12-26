@@ -43,7 +43,9 @@ Future<void> main() async {
       companies: SupabaseCompaniesApi(client),
       rewards: SupabaseRewardsApi(client),
       introductions: SupabaseIntroductionsApi(client),
-      auth: SupabaseAuthGate(client)));
+      auth: SupabaseAuthGate(client,
+          // A login of its own that is never stored, only to check a password.
+          checker: () => SupabaseClient(_url, _key, authOptions: const AuthClientOptions(autoRefreshToken: false)))));
 }
 
 /// Login state, kept behind a small interface so tests can fake it.
@@ -55,11 +57,15 @@ abstract class AuthGate {
 
   /// Replaces the temporary password an admin gave. Returns what went wrong, or null.
   Future<String?> changePassword(String current, String next);
+
+  /// Two-step login: the 6 digits of any phone they set up. Returns what went wrong, or null.
+  Future<String?> verifyCode(String code);
 }
 
 class SupabaseAuthGate implements AuthGate {
-  SupabaseAuthGate(this.client);
+  SupabaseAuthGate(this.client, {this.checker});
   final SupabaseClient client;
+  final SupabaseClient Function()? checker;
 
   @override
   bool get signedIn => client.auth.currentSession != null;
@@ -106,13 +112,45 @@ class SupabaseAuthGate implements AuthGate {
     }
   }
 
+  /// With two-step login the check uses a login of its own: logging in again here would lose the code that was typed, and a
+  /// password can only be changed by a login that has it.
   Future<bool> _refused(String email, String password) async {
+    final second = client.auth.mfa.getAuthenticatorAssuranceLevel().nextLevel == AuthenticatorAssuranceLevels.aal2;
+    final other = second ? checker?.call() : null;
     try {
-      await client.auth.signInWithPassword(email: email, password: password);
+      await (other ?? client).auth.signInWithPassword(email: email, password: password);
+      await other?.auth.signOut(scope: SignOutScope.local);
       return false;
     } on AuthException catch (e) {
       if (e.code == 'invalid_credentials') return true;
       rethrow;
+    } finally {
+      await other?.dispose();
+    }
+  }
+
+  @override
+  Future<String?> verifyCode(String code) async {
+    try {
+      final phones = (await client.auth.mfa.listFactors()).totp.where((f) => f.status == FactorStatus.verified);
+      if (phones.isEmpty) return 'No phone is set up for this account. Log in again.';
+      AuthException? wrong;
+      for (final f in phones) {
+        try {
+          await client.auth.mfa.challengeAndVerify(factorId: f.id, code: code);
+          return null;
+        } on AuthException catch (e) {
+          wrong = e;
+          if (e.code != 'mfa_verification_failed') break;
+        }
+      }
+      return wrong?.code == 'mfa_verification_failed' ? 'Wrong code. Type the newest 6 digits.' : wrong?.message;
+    } on AuthRetryableFetchException {
+      return noConnection;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (_) {
+      return noConnection;
     }
   }
 }
@@ -194,6 +232,7 @@ class _AnchorClubAppState extends State<AnchorClubApp> {
             ? ShellScreen(
                 signOut: widget.auth.signOut,
                 changePassword: widget.auth.changePassword,
+                verifyCode: widget.auth.verifyCode,
                 takeTypedPassword: _takeTyped,
                 routes: _routes,
                 scanner: widget.scanner)

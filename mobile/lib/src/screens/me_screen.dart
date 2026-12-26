@@ -27,6 +27,7 @@ class MeScreen extends StatelessWidget {
     required this.onMyCompanies,
     required this.onBusiness,
     required this.onAdmin,
+    required this.onTypeCode,
     required this.signOut,
   });
 
@@ -44,6 +45,9 @@ class MeScreen extends StatelessWidget {
   final VoidCallback onMyCompanies;
   final VoidCallback onBusiness;
   final VoidCallback onAdmin;
+
+  /// Asks for the code of two-step login again, after "Not now".
+  final VoidCallback onTypeCode;
   final Future<void> Function() signOut;
 
   Future<void> _logOut(BuildContext context) async {
@@ -127,6 +131,15 @@ class MeScreen extends StatelessWidget {
         if (access.canOpenAdmin)
           ..._section('Admin', [
             MenuRow(key: const Key('admin'), icon: Icons.admin_panel_settings_outlined, title: 'Admin tools', onTap: onAdmin),
+          ]),
+        if (data.twoStep?.due case final due?)
+          ..._section('Staff', [
+            MenuRow(
+                key: const Key('two-step'),
+                icon: Icons.phonelink_lock_outlined,
+                title: 'Two-step login',
+                subtitle: due == 'code' ? 'Type your code to use the staff tools.' : 'Set it up on the website, under Profile. Then log in here again.',
+                onTap: due == 'code' ? onTypeCode : null),
           ]),
         ..._section('Account', [
           MenuRow(

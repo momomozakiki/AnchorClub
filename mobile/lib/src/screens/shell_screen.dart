@@ -29,6 +29,7 @@ import 'scan_screen.dart';
 import 'send_screen.dart';
 import 'top_up_choices.dart';
 import 'top_up_screen.dart';
+import 'two_step_screen.dart';
 
 /// The app after login: five tabs over the bottom bar. Only the chosen tab exists, so the camera
 /// is on only while Scan is chosen. Steps nobody should leave halfway by accident (codes, PIN,
@@ -38,6 +39,7 @@ class ShellScreen extends StatefulWidget {
     super.key,
     required this.signOut,
     required this.changePassword,
+    required this.verifyCode,
     required this.takeTypedPassword,
     required this.routes,
     this.scanner,
@@ -45,6 +47,9 @@ class ShellScreen extends StatefulWidget {
 
   final Future<void> Function() signOut;
   final Future<String?> Function(String current, String next) changePassword;
+
+  /// Checks the 6 digits of two-step login. Returns what went wrong, or null.
+  final Future<String?> Function(String code) verifyCode;
 
   /// The password typed at login, once. Null when the app was already logged in.
   final String? Function() takeTypedPassword;
@@ -65,6 +70,9 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
 
   /// Only kept while the member still has to replace it.
   String? _temporary;
+
+  /// Staff chose "Not now" when their code was asked.
+  bool _codeLater = false;
 
   /// Kept here and not in Admin, so leaving Admin after a lost answer doesn't make the retry a second top-up.
   final _adjustKeys = RequestKeys();
@@ -184,11 +192,26 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: _data!,
-        builder: (context, _) => _data!.mustChangePassword
+        builder: (context, _) => _asksCode
+            ? TwoStepScreen(
+                verify: widget.verifyCode,
+                recover: _data!.recoverTwoStep,
+                onDone: _data!.codeTyped,
+                onRecovered: _recovered,
+                onLater: _data!.mustChangePassword ? null : () => setState(() => _codeLater = true),
+                signOut: widget.signOut)
+            : _data!.mustChangePassword
             ? NewPasswordScreen(
                 temporary: _temporary, change: widget.changePassword, onDone: _data!.passwordChanged, signOut: widget.signOut)
             : _shell(_data!),
       );
+
+  bool get _asksCode => _data!.twoStep?.asks(mustChangePassword: _data!.mustChangePassword, later: _codeLater) ?? false;
+
+  void _recovered() {
+    showMessage(context, 'Your old phone is removed. Set up the new one on the website, under Profile.');
+    _data!.refresh();
+  }
 
   Widget _shell(MemberData data) {
     return PopScope(
@@ -270,6 +293,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onBusiness: () => _business(data, a),
             onMyCompanies: () => _open(const MyCompaniesScreen()),
             onAdmin: () => _admin(a),
+            onTypeCode: () => setState(() => _codeLater = false),
             signOut: widget.signOut,
           ),
       };

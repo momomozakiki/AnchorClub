@@ -6,6 +6,7 @@ import 'element.dart';
 import 'introductions_api.dart';
 import 'points_api.dart';
 import 'rewards_api.dart';
+import 'two_step.dart';
 
 /// The signed-in member's points, profile and latest activity: loaded once by the shell and shared by its tabs.
 class MemberData extends ChangeNotifier {
@@ -49,6 +50,9 @@ class MemberData extends ChangeNotifier {
 
   /// True after an admin reset their password: they choose their own before anything else, as on the website.
   bool mustChangePassword = false;
+
+  /// Staff only: where they stand with two-step login. Null for members.
+  TwoStep? twoStep;
 
   /// The profile has answered once, or failed to. Until then the app can't know about [mustChangePassword],
   /// so it shows nothing yet. After a failure it opens, and the next refresh asks again.
@@ -121,6 +125,7 @@ class MemberData extends ChangeNotifier {
       if (run != _run) return;
       element = p.element;
       mustChangePassword = p.mustChangePassword;
+      twoStep = p.twoStep;
       if (saves == _saves) {
         displayName = p.displayName;
         cardDesign = p.cardDesign;
@@ -134,6 +139,15 @@ class MemberData extends ChangeNotifier {
       }
     }
   }
+
+  /// The code was right: opens at once, and the refresh brings what staff have.
+  Future<void> codeTyped() {
+    twoStep = twoStep?.typed;
+    _tell();
+    return refresh();
+  }
+
+  Future<void> recoverTwoStep(String code) => _club.recoverTwoStep(code);
 
   /// The member has chosen their own password.
   void passwordChanged() {

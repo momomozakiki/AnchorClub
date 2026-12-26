@@ -2,6 +2,17 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.9.0+10] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Two-step login for staff who set it up on the website: after the password the app asks for the 6 digits of their authenticator app, or a recovery code when the phone is lost. "Not now" opens the app as a member sees it.
+
+### Needs
+- Works after database step `022_two_step_login.sql`. Until then nothing asks for a code.
+- Setting it up, recovery codes and phones are on the website, under Profile.
+- Older versions can't ask for the code: staff who use it see there what a member sees.
+
 ## [0.8.0+9] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

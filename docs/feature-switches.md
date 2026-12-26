@@ -17,6 +17,7 @@ Every switch starts **on** (the owner, 26 December 2026: "Default turn on all th
 | **Partner offers** (step 019) | Nobody can swap points for a partner's offer | Same |
 | **Introductions** (step 020) | No new introduction, and no yes to one that waits | Those who met still see each other. A no and a stop still work: [introductions-deals.md](introductions-deals.md) |
 | **Deal records** (step 020) | Members can't record a new deal | One already recorded can be confirmed or corrected. Staff go on |
+| **Two-step login** (step 022) | Staff log in with their password alone | Phones and recovery codes are kept. Only the Developer and Super Admins turn it: [two-step-login.md](two-step-login.md) |
 
 Points have a second, bigger switch: **Pause all transfers** in the phone app (Admin). It stops every QR code at once, top-ups and swaps too. It is for an emergency.
 The database refused this switch until step 019: [club-rewards.md](club-rewards.md#logic-and-flow-check).

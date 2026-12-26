@@ -144,7 +144,8 @@ then `015_elements_as_tier.sql` (the element is the membership tier, promo codes
 (see `docs/roles-permissions.md`), then `017_feature_switches.sql` for the on/off switches (see `docs/feature-switches.md`), then `018_member_companies.sql`
 for member companies and their services (see `docs/member-companies.md`), then `019_club_rewards.sql` for rewards, partner offers and reasons for giving points
 (see `docs/club-rewards.md`), then `020_introductions_deals.sql` for introductions and deal records (see `docs/introductions-deals.md`),
-then `021_safety_fixes.sql` for the safety fixes (see `docs/safety-fixes.md`). The order, the checks
+then `021_safety_fixes.sql` for the safety fixes (see `docs/safety-fixes.md`), then `022_two_step_login.sql` for two-step login for staff
+(see `docs/two-step-login.md`; locked out? `supabase/rescue/`). The order, the checks
 and the way back of 017 to 020: `docs/go-live-features.md`.
 
 ## Earth Card ID No. and elements (membership tiers)

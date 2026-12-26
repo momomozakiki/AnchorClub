@@ -60,6 +60,7 @@ last signed in on 14 Dec 2026; `auth.mfa_factors` is empty, so nobody uses two-s
 **Fix (owner, Supabase dashboard / Clients page):** take Admin off "testing" on the Clients page, then
 delete the user in Supabase > Authentication > Users (it has 0 points). Later: two-step login for
 admins (Supabase TOTP is free; needs a small website change).
+**Built on 26 December 2026**, database step 022: [two-step-login.md](../two-step-login.md). It closes this finding once every staff member uses it.
 
 ### M1. Anyone can sign up with someone else's email (Medium)
 

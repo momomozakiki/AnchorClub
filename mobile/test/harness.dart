@@ -46,6 +46,19 @@ class FakeAuth implements AuthGate {
     return refuseChange;
   }
 
+  /// The codes that were typed, and the one that is right.
+  final codes = <String>[];
+  String rightCode = '123456';
+  void Function()? onRightCode;
+
+  @override
+  Future<String?> verifyCode(String code) async {
+    codes.add(code);
+    if (code != rightCode) return 'Wrong code. Type the newest 6 digits.';
+    onRightCode?.call();
+    return null;
+  }
+
   @override
   Future<void> signOut() async {
     _in = false;

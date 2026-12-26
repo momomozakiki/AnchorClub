@@ -21,7 +21,7 @@ page links to them. If another file gives a different order, this one wins.
 | [5. Club rewards and partner offers](#stage-5-club-rewards-and-partner-offers) | 4 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [6. Introductions and deal records](#stage-6-introductions-and-deal-records) | 3, 4 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [7. Safety fixes](#stage-7-safety-fixes) | 2 | **Built and tested,** not live |
-| [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | Not started |
+| [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | **Built and tested,** not live |
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app and pausing the old project are left |
 | [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | Cloudflare is connected and follows `main`, as a test address. The own address and email are left |
 | [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | Not started |
@@ -51,6 +51,7 @@ Nothing here stops the building. Newest first.
 |---|---|
 | Ask for the newest APK (0.7.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
 | Try the new features on the live website with your TEST members: list a company, introduce two members, record a deal | 4, 5, 6 |
+| After go-live: set up two-step login on your Profile page, keep the recovery codes away from the phone, then say whether all staff must use it ([how](two-step-login.md#what-you-do)) | 8 |
 | Choose which switches stay on before real members join | 3 to 6 |
 | Say when the backup inside the live project can go ([how](go-live-features.md)). It holds members' details | - |
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
@@ -122,8 +123,9 @@ Found by reading the documents against the code on 26 December 2026. The feature
 
 #### Stage 8: Two-step login for admins
 - **Goal:** a stolen admin password isn't enough. **In it:** 22. **First:** 7.
-- **You:** set it up on your own phone; keep the recovery way safe.
-- **Proof:** the database, not only the screen, refuses an admin without the second step.
+- **Built** on `claude/stage-8-two-step-login`, on top of stage 7: [two-step-login.md](two-step-login.md). Database step 022, app 0.9.0.
+- **You:** set it up on your own phone; keep the recovery codes safe; then decide whether it is required for all staff. It starts as not required.
+- **Proof:** the database, not only the screen, refuses an admin without the second step, and four ways back in work. **Passed on 26 December 2026** on a throwaway project.
 - **Why here:** it is the only High finding. It changes the same logins as 7, so it follows 7.
 
 #### Stage 9: Database in Singapore
@@ -299,7 +301,8 @@ order by member_no;
   codes WELCOME10, SILVER5 and GOLD25 on Admin > Promo codes.
 - Run what is missing in the order in [topups.md](topups.md#going-live-owners-decision).
 - 021 adds no table. Its own last lines say whether it is there: [safety-fixes.md](safety-fixes.md#putting-it-live).
-- **Next free database step: 022** (checked on every branch). Each stage takes the next free number when it is built.
+- 022 has the table `two_step_settings`, and its own last lines: [two-step-login.md](two-step-login.md#putting-it-live).
+- **Next free database step: 023** (checked on every branch). Each stage takes the next free number when it is built.
 
 ## Chat flows and rules, by stage
 
@@ -376,7 +379,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 19 | Weak point 3: log registered and display name changes | `weak-points.md:10` | **built** in 021 | 8 | 7 |
 | 20 | Weak point 4: forced new password, in the app and the database | `weak-points.md:11` | **app built**, in the next APK. Database **built** in 021 | 9 | 4, 7 |
 | 21 | Weak point 6: login in the key store, Android backup off | `weak-points.md:13` | **built**, app 0.8.0 | - | 7 |
-| 22 | Two-step login for admins | `security-check:56-57`, `topups.md:58`, `weak-points.md:15` | open | 8 | 8 |
+| 22 | Two-step login for admins | `security-check:56-57`, `topups.md:58`, `weak-points.md:15` | **built** in 022, app 0.9.0 | 8 | 8 |
 | 23 | Region and project | `chat.md:364` | **decided** | 1, 8 | 9 |
 | 24 | Weak point 5: own web address and security headers | `weak-points.md:12`, `security-check:114-119` | open | 1 | 10 |
 | 25 | Confirm email, with a real sender | `security-check:68-69` | open | 24 | 10 |
