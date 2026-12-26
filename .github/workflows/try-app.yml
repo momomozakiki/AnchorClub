@@ -15,9 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  try:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     permissions:
       contents: read
     defaults:
@@ -39,50 +39,81 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+      - name: Build it for the throwaway project, and once more with Flutter's older way of drawing
+        working-directory: mobile
+        run: |
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) > "$RUNNER_TEMP/licences"
+          flutter --disable-analytics > /dev/null && flutter pub get --enforce-lockfile
+          mkdir "$RUNNER_TEMP/apk"
+          build() {
+            flutter build apk --release --target-platform android-x64 --dart-define=SUPABASE_URL=http://10.0.2.2:53019 "--dart-define=SUPABASE_KEY=$(../supabase/tests/run_phone_try.sh key)"
+            cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/apk/$1.apk"
+          }
+          build as-it-is
+          # The made-up phone's own graphics can crash on the newer way (Impeller). Only for this try; the real app keeps it.
+          sed -i '0,/<\/activity>/s|</activity>|</activity><meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />|' android/app/src/main/AndroidManifest.xml
+          grep -c EnableImpeller android/app/src/main/AndroidManifest.xml
+          build older-drawing
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) | diff "$RUNNER_TEMP/licences" -
+          echo "No licence was added"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: try-apk
+          path: ${{ runner.temp }}/apk/
+          retention-days: 1
+
+  try:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 35, apk: older-drawing }
+          - { android: 36, apk: as-it-is }
+          - { android: 33, apk: as-it-is }
+          - { android: 29, apk: as-it-is }
+          - { android: 29, apk: older-drawing }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: try-apk
+          path: apk
       - name: A made-up phone, with only the licences the runner has
         run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           (cd "$ANDROID_HOME/licenses" && sha256sum -- *) > "$RUNNER_TEMP/licences"
-          image="system-images;android-35;google_apis;x86_64"
+          image="system-images;android-${{ matrix.android }};google_apis;x86_64"
           bin="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$bin/sdkmanager" --install platform-tools emulator "$image" < /dev/null | tail -3
-          mkdir -p "$HOME/avd" && export ANDROID_AVD_HOME="$HOME/avd" && echo "ANDROID_AVD_HOME=$HOME/avd" >> "$GITHUB_ENV"
-          echo no | "$bin/avdmanager" create avd -n phone -k "$image" --device pixel_5
-      - name: Build it for the throwaway project
-        working-directory: mobile
-        run: |
-          flutter --disable-analytics > /dev/null && flutter pub get --enforce-lockfile
-          flutter build apk --release --target-platform android-x64 --dart-define=SUPABASE_URL=http://10.0.2.2:53019 "--dart-define=SUPABASE_KEY=$(../supabase/tests/run_phone_try.sh key)"
           (cd "$ANDROID_HOME/licenses" && sha256sum -- *) | diff "$RUNNER_TEMP/licences" -
           echo "No licence was added"
-          (cd android && ./gradlew --stop) || true
-          pkill -f KotlinCompileDaemon || true   # it keeps gigabytes that the made-up phone needs
-          free -m
+          mkdir -p "$HOME/avd" && export ANDROID_AVD_HOME="$HOME/avd" && echo "ANDROID_AVD_HOME=$HOME/avd" >> "$GITHUB_ENV"
+          echo no | "$bin/avdmanager" create avd -n phone -k "$image" --device pixel_5
       - name: Use it
         run: |
           command -v psql > /dev/null || { echo "psql is missing"; exit 1; }
-          # Drawing without a graphics card: some ways crash the made-up phone itself (exit code 3), so then the next one gets its turn.
-          for way in swangle_indirect guest swiftshader_indirect; do
-            echo "== Drawing: $way"
-            emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu "$way" > "$RUNNER_TEMP/emulator.log" 2>&1 &
-            phone=$!
-            result=3
-            if timeout 240 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; then
-              adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
-              result=0
-              supabase/tests/run_phone_try.sh mobile/build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/seen" || result=$?
-            fi
-            tail -8 "$RUNNER_TEMP/emulator.log"
-            [ $result = 3 ] || exit $result
-            kill -9 $phone 2> /dev/null || true; adb kill-server || true; sleep 3; rm -f "$HOME"/avd/phone.avd/*.lock
-          done
-          echo "The made-up phone crashed every time"; exit 1
+          emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -memory 3072 -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'tail -8 "$RUNNER_TEMP/emulator.log"; sudo dmesg | grep -iE "killed|oom|segfault" | tail -3' EXIT
+          timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
+          supabase/tests/run_phone_try.sh "apk/${{ matrix.apk }}.apk" "seen/${{ matrix.android }}-${{ matrix.apk }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: seen
-          path: ${{ runner.temp }}/seen/
+          name: seen-${{ matrix.android }}-${{ matrix.apk }}
+          path: seen/
           retention-days: 7
 
   # Apart from the try, so nothing from the app's packages ever runs with the right to write.
@@ -96,8 +127,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: seen
+          pattern: seen-*
           path: seen
+          merge-multiple: true
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
