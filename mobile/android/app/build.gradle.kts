@@ -49,6 +49,12 @@ android {
         }
     }
 
+    // Android's own code check ("lint") needs Java 21 for one of its parts and stops a release build with Java 17, which this project uses:
+    // "NoSuchMethodError ... java.util.List.removeLast()" in firebase_core. It only looks at the code and changes nothing in the app.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (clubKey.isEmpty) "debug" else "club")
