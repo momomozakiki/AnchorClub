@@ -4,8 +4,8 @@
 an open legal question gets a switch and never blocks the rest, and Google Play and iPhone are last. Rules and details stay in their own files, and this
 page links to them. If another file gives a different order, this one wins.
 
-- **Being built now:** stages 7, 8 and 12 to 16, on the owner's word of 26 December 2026, each on its own branch. Nothing of them is live. They go live
-  together, after one yes: [go-live-stages.md](go-live-stages.md).
+- **Built, not live:** stages 7, 8 and 12 to 16, on the owner's word of 26 December 2026. All are in one pull request from `claude/stage-16-chat-alerts`.
+  They go live together, after the owner's one yes: [go-live-stages.md](go-live-stages.md).
 - **You** means the owner. Things only you can do are in [For the owner](#for-the-owner). They don't stop the building.
 - **Item numbers** (1 to 83) are listed under [Every item](#every-item).
 - **Google Play and every fee:** [google-play/](google-play/README.md).
