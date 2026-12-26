@@ -26,7 +26,7 @@ page links to them. If another file gives a different order, this one wins.
 | [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | Cloudflare is connected and follows `main`, as a test address. The own address and email are left |
 | [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | Not started |
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Built and tested,** not live |
-| [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | Not started |
+| [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
 | [14. Chat screens](#stage-14-chat-screens) | 13 | Not started |
 | [15. Care and control](#stage-15-care-and-control) | 14 | Not started |
 | [16. Alerts](#stage-16-alerts) | 14 | Not started |
@@ -52,6 +52,7 @@ Nothing here stops the building. Newest first.
 | Ask for the newest APK (0.7.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
 | Try the new features on the live website with your TEST members: list a company, introduce two members, record a deal | 4, 5, 6 |
 | After go-live: set up two-step login on your Profile page, keep the recovery codes away from the phone, then say whether all staff must use it ([how](two-step-login.md#what-you-do)) | 8 |
+| With the chat's first APK: force-stop the app right after Send and while messages come in, restart the phone, install an update over it. Every message must be there, once | 13 |
 | Choose which switches stay on before real members join | 3 to 6 |
 | Say when the backup inside the live project can go ([how](go-live-features.md)). It holds members' details | - |
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
@@ -166,7 +167,9 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Why here:** the phone needs something real to talk to.
 
 #### Stage 13: Chat's store on the phone
-- **Goal:** no message is lost or doubled on a phone. **In it:** 36, 37. **First:** 12. **You:** answer 37.
+- **Goal:** no message is lost or doubled on a phone. **In it:** 36, 37. **First:** 12.
+- **Built** on `claude/stage-13-chat-store`, on top of stage 12: [chat-phone.md](chat-phone.md). 37 was built the safer way, as suggested: such a message is kept whole.
+- **You:** try it on a real phone, with the next APK.
 - **Proof:** app killed at every step of P1 to P3 and P8 on a real phone; an upgrade to a made-up version 2 keeps everything;
   R12; a kind it doesn't know shows "Update the app to see this".
 - **Why here:** the server drops a message once the phone has it, so saving must be proven before any screen.
@@ -395,8 +398,8 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | **2 built** in 023; 2 come in 15, 1 in 20 | 8 | 12 |
 | 34 | Weak point 1: chat's own speed counter | `weak-points.md:8` | **built** in 023 | - | 12 |
 | 35 | Server tables and passing on, R rules | `chat.md:141-185` | **built** in 023 | 32, 33 | 12 |
-| 36 | Phone's store for words, P rules | `chat.md:64-139` | decided | - | 13 |
-| 37 | An older app that receives a photo or voice message must not lose it | new: the table in `chat.md:84` refuses kinds added later, and files and voice have no screen yet | suggested | 36 | 13 |
+| 36 | Phone's store for words, P rules | `chat.md:64-139` | **built** | - | 13 |
+| 37 | An older app that receives a photo or voice message must not lose it | new: the table in `chat.md:84` refuses kinds added later, and files and voice have no screen yet | **built**: kept whole for a newer app | 36 | 13 |
 | 38 | D15: display name in chat, registered name on tap | `chat.md:39` | **decided** 25 Dec 2026 | 19 | 14 |
 | 39 | Bar: Chat for Top up. Home tile: Top up for Offers | `chat.md:38` | decided | - | 14, out in 17 |
 | 40 | "Helper" is named, but no flow or screen uses it | `chat.md:46` | open | you | 14. Suggest: leave out |

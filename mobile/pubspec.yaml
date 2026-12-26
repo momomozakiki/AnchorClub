@@ -7,13 +7,16 @@ environment:
   sdk: ^3.14.3
 
 dependencies:
+  crypto: ^3.0.8
   flutter:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
   material_ui: ^1.1.0
   mobile_scanner: ^7.5.1
+  path_provider: ^2.1.7
   qr_flutter: ^4.1.0
   shared_preferences: ^2.5.6
+  sqlite3: ^3.9.4
   supabase_flutter: ^2.18.5
   url_launcher: ^6.3.3
 
@@ -40,3 +43,9 @@ flutter_launcher_icons:
   adaptive_icon_foreground_inset: 0
   ios: true
   remove_alpha_ios: true
+
+# Chat keeps its messages in an encrypted build of SQLite (SQLite3 Multiple Ciphers, MIT licence). test/chat_store_test.dart checks that it is that one.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc

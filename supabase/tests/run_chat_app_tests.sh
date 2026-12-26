@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# The phone app's own chat code against one throwaway project on this computer, with Supabase's own live signals.
+#
+#   needs: Docker on Linux, psql, Python 3, Node and flutter. Takes about 30 seconds.
+#   usage: supabase/tests/run_chat_app_tests.sh
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+command -v flutter > /dev/null || { echo "NOT TESTED: flutter isn't on this computer's path"; exit 1; }
+. supabase/tests/local_project.sh
+trap '[ -z "${GATE:-}" ] || kill "$GATE" 2> /dev/null || true; stop_realtime ac_capp; stop_project ac_capp' EXIT
+export RT_PORT=53018 RT_HOST=realtime-dev.localhost GATE_PORT=53019
+stop_realtime ac_capp
+start_project ac_capp 55443 59986 53020 "${CUT:-}"
+start_realtime ac_capp
+# The policy for live signals needs their tables, which came with the program just now.
+sql -U postgres -1 -f supabase/migrations/023_chat.sql > /dev/null
+python3 - <<'PY'
+import sys; sys.path.insert(0, "supabase/tests")
+from local_project import Person
+for a in (("gallen@demo.test", "Gallen Tan", "is_admin"), ("amy@demo.test", "Amy Four"), ("bob@demo.test", "Bob Five")): Person(*a)
+PY
+node supabase/tests/gateway.mjs $GATE_PORT > /dev/null & GATE=$!
+wait_for curl -fsS "http://127.0.0.1:$GATE_PORT/auth/v1/health"
+export ANON; ANON="$(jwt anon)"
+cd mobile && flutter test test/live_chat_test.dart
