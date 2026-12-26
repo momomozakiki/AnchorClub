@@ -1,7 +1,7 @@
 # Club rewards and partner offers
 
 **What you get:** the club gives points for a reason from its own list, and a member swaps points for a reward from the club or an offer from a partner
-the club approved, on the website and in the phone app. **Built and tested on 26 December 2026. Not live yet:** see [Putting it live](#putting-it-live).
+the club approved, on the website and in the phone app. **Live since 26 December 2026:** see [go-live-features.md](go-live-features.md).
 
 Points are free, have no money value and are used up when they are swapped. Nobody receives them, a partner included. The app takes no payment: a member
 who buys something from a partner pays the partner directly.
@@ -91,7 +91,7 @@ Looked at before building, then tried on the finished work.
 
 **A fault that was there before:** the database refused every change of the points settings that came from the app, so **Pause all transfers** and the
 limits could not be changed. The API Supabase puts in front of the database refuses a change without a `where`. Seen on a local copy made of Supabase's own programs;
-the live project was not touched, so it is not confirmed there. Step 019 repairs it.
+the live project had the same function. Step 019 repaired it.
 
 ## Decisions, with the reason
 
@@ -124,7 +124,7 @@ the live project was not touched, so it is not confirmed there. Step 019 repairs
 
 ## Putting it live
 
-Only when the owner says so, after the new look, [step 017](feature-switches.md#putting-it-live) and [step 018](member-companies.md#putting-it-live).
+Done on 26 December 2026, together with the other steps: [go-live-features.md](go-live-features.md). For another project:
 
 1. **Database:** Supabase, project anchorclub-sg > SQL Editor > paste `supabase/migrations/019_club_rewards.sql` > **Run**. It must show six lines with
    `OK`. It is safe to run again.

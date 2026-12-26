@@ -1,7 +1,7 @@
 # Member companies
 
 **What you get:** a member lists their company and its services, staff check it, and other members find it by profession or service and contact it with
-one tap, on the website and in the phone app. **Built and tested on 26 December 2026. Not live yet:** see [Putting it live](#putting-it-live).
+one tap, on the website and in the phone app. **Live since 26 December 2026:** see [go-live-features.md](go-live-features.md).
 
 There are no points and no payment in it. A member company can also become a partner with offers for points: [club-rewards.md](club-rewards.md).
 A customer deals with the company directly, and the club takes no part in the sale.
@@ -111,7 +111,7 @@ Looked at before building, then tried on the finished work.
 
 ## Putting it live
 
-Only when the owner says so, after the new look and [step 017](feature-switches.md#putting-it-live).
+Done on 26 December 2026, together with the other steps: [go-live-features.md](go-live-features.md). For another project:
 
 1. **Database:** Supabase, project anchorclub-sg > SQL Editor > paste `supabase/migrations/018_member_companies.sql` > **Run**. It must show four lines with
    `OK`. It is safe to run again.

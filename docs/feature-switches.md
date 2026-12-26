@@ -1,7 +1,7 @@
 # Feature switches
 
 **What you get:** one on/off switch for each feature, on the website under **Settings > Features**. It works for everybody at once, on the website and
-in the phone app, without a new app version. **Built and tested on 26 December 2026. Not live yet:** see [Putting it live](#putting-it-live).
+in the phone app, without a new app version. **Live since 26 December 2026:** see [go-live-features.md](go-live-features.md).
 
 Every switch starts **on** (the owner, 26 December 2026: "Default turn on all the features first for testing purposes").
 
@@ -109,7 +109,7 @@ Tried on a throwaway database before building, then again on the finished work.
 
 ## Putting it live
 
-Only when the owner says so. The order matters little: each part works without the others.
+Done on 26 December 2026, together with the other steps: [go-live-features.md](go-live-features.md). For another project (each part works without the others):
 
 1. **Database:** Supabase, project anchorclub-sg > SQL Editor > paste `supabase/migrations/017_feature_switches.sql` > **Run**. It must show six lines with
    `OK`. Nobody notices anything, because every switch is on.

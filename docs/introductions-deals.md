@@ -2,7 +2,7 @@
 
 **What you get:** a member or the staff bring two members together. Both must say yes before either sees how to reach the other. If they do business, they can
 record the deal, both confirm it, and staff note the club's commission. On the website and in the phone app. **Built and tested on 26 December 2026.**
-State on the live project: [go-live-features.md](go-live-features.md).
+Live since that day: [go-live-features.md](go-live-features.md).
 
 The owner's rule (26 December 2026): "club will not join the contract or collect any money". So the app only records. The contract is between the two
 members, they pay each other directly, and the club sends its invoice outside the app. No points are given for an introduction or a deal.
@@ -96,7 +96,8 @@ Looked at before building, then tried on the finished work.
 |---|---|---|
 | Database, over Supabase's own login and API programs, with fake members | `supabase/tests/run_introduction_tests.sh` (Docker) | 141 of 141 |
 | Older database tests, and every app call against the database | The other `supabase/tests/run_*.sh` and `test_golive.sh` | All pass |
-| Going live from step 016 and all the way back | `supabase/tests/rehearse_golive_features.sh` (Docker) | 37 of 37 |
+| Going live from step 016 and all the way back | `supabase/tests/rehearse_golive_features.sh` (Docker) | 28 of 28, and 37 of 37 with the calls of the older website and app after each step |
+| The database tests of 017 to 020 again with new tables open at first, as the live project makes them | `OPEN_DEFAULTS=1` before each command | All pass |
 | Website rules, pages and demo mode, both switches in both positions | `bun test tests/`, `npm run build` | 128 of 128 |
 | The built website against a local Supabase, clicked through in a simulated page: before and after 020, from the first question to the invoice, both switches off and on | Not in the repository | 39 of 39 |
 | Phone app | `cd mobile && flutter analyze && flutter test` | No issues, 192 of 192 |

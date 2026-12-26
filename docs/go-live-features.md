@@ -3,7 +3,12 @@
 Takes the live club from database step **016** to **020** and the website from commit `2d97860` to the new look with these features.
 Rehearsed on 26 December 2026 on throwaway copies with fake members: `supabase/tests/rehearse_golive_features.sh`.
 
-**State: not live yet.**
+**Done on 26 December 2026** on anchorclub-sg, in this order. The live database matched the rehearsed copy before the first step and after every step
+(functions, tables, rules and rights), each file's lines said `OK`, and the three accounts and all their data were the same before and after.
+The website followed with the merge of pull request 37.
+
+**The backup** is inside the live project, in the closed schema `backup_2026_12_26`: every table as it was before 017, and the logins. The website and the
+app can't read it. It holds members' details, so remove it when nobody needs it any more: `drop schema backup_2026_12_26 cascade;`
 
 ## The order
 
@@ -14,7 +19,7 @@ Rehearsed on 26 December 2026 on throwaway copies with fake members: `supabase/t
 
 | # | Step | Run | The check | The way back |
 |---|---|---|---|---|
-| 0 | Back up | Every table with its rows, and the list of accounts, kept in a private place. Never in this repository | The number of rows is the same as on the live project | - |
+| 0 | Back up | Copy every table with its rows, and the logins, into a closed schema. Never into this repository | The number of rows is the same as on the live project | - |
 | 1 | Switches | `supabase/migrations/017_feature_switches.sql` | 6 lines `OK` | `supabase/undo/017_feature_switches.sql` |
 | 2 | Companies | `supabase/migrations/018_member_companies.sql` | 4 lines `OK` | `supabase/undo/018_member_companies.sql` |
 | 3 | Rewards | `supabase/migrations/019_club_rewards.sql` | 6 lines `OK` | `supabase/undo/019_club_rewards.sql` |

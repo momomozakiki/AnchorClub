@@ -13,12 +13,12 @@ page links to them. If another file gives a different order, this one wins.
 
 | Stage | Goes live after | State |
 |---|---|---|
-| [1. Check what is live](#stage-1-check-what-is-live) | Nothing | Mostly done: Singapore is at step 016. A password reset is not tried |
-| [2. New look merged](#stage-2-new-look-merged) | 1 | App 0.3.1 is ready to build. Waits for a phone test |
-| [3. On/off switches](#stage-3-onoff-switches) | 2 | **Built and tested, not live** |
-| [4. Member companies and their services](#stage-4-member-companies-and-their-services) | 3 | **Built and tested, not live** |
-| [5. Club rewards and partner offers](#stage-5-club-rewards-and-partner-offers) | 4 | **Built and tested, not live** |
-| [6. Introductions and deal records](#stage-6-introductions-and-deal-records) | 3, 4 | **Built and tested, not live** |
+| [1. Check what is live](#stage-1-check-what-is-live) | Nothing | Mostly done: Singapore is at step 020. A password reset is not tried |
+| [2. New look merged](#stage-2-new-look-merged) | 1 | **Merged on 26 December 2026.** The phone test between two phones is left |
+| [3. On/off switches](#stage-3-onoff-switches) | 2 | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [4. Member companies and their services](#stage-4-member-companies-and-their-services) | 3 | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [5. Club rewards and partner offers](#stage-5-club-rewards-and-partner-offers) | 4 | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [6. Introductions and deal records](#stage-6-introductions-and-deal-records) | 3, 4 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [7. Safety fixes](#stage-7-safety-fixes) | 2 | Not started |
 | [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | Not started |
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app and pausing the old project are left |
@@ -48,9 +48,10 @@ Nothing here stops the building. Newest first.
 
 | What | For |
 |---|---|
-| Ask for the newest APK (0.6.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
-| Say yes to the merge of the new look, then of the switches, then of member companies, then of club rewards | 2, 3, 4, 5 |
-| Say yes to run database steps 017, 018 and 019 on the live project, in that order | 3, 4, 5 |
+| Ask for the newest APK (0.7.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
+| Try the new features on the live website with your TEST members: list a company, introduce two members, record a deal | 4, 5, 6 |
+| Choose which switches stay on before real members join | 3 to 6 |
+| Say when the backup inside the live project can go ([how](go-live-features.md)). It holds members' details | - |
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
 | Try one password reset on the website | 1 |
 | Say yes to pause the old Ireland project after a quiet week | 9 |
@@ -62,7 +63,6 @@ Found by reading the documents against the code on 26 December 2026. The feature
 
 | # | Missing | Seen in | Fixed in |
 |---|---|---|---|
-| 83 | **Pause all transfers** and the points limits can't be changed from the app: the database refuses it. Seen on a local copy, not checked live | `009`, `013`; [club-rewards.md](club-rewards.md#logic-and-flow-check) | 5, step 019 repairs it |
 | 20 | A member with a temporary password can still move points by calling the database directly. The website and the app both ask for a new password first | the points functions don't look at `must_change_password` | 7 |
 | 63 | The WhatsApp alert for a new sign-up is off | `.env.production`: `VITE_FORMSPREE_FORM_ID` is empty | 1, needs your Formspree account |
 | 16 | The website still has the old purple logo | `public/favicon.svg` | 2, your choice |
@@ -75,7 +75,7 @@ Found by reading the documents against the code on 26 December 2026. The feature
 ### Part A: The new look and the features
 #### Stage 1: Check what is live
 - **Goal:** the live database matches the published website. **In it:** 7 to 11, 63, 64.
-- **Done, read on the live project on 26 December 2026:** every step up to 016 is there, with 28 permissions. Every account with admin access is a
+- **Done, read on the live project on 26 December 2026:** every step up to 020 is there, with 40 permissions. Every account with admin access is a
   Developer or a Super Admin. No points have moved yet.
 - **Left:** one password reset; each Super Admin's points PIN; the sign-up alert.
 - **Careful:** go-live 1 deletes every account but two. Never run it now.
@@ -83,26 +83,26 @@ Found by reading the documents against the code on 26 December 2026. The feature
 
 #### Stage 2: New look merged
 - **Goal:** one main line of work again. **In it:** 12 to 17. **First:** 1.
-- **You:** test on two phones; say yes to the merge, PR #34, PR #17 and the logo.
+- **You:** test on two phones; PR #17 and the logo.
 - **Proof:** one top-up and one payment work between two phones; the live site looks the same, except the logo if you chose it.
 
 #### Stage 3: On/off switches
 - **Goal:** any feature can be turned off for everybody, without a new app. **In it:** 72, database step 017. **First:** 2 to go live.
 - **Built** on `claude/feature-switches-kt4f80`, on top of the new look and the Singapore address: [feature-switches.md](feature-switches.md).
-- **You:** see it, then say yes to the live step.
+- **You:** see it on the live website.
 - **Proof:** each switch in both positions, on the website, in the app and in the database.
 
 #### Stage 4: Member companies and their services
 - **Goal:** a member finds another member's company and what it offers. **In it:** 73. **First:** builds on 3.
 - **Built** on `claude/member-companies-mpv147`, on top of the switches: [member-companies.md](member-companies.md). Database step 018, app 0.5.0.
 - **Also in it:** items 18 and the app's half of 20, from stage 7.
-- **You:** see it, then say yes to the live step.
+- **You:** see it on the live website.
 - **Proof:** a member adds a company, staff approve it, another member finds it on the website and in the app; its switch works in both positions.
 
 #### Stage 5: Club rewards and partner offers
 - **Goal:** points are worth having. **In it:** 74 to 76, 79, 82, 83. **First:** builds on 4.
 - **Built** on `claude/club-rewards-ia0li8`, on top of member companies: [club-rewards.md](club-rewards.md). Database step 019, app 0.6.0.
-- **You:** see it, then say yes to the live step. Type the first rewards.
+- **You:** type the first rewards.
 - **Starts from the club guide:** points come only from the club, for a fixed list of reasons, and are used up when spent. Nobody receives them. No money value.
 - **Proof:** a member swaps points for a reward once, not twice; all points still add up; both switches work in both positions.
 
@@ -252,7 +252,7 @@ Start these any time: they run beside the building and stop none of it. Write th
 
 ## Check what is live
 
-For stage 1. The repository can't show which database steps were run on the live project. **Read on 26 December 2026 on anchorclub-sg: all up to 016. 017, 018 and 019 are not run yet.**
+For stage 1. The repository can't show which database steps were run on the live project. **Read on 26 December 2026 on anchorclub-sg: all up to 020.**
 
 Supabase > SQL Editor > paste > **Run**. It only reads. Send the result to whoever works on stage 1.
 
@@ -345,10 +345,10 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | New app look, News, Offers, app logo | `mobile/CHANGELOG.md:5-35`, earlier mockup plan parts 1 and 2 | app 0.3.0+3 |
 | One-command APK build | earlier APK plan | `mobile/scripts/build_apk.ps1` |
 | Security findings M2, L1, L2 | `security-check-2026-12.md:72-112` | `011`, `016`. Live since 26 Dec 2026 |
-| Feature switches (72) | [feature-switches.md](feature-switches.md) | `017`, Settings > Features, app 0.4.0. Not live yet |
-| Member companies (73), website Log out (18), new password after a reset in the app (half of 20) | [member-companies.md](member-companies.md) | `018`, Companies, app 0.5.0. Not live yet |
-| Club rewards (74), partner offers (75), reasons for giving points (76), Singapore's rules noted (79), home page (82), Pause repaired (83) | [club-rewards.md](club-rewards.md) | `019`, Rewards and offers, app 0.6.0. Not live yet |
-| Introductions (77), deal records (78) | [introductions-deals.md](introductions-deals.md) | `020`, Companies and introductions, app 0.7.0. Not live yet |
+| Feature switches (72) | [feature-switches.md](feature-switches.md) | `017`, Settings > Features, app 0.4.0. Live since 26 Dec 2026 |
+| Member companies (73), website Log out (18), new password after a reset in the app (half of 20) | [member-companies.md](member-companies.md) | `018`, Companies, app 0.5.0. Live since 26 Dec 2026 |
+| Club rewards (74), partner offers (75), reasons for giving points (76), Singapore's rules noted (79), home page (82), Pause repaired (83) | [club-rewards.md](club-rewards.md) | `019`, Rewards and offers, app 0.6.0. Live since 26 Dec 2026 |
+| Introductions (77), deal records (78) | [introductions-deals.md](introductions-deals.md) | `020`, Companies and introductions, app 0.7.0. Live since 26 Dec 2026 |
 | Chat design | `chat.md:38` | `docs/design/chat/mockup.html` |
 
 ### Not finished
@@ -360,7 +360,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 4 | Adviser: chat, kept files, voices, illegal content | `chat.md:365` | open | - | any time, before 17 |
 | 5 | Privacy notice is still marked "Template" | `README.md:200`, `security-check:137`, `src/ui/pages.tsx:961` | open | - | 11 |
 | 6 | Go-live cost and handover plan: compare with this list | `README.md:3` | open | you | any time |
-| 7 | Which database steps are live | `topups.md:68-83`, `README.md:125-140` | **done** 26 Dec 2026: up to 016 | - | 1 |
+| 7 | Which database steps are live | `topups.md:68-83`, `README.md:125-140` | **done** 26 Dec 2026: up to 020 | - | 1 |
 | 8 | Run what is missing of 014, 015, 016 and go-live 2 and 3. **Go-live 1 is optional: it deletes every account but two** | `topups.md:71-83`, `README.md:136-140` | **done** 26 Dec 2026, in Singapore | 7 | 1 |
 | 9 | Deploy the newest `admin-reset-password` | `topups.md:78`, `security-check:142` | in Singapore since 26 Dec 2026, not tried | 8 | 1 |
 | 10 | Remove the "testing" admin | `security-check:55-57,134` | looks done: no plain admin is left on 26 Dec 2026 | 7 | 1 |
@@ -371,9 +371,9 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 15 | PR #17, Earth Card drafts. The app has its own five designs now | PR #17 | open | you | 2 |
 | 16 | New logo on the website (purple bolt today) | earlier mockup plan `:188`, `public/favicon.svg` | open | you | 2 |
 | 17 | Pull requests don't run the unit tests | `.github/workflows/check.yml`, `tests/` | open, new | - | 2 |
-| 18 | Weak point 2: website Log out ends every login | `weak-points.md:9` | **built**, not live | - | 4 |
+| 18 | Weak point 2: website Log out ends every login | `weak-points.md:9` | **live** 26 Dec 2026 | - | 4 |
 | 19 | Weak point 3: log registered and display name changes | `weak-points.md:10` | open, changed by `016` and D15 | 8 | 7 |
-| 20 | Weak point 4: forced new password, in the app and the database | `weak-points.md:11` | **app built**, not live. Database open, wider | 9 | 4, 7 |
+| 20 | Weak point 4: forced new password, in the app and the database | `weak-points.md:11` | **app built**, in the next APK. Database open, wider | 9 | 4, 7 |
 | 21 | Weak point 6: login in the key store, Android backup off | `weak-points.md:13` | open | - | 7 |
 | 22 | Two-step login for admins | `security-check:56-57`, `topups.md:58`, `weak-points.md:15` | open | 8 | 8 |
 | 23 | Region and project | `chat.md:364` | **decided** | 1, 8 | 9 |
@@ -425,18 +425,18 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 69 | Put chat's database steps, functions and staff pages live | new: no stage had it | open | 32 to 35, 41 | 17 |
 | 70 | How iPhone members install the app | `chat.md:361` | open | 44 | 23 |
 | 71 | Statement on recorded sound | `chat.md:329` | open | 4 | 19 |
-| 72 | On/off switch for each feature | the owner, 26 Dec 2026 | **built**, not live | 14 | 3 |
-| 73 | Member companies and their services: a list in the website and the app, checked by staff | the owner, 26 Dec 2026; club guide | **built**, not live | 72 | 4 |
-| 74 | Club rewards: swap points for something from the club. Used points are cancelled | club guide | **built**, not live | 72 | 5 |
-| 75 | Partner offers: an approved list of named partners, each with its offer and limit; "confirm sale" gives the buyer points | club guide | **built**, not live. "Confirm sale" is a reason staff choose | 73, 74 | 5 |
-| 76 | A fixed list of reasons for giving points, by QR too. Today any text is accepted | club guide | **built**, not live | - | 5 |
-| 77 | Introductions: who introduced whom, and a "thank you" without points | club guide | **built**, not live | 73 | 6 |
-| 78 | Deal records, so the club can invoice its commission outside the app | the owner, 26 Dec 2026 | **built**, not live | 77 | 6 |
+| 72 | On/off switch for each feature | the owner, 26 Dec 2026 | **live** 26 Dec 2026 | 14 | 3 |
+| 73 | Member companies and their services: a list in the website and the app, checked by staff | the owner, 26 Dec 2026; club guide | **live** 26 Dec 2026 | 72 | 4 |
+| 74 | Club rewards: swap points for something from the club. Used points are cancelled | club guide | **live** 26 Dec 2026 | 72 | 5 |
+| 75 | Partner offers: an approved list of named partners, each with its offer and limit; "confirm sale" gives the buyer points | club guide | **live** 26 Dec 2026. "Confirm sale" is a reason staff choose | 73, 74 | 5 |
+| 76 | A fixed list of reasons for giving points, by QR too. Today any text is accepted | club guide | **live** 26 Dec 2026 | - | 5 |
+| 77 | Introductions: who introduced whom, and a "thank you" without points | club guide | **live** 26 Dec 2026 | 73 | 6 |
+| 78 | Deal records, so the club can invoice its commission outside the app | the owner, 26 Dec 2026 | **live** 26 Dec 2026 | 77 | 6 |
 | 79 | The legal note on points names only Malaysia. Add Singapore's Payment Services Act | club guide; `points-transfers.md` | **done** | - | 5 |
 | 80 | Pause the old Ireland project | `singapore-move.md` | open | you | 9 |
 | 81 | New app on the phones, using Singapore | `singapore-move.md` | open | you | 9 |
-| 82 | The home page tells visitors that each element has its own offers, also while My offers is off | new; `src/ui/pages.tsx` | **done**, not live | 72 | 5 |
-| 83 | Pause all transfers and the points limits can't be changed from the app | new; `009`, `013` | **repaired in 019**, not live | - | 5 |
+| 82 | The home page tells visitors that each element has its own offers, also while My offers is off | new; `src/ui/pages.tsx` | **done**, live 26 Dec 2026 | 72 | 5 |
+| 83 | Pause all transfers and the points limits can't be changed from the app | new; `009`, `013` | **repaired in 019**, live 26 Dec 2026 | - | 5 |
 
 ---
 

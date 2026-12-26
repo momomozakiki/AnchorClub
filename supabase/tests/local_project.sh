@@ -22,9 +22,12 @@ start_project() {
     -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true -e GOTRUE_MAILER_AUTOCONFIRM=true -e GOTRUE_PASSWORD_MIN_LENGTH=8 supabase/gotrue:v2.200.0 > /dev/null
   wait_for curl -fsS "http://127.0.0.1:$AUTH_PORT/health"
 
-  # Like the Singapore project, which was made since 2026: new tables are closed to the API until a step opens them.
-  sql -U postgres -c "alter default privileges for role postgres in schema public revoke select, insert, update, delete on tables from anon, authenticated, service_role" \
-    -c "alter default privileges for role postgres in schema public revoke usage, select on sequences from anon, authenticated, service_role"
+  # New tables are closed to the API until a step opens them, as in a new Supabase project: this finds a missing grant.
+  # The live project gives them open (read on 26 December 2026): OPEN_DEFAULTS=1 does the same and finds a missing revoke.
+  if [ -z "${OPEN_DEFAULTS:-}" ]; then
+    sql -U postgres -c "alter default privileges for role postgres in schema public revoke select, insert, update, delete on tables from anon, authenticated, service_role" \
+      -c "alter default privileges for role postgres in schema public revoke usage, select on sequences from anon, authenticated, service_role"
+  fi
   if [ -n "${5:-}" ]; then sed "/^$5/,\$d" supabase/schema.sql > "$schema"; else cp supabase/schema.sql "$schema"; fi
   sql -U postgres -1 -f "$schema" > /dev/null
   rm -f "$schema"
