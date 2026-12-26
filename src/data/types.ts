@@ -1,5 +1,7 @@
 import type { MembershipType } from '../domain/membership'
 import type { ChatCareBackend } from '../domain/chatCare'
+import type { CloseAccountBackend } from '../domain/closeAccount'
+import type { PhoneAppBackend } from '../domain/phoneApp'
 import type { CompaniesBackend } from '../domain/companies'
 import type { IntroductionsBackend } from '../domain/introductions'
 import type { RewardsBackend } from '../domain/rewards'
@@ -104,6 +106,9 @@ export interface SiteSettings {
 // What members are told in each situation. Kept here so the demo and the real site say the same thing.
 export const MSG = {
   joinedWaiting: "Thanks for joining! Your membership is waiting for an admin to approve it. You don't need to register again.",
+  joinedMail: 'Thanks for joining! We sent you an email: press the link in it to confirm your address. Then an admin approves your membership. You don\'t need to register again.',
+  confirmFirst: 'Your email isn\'t confirmed yet. Press the link in the email we sent you, or ask for a new one below. Look in your spam folder too.',
+  mailSent: 'Sent. Look in your inbox, and in your spam folder.',
   stillWaiting: "Your membership is still waiting for admin approval. You don't need to register again. You can log in as soon as it's approved.",
   rejected: "Your membership wasn't approved. Message us on WhatsApp if you think this is a mistake.",
   alreadyRegistered: 'This email is already registered. Log in instead. If you joined recently, your membership may still be waiting for approval.',
@@ -119,15 +124,17 @@ export const MSG = {
 export const loginRefusal = (status: MemberStatus) => (status === 'rejected' ? MSG.rejected : MSG.stillWaiting)
 
 /** The boundary between UI and storage. Two implementations: demo (localStorage) and Supabase. */
-export interface Backend extends CompaniesBackend, RewardsBackend, IntroductionsBackend, TwoStepBackend, ChatCareBackend {
+export interface Backend extends CompaniesBackend, RewardsBackend, IntroductionsBackend, TwoStepBackend, ChatCareBackend, PhoneAppBackend, CloseAccountBackend {
   mode: 'demo' | 'supabase'
   currentProfile(): Promise<Profile | null>
   /** Public settings, readable without logging in. */
   getSettings(): Promise<SiteSettings>
   /** Admins only. */
   saveSettings(s: SiteSettings): Promise<void>
-  /** profile is null when the new member has to wait for an admin to approve them. */
-  register(input: RegistrationInput): Promise<{ profile: Profile | null }>
+  /** profile is null when the new member has to wait for an admin to approve them. mail: they were sent an email to confirm their address first. */
+  register(input: RegistrationInput): Promise<{ profile: Profile | null; mail?: boolean }>
+  /** Sends the email "Confirm your email" again. The answer is the same for an address nobody registered. */
+  resendConfirmation(email: string): Promise<void>
   login(email: string, password: string): Promise<Profile>
   /** Ends the login in this browser. everywhere: also in the phone app and every other browser. */
   logout(everywhere?: boolean): Promise<void>

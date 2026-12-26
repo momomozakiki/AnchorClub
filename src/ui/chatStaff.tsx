@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { backend } from '../data/backend'
 import type { Profile } from '../data/types'
-import { alertsLine, CHAT_LIMITS, chatTabs, longEnough, matchText, REPORT_REASONS, STOP_DAYS, type ChatAlerts, type ChatLogLine, type ChatSettings, type ChatTab, type Report, type ReportLine, type StaffGroup, type Stop } from '../domain/chatCare'
+import { alertsLine, fileText, healthLine, CHAT_LIMITS, chatTabs, longEnough, matchText, REPORT_REASONS, STOP_DAYS, type ChatAlerts, type ChatHealth, type ChatTrial, type ChatLogLine, type ChatSettings, type ChatTab, type Report, type ReportLine, type StaffGroup, type Stop } from '../domain/chatCare'
 import { newsDate } from '../domain/news'
 import { inputClass, linkClass, type Msg } from './businessTabs'
 import { Alert, Button, Card } from './kit'
@@ -100,9 +100,10 @@ function OneReport({ id, me, run, busy, setMsg }: PartProps & { id: string }) {
   const load = useCallback(() => backend.chatReport(id), [id])
   const [r, again] = useLoad<Report>(load, setMsg)
   const [name, setName] = useState<string | null>(null)
-  const [asking, setAsking] = useState<'stop' | 'close' | 'wipe' | null>(null)
+  const [asking, setAsking] = useState<'stop' | 'close' | 'wipe' | 'file' | null>(null)
   const act = async (f: () => Promise<unknown>, done: string) => { if (await run(f, done)) { setAsking(null); await again() } }
   if (!r) return <><a href="#admin/chat" className={linkClass}>‹ All reports</a><Loading /></>
+  const reported = r.items?.find((i) => i.id === r.message)
   return (
     <section className="space-y-4">
       <a href="#admin/chat" className={linkClass}>‹ All reports</a>
@@ -123,19 +124,25 @@ function OneReport({ id, me, run, busy, setMsg }: PartProps & { id: string }) {
           <li key={i.id} className={`rounded-2xl border bg-white p-4 text-sm ${i.id === r.message ? 'border-2 border-love-500' : 'border-slate-200'}`}>
             {i.id === r.message && <p className="mb-1 text-xs font-semibold text-love-700">Reported message{r.gone && ', removed from the chat'}</p>}
             <p className="text-xs text-slate-500"><b className="text-slate-800">{i.shown}</b>, {moment(i.at)}</p>
-            <p className="break-words whitespace-pre-line">{i.body}</p>
+            {fileText(i) && <p className="break-words font-medium">{fileText(i)}</p>}
+            {i.body && <p className="break-words whitespace-pre-line">{i.body}</p>}
+            {i.first && <p className="mt-1 break-words whitespace-pre-line italic">Before it was edited: {i.first}</p>}
             <p className={`mt-1 text-xs ${i.match ? 'text-slate-500' : 'font-semibold text-red-700'}`}>{matchText(i.match)}</p>
           </li>
         ))}
       </ul>
+      {reported && fileText(reported) && <Empty>Files are only on the phones. To see or hear this one, open the report in the phone app.</Empty>}
       <div className="flex flex-wrap gap-2">
         {!r.gone && <Button disabled={busy} onClick={() => confirm('Remove this message from the chat on every phone?') && act(() => backend.removeChatMessage(r.message), 'Message removed. Each phone drops it the next time it connects.')}>Remove message</Button>}
+        {reported && fileText(reported) && <Button variant="ghost" className={redButton} disabled={busy} onClick={() => setAsking('file')}>Remove the file everywhere</Button>}
         {r.person && !r.stopped && <Button variant="ghost" className={redButton} disabled={busy} onClick={() => setAsking('stop')}>Stop this person</Button>}
         {r.person && me.isSuperAdmin && <Button variant="ghost" className={redButton} disabled={busy} onClick={() => setAsking('wipe')}>Remove everything they wrote</Button>}
         {!r.closed && <Button variant="ghost" disabled={busy} onClick={() => setAsking('close')}>Close report</Button>}
       </div>
       {asking === 'stop' && <StopForm name={r.shown} busy={busy} onCancel={() => setAsking(null)} onStop={(days, why) => act(() => backend.stopInChat(r.person!, days, why), `${r.shown} can’t write in chat now.`)} />}
       {asking === 'close' && <Words label="What was done?" yes="Close report" busy={busy} onCancel={() => setAsking(null)} onYes={(w) => act(() => backend.closeChatReport(id, w), 'Report closed. Its words are deleted after 90 days.')} />}
+      {asking === 'file' && <Words label="Why remove this file from every phone and every group? This can’t be undone, and nobody can send it again." yes="Remove the file" busy={busy} onCancel={() => setAsking(null)}
+        onYes={(w) => act(() => backend.removeChatFile(r.message, w), 'File removed. Each phone drops it the next time it connects.')} />}
       {asking === 'wipe' && <Words label={`Why remove everything ${r.shown} wrote in the last 12 months, in every group and on every phone? This can’t be undone.`} yes="Remove everything" busy={busy} onCancel={() => setAsking(null)}
         onYes={(w) => act(async () => { await backend.removeAllInChat(r.person!, w) }, `Everything ${r.shown} wrote is removed. Each phone drops it the next time it connects.`)} />}
     </section>
@@ -226,6 +233,8 @@ function Settings({ run, busy, setMsg }: PartProps) {
           onClick={async () => { if ((s.paused || confirm('Pause all chat? Nobody in the club can write until it is turned on again.')) && await run(() => backend.pauseChat(!s.paused), s.paused ? 'Chat is on again.' : 'All chat is paused.')) await again() }}>
           {s.paused ? 'Turn chat on again' : 'Pause all chat'}</Button>
       </Card>
+      <Trial run={run} busy={busy} />
+      <FormerStaff run={run} busy={busy} />
       <Alerts run={run} busy={busy} />
       <form onSubmit={save}><Card className="space-y-4 !p-5">
         <h2 className="text-lg font-semibold">Chat rules and contact</h2>
@@ -237,6 +246,66 @@ function Settings({ run, busy, setMsg }: PartProps) {
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
       </Card></form>
     </section>
+  )
+}
+
+/** What stays on the phone of somebody who leaves the staff. Shows nothing while the database doesn't have it. */
+function FormerStaff({ run, busy }: Pick<PartProps, 'run' | 'busy'>) {
+  const [keep, setKeep] = useState<boolean | null>(null)
+  useEffect(() => { backend.chatStaffKeep().then(setKeep).catch(() => {}) }, [])
+  if (keep === null) return null
+  const turn = async () => {
+    if (!keep && !confirm('Let people who leave the staff keep the club chats they had?')) return
+    let now = keep
+    if (await run(async () => { now = (await backend.chatStaffKeep(!keep)) ?? keep }, keep ? 'From now on these chats go from their phone.' : 'From now on these chats stay on their phone.')) setKeep(now)
+  }
+  return (
+    <Card className="space-y-3 !p-5">
+      <h2 className="text-lg font-semibold">When somebody leaves the staff</h2>
+      <p className="text-sm text-slate-600">{keep ? 'Club chats and one-to-one chats with members stay on their phone. Nothing new reaches them.' : 'Club chats and one-to-one chats with members go from their phone, the next time it connects.'}</p>
+      <Button variant="ghost" disabled={busy} onClick={turn}>{keep ? 'Take them from the phone instead' : 'Let them keep them'}</Button>
+    </Card>
+  )
+}
+
+/** Chat for a trial group first, and whether messages get through. Shows nothing while the database doesn't have it. */
+function Trial({ run, busy }: Pick<PartProps, 'run' | 'busy'>) {
+  const [t, setT] = useState<ChatTrial | null>(null)
+  const [h, setH] = useState<ChatHealth | null>(null)
+  const [no, setNo] = useState('')
+  const load = () => Promise.all([backend.chatTrial().then(setT), backend.chatHealth().then(setH)]).catch(() => {})
+  useEffect(() => { load() }, [])
+  if (!t) return null
+  const line = h && healthLine(h)
+  return (
+    <>
+      <Card className="space-y-3 !p-5">
+        <h2 className="text-lg font-semibold">Trial group</h2>
+        <p className="text-sm text-slate-600">{t.on ? 'Only staff and the members below have chat. For everybody else it looks as if chat were off.' : 'Off: every member with the new app has chat. Turn it on to let a few members try it first.'}</p>
+        <Button variant={t.on ? 'primary' : 'ghost'} disabled={busy}
+          onClick={async () => { if (confirm(t.on ? 'Open chat to every member?' : `Chat only for staff and ${t.people.length} members?`) && await run(() => backend.setChatTrial(!t.on), t.on ? 'Chat is open to everybody.' : 'Chat is only for the trial group.')) await load() }}>
+          {t.on ? 'Open chat to everybody' : 'Only for a trial group'}</Button>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (/^[0-9 ]{1,12}$/.test(no) && await run(() => backend.addToChatTrial(Number(no.replaceAll(' ', ''))), 'Added.')) { setNo(''); await load() } }}>
+          <label className="block text-sm font-medium">Add a member by Earth Card ID No.<input value={no} inputMode="numeric" maxLength={12} placeholder="00000012" onChange={(e) => setNo(e.target.value)} className={`${inputClass} mt-1`} /></label>
+          <Button type="submit" disabled={busy || !no.trim()}>Add</Button>
+        </form>
+        <ul className="divide-y divide-slate-100 text-sm">
+          {t.people.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span>{p.name}{card(p.card)}<span className="block text-xs text-slate-500">{p.app ? 'Has chat on their phone.' : 'Not in the app yet.'}</span></span>
+              <button type="button" className={linkClass} disabled={busy} onClick={async () => { if (await run(() => backend.takeOffChatTrial(p.id), `${p.name} is off the list.`)) await load() }}>Take off</button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {h && line && (
+        <Card className="space-y-2 !p-5">
+          <h2 className="text-lg font-semibold">Do messages get through?</h2>
+          <p className={`text-sm font-medium ${line.good ? 'text-emerald-700' : 'text-red-700'}`}>{line.text}</p>
+          <p className="text-sm text-slate-600">In the last 7 days: {h.sent} messages, {h.phones} phones in use. {h.away ? `${h.away} not opened for more than a week.` : ''}</p>
+        </Card>
+      )}
+    </>
   )
 }
 

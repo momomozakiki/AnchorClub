@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -8,6 +10,11 @@ plugins {
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+// The club's own signing key (docs/first-member-app.md). The file and the key stay on the owner's PC, never in the repository.
+// Without them the build is signed with the debug key and is only good for a test.
+val keyFile = System.getenv("ANCHORCLUB_KEY_PROPERTIES")?.let { File(it) } ?: rootProject.file("key.properties")
+val clubKey = Properties().apply { if (keyFile.exists()) keyFile.inputStream().use { load(it) } }
 
 android {
     namespace = "club.anchorclub.anchorclub_mobile"
@@ -20,7 +27,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "club.anchorclub.anchorclub_mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -34,11 +40,18 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (!clubKey.isEmpty) create("club") {
+            storeFile = keyFile.absoluteFile.parentFile.resolve(clubKey.getProperty("storeFile"))
+            storePassword = clubKey.getProperty("storePassword")
+            keyAlias = clubKey.getProperty("keyAlias")
+            keyPassword = clubKey.getProperty("storePassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (clubKey.isEmpty) "debug" else "club")
         }
     }
 }

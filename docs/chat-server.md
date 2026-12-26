@@ -1,7 +1,7 @@
 # Chat on the server (stage 12)
 
 **What it is:** the part of chat that runs in the database. It passes words from phone to phone, and forgets them when every phone has them.
-**Built and tested on 26 December 2026, not live.** Database step 023. The plan and its rule numbers (R1, F3, D11) are in [chat.md](chat.md). The phone's part is
+**Built and tested on 26 December 2026. Live on the server since that day.** Database step 023. The plan and its rule numbers (R1, F3, D11) are in [chat.md](chat.md). The phone's part is
 [stage 13](chat-phone.md).
 
 ## How it works

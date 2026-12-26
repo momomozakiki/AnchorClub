@@ -2,6 +2,84 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.19.0+20] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one. The iPhone app needs a Mac.
+
+### Added
+- iPhone: chats stay out of iCloud and computer backups, and can be saved while the screen is locked. Alerts through Apple. Nothing of it has run on an
+  iPhone yet: `docs/iphone.md`.
+
+## [0.18.0+19] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Me: "Delete my account". It asks the club. For 7 days the member can take it back. Google Play asks for such a way.
+- `scripts\build_apk.ps1 -Bundle` makes the `.aab` file that Google Play wants, with the same checks as the APK.
+
+### Needs
+- Database step `032_close_account.sql`. Until then the page points to the website.
+
+## [0.17.0+18] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: edit your own message for 15 minutes. Everybody sees "edited". A report shows staff what it said before.
+- Chat: type @ and pick a name. The list of chats shows an @ until that person has read it.
+- Chat: staff pin one message on top of a group. People who are added later see it too.
+
+### Needs
+- Database step `031_chat_more.sql`. Until then nothing new shows.
+
+## [0.16.0+17] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: members write to the club. Before the chat opens the app says that all staff can read it and answer in it.
+- Chat: staff write to one person, from the list or from a name in a group. Members can't write to each other this way.
+- When somebody isn't on the staff any more, the club chats go from their phone, with their photos and the safety copy.
+
+### Needs
+- Database step `030_chat_direct.sql`. Until then the new buttons don't show.
+
+## [0.15.0+16] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: voice messages, 2 minutes at most. Tap the microphone, speak, send. Or stop first and listen.
+- A call, the screen going dark or a crash keeps what was said. It waits in its chat until you send or delete it.
+- Playing: go to any place, 1x, 1.5x and 2x, and a dot until you have played it. Only your phone knows that.
+- Staff listen to a reported voice message inside the report.
+
+### Needs
+- Database step `029_chat_voice.sql`. Until then the microphone doesn't show.
+- The phone asks for the microphone at the first tap on it, never before.
+
+## [0.14.0+15] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: photos and documents. A photo is made smaller and where it was taken is left out. PDF, Word, Excel, PowerPoint and text, 10 MB at most.
+- Each phone keeps one copy of a file, however many chats it is in. "My files" in Chat settings shows them all, with "Erase from this phone".
+- Send on, save or share, and ask again for a file that isn't on this phone.
+- Staff: a picture for a group, a reported file, and "Remove this file everywhere".
+
+### Changed
+- The camera's text on iPhone says that it also takes photos for chat. The app still never asks to look through your photos.
+
+### Needs
+- Database step `028_chat_files.sql`. Until then the button to send a file doesn't show.
+
+## [0.13.0+14] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- "There is a newer app" on Home and in Me, and a page at the start when the club says that a version is too old. That page can always be passed.
+- The app's version and the privacy notice in Me, and the privacy notice at login.
+- The release can be signed with the club's own key (`scripts/make_key.ps1`).
+
+### Needs
+- Works after database step `026_phone_app.sql`. Until then nothing of it shows.
+
 ## [0.12.0+13] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

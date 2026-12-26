@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'access.dart';
+import 'app_version.dart';
 import 'club_api.dart';
 import 'element.dart';
 import 'introductions_api.dart';
@@ -54,6 +55,10 @@ class MemberData extends ChangeNotifier {
   /// Staff only: where they stand with two-step login. Null for members.
   TwoStep? twoStep;
 
+  /// Whether there is a newer app. Asked at the start and then every few hours.
+  AppNews appNews = const AppNews();
+  DateTime? _appAsked;
+
   /// The profile has answered once, or failed to. Until then the app can't know about [mustChangePassword],
   /// so it shows nothing yet. After a failure it opens, and the next refresh asks again.
   bool profileAsked = false;
@@ -75,7 +80,7 @@ class MemberData extends ChangeNotifier {
 
   Future<void> refresh() async {
     final run = ++_run;
-    await Future.wait([_loadMe(run), _loadActivity(run), _loadProfile(run), _loadRewards(run), _loadBusiness(run)]);
+    await Future.wait([_loadMe(run), _loadActivity(run), _loadProfile(run), _loadRewards(run), _loadBusiness(run), _loadAppNews()]);
   }
 
   Future<void> _loadMe(int run) async {
@@ -116,6 +121,18 @@ class MemberData extends ChangeNotifier {
     if (run != _run || r == null) return;
     business = r;
     _tell();
+  }
+
+  Future<void> _loadAppNews() async {
+    final asked = _appAsked, now = DateTime.now();
+    if (asked != null && now.difference(asked).inHours < 6) return;
+    _appAsked = now;
+    try {
+      appNews = await _club.appNews();
+      _tell();
+    } on ClubError {
+      _appAsked = asked; // asked again with the next refresh
+    }
   }
 
   Future<void> _loadProfile(int run) async {

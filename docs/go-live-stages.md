@@ -2,7 +2,13 @@
 
 Takes the live club from database step **020** to **025**, and the website from commit `62c491e` to stages 7, 8 and 12 to 16.
 Rehearsed on 26 December 2026 on a throwaway copy with fake members: `supabase/tests/rehearse_golive_stages.sh`, 38 of 38 checks.
-**Not done yet.** It waits for the owner's yes.
+**Done on 26 December 2026** on anchorclub-sg, after the owner's yes, in this order. After every step the live database was the same as the rehearsed
+copy (functions, columns, row rules, triggers, rights), each file's lines said `OK`, and no row of the members' data or logins had changed.
+The files were fetched by the database itself from this repository, by their exact commit, and run only when their fingerprint was the tested one.
+The website followed with the merge of pull request 38. **Left for the owner:** the two settings of step 7, and a first look at the staff pages.
+
+**The backup** is inside the live project, in the closed schema `backup_2026_12_26_before_021`: every table as it was before 021, and the logins. It holds
+members' details, so remove it when nobody needs it any more: `drop schema backup_2026_12_26_before_021 cascade;`
 
 **The copy is like the live one:** on 26 December 2026 the live database (only read) had the same functions, columns, row rules, triggers, rights,
 permissions and switches as the copy at step 020. Two differences, both harmless: Supabase's own function `rls_auto_enable`, and the list of

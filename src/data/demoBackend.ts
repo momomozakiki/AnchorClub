@@ -12,6 +12,8 @@ import { stockError, topUpError } from '../domain/topups'
 import { demoCompanies, demoCompanyList, type DemoCompany } from './demoCompanies'
 import { demoIntroductions, type DemoBusiness } from './demoIntroductions'
 import { demoChat } from './demoChat'
+import { CLOSE_DAYS, inTheWay, type Closed } from '../domain/closeAccount'
+import { draftProblem, type AppVersion } from '../domain/phoneApp'
 import { demoRewards, demoRewardsData, type DemoRewards } from './demoRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
@@ -41,6 +43,10 @@ interface Db {
   rewardsDesk?: DemoRewards
   /** Introductions and deal records (database step 020). Optional for the same reason. */
   business?: DemoBusiness
+  /** The phone app's newest version (database step 026). Optional for the same reason. */
+  phoneApps?: { site: string | null; versions: AppVersion[] }
+  /** Who asked for their account to be deleted (database step 032). Optional for the same reason. */
+  closings?: { asked: { id: string; at: string; note: string | null }[]; closed: Closed[] }
 }
 
 // v3: the element is the membership tier and promo codes list their elements (database step 015).
@@ -168,12 +174,53 @@ const desk = {
   owner: (db: Db, id: string) => { const u = db.users.find((x) => x.id === id); return u ? { ...strip(u), approved: statusOf(u) === 'approved' } : null },
 }
 
+const closeFrom = (at: string) => new Date(Date.parse(at) + CLOSE_DAYS * 86_400_000).toISOString()
+const closingRows = (db: Db) => (db.closings?.asked ?? []).flatMap((c) => {
+  const u = db.users.find((x) => x.id === c.id), from = closeFrom(c.at)
+  return u ? [{ id: u.id, name: u.name, card: u.memberNo ?? 0, phone: u.phone, note: c.note, asked: c.at, from, ready: from <= now(), points: db.pointBalances?.[u.id] ?? 0, staff: u.isAdmin, code: false }] : []
+})
+
 const noTwoStep = async (): Promise<never> => { throw new Error('There is no two-step login in demo mode.') }
 
 // PURE: a call in the middle of this list would otherwise keep the whole demo in the live build (check.yml looks for it).
 export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
   ...demoCompanies<Db>(desk),
   ...demoChat(),
+  // Mirrors app_newest and the rest of step 026.
+  async phoneApp(platform) { return (await load()).phoneApps?.versions.find((v) => v.platform === platform) ?? null },
+  async phoneApps() { const db = await load(); await need(db, 'features.manage'); return db.phoneApps ?? { site: null, versions: [] } },
+  async savePhoneApp(platform, v) {
+    const db = await load(), by = await need(db, 'features.manage'), all = (db.phoneApps ??= { site: null, versions: [] })
+    const wrong = v && draftProblem(v, all.versions.find((x) => x.platform === platform))
+    if (wrong) throw new Error(wrong)
+    all.versions = all.versions.filter((x) => x.platform !== platform)
+    if (v) all.versions.push({ platform, version: v.version.trim(), build: Number(v.build), link: v.link.trim(), notes: v.notes.trim() || null, print: v.print.trim().toLowerCase() || null, oldest: Number(v.oldest), at: now(), by_email: by.email })
+    save(db)
+  },
+  async saveSiteAddress(site) { const db = await load(); await need(db, 'features.manage'); (db.phoneApps ??= { site: null, versions: [] }).site = site.trim() || null; save(db) },
+  // Mirrors step 032.
+  async myClosing() {
+    const db = await load(), u = await me(db), c = db.closings?.asked.find((x) => x.id === u.id)
+    return { on: db.features?.close_account?.on !== false, asked: c?.at ?? null, from: c ? closeFrom(c.at) : null, points: db.pointBalances?.[u.id] ?? 0, staff: u.isAdmin }
+  },
+  async askClosing(note) {
+    const db = await load(), u = await me(db), c = (db.closings ??= { asked: [], closed: [] })
+    if (u.isAdmin) throw new Error("You are on the club's staff. Ask a Super Admin to take your role away first.")
+    if (!c.asked.some((x) => x.id === u.id)) c.asked.push({ id: u.id, at: now(), note: note.trim() || null })
+    save(db)
+  },
+  async stopClosing() { const db = await load(), u = await me(db); if (db.closings) db.closings.asked = db.closings.asked.filter((x) => x.id !== u.id); save(db) },
+  async closings() { const db = await load(); await need(db, 'members.delete'); return { asked: closingRows(db), closed: db.closings?.closed ?? [] } },
+  async closeAccount(target, card) {
+    const db = await load(), by = await need(db, 'members.delete'), c = closingRows(db).find((x) => x.id === target)
+    if (!c) throw new Error("This member didn't ask, or took it back.")
+    if (card !== c.card) throw new Error("This isn't the Earth Card ID No. of this member.")
+    const why = inTheWay(c, (d) => d.slice(0, 10))
+    if (why) throw new Error(why)
+    db.users = db.users.filter((u) => u.id !== target)
+    db.closings = { asked: db.closings!.asked.filter((x) => x.id !== target), closed: [{ card: c.card, at: now(), by: by.email }, ...db.closings!.closed] }
+    save(db)
+  },
   ...demoRewards<Db>({ ...desk, async passwordFits(db, id, password) { return db.users.find((x) => x.id === id)?.passwordHash === await hash(password) } }),
   ...demoIntroductions<Db>({ ...desk, byCard(db, no) { const u = db.users.find((x) => x.memberNo === no); return u ? desk.owner(db, u.id) : null } }),
   // Demo logins have no second step: the site finds none and shows nothing of it.
@@ -211,6 +258,7 @@ export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
     save(db)
     return { profile: null } // waits for an admin, like the real site
   },
+  async resendConfirmation() { /* the demo sends no emails */ },
   async login(email, password) {
     const db = await load()
     const u = db.users.find((x) => x.email === email.trim().toLowerCase())

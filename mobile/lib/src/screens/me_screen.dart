@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../access.dart';
 import '../app_scope.dart';
+import '../app_version.dart';
 import '../cards/card_designs.dart';
 import '../chat/chat_hub.dart';
 import '../display_name.dart';
@@ -12,6 +13,8 @@ import '../server_message.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_parts.dart';
+import 'close_account_screen.dart';
+import 'update_screen.dart';
 
 /// The Me tab: who is signed in, and their settings in sections.
 class MeScreen extends StatelessWidget {
@@ -201,6 +204,25 @@ class MeScreen extends StatelessWidget {
               title: 'Log out everywhere',
               subtitle: 'For a lost phone',
               onTap: () => _everywhere(context)),
+          MenuRow(
+              key: const Key('close-account'),
+              icon: Icons.person_remove_outlined,
+              title: 'Delete my account',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CloseAccountScreen(page: data.appNews.page('delete-account'))))),
+        ]),
+        ..._section('About', [
+          MenuRow(
+              key: const Key('privacy'),
+              icon: Icons.privacy_tip_outlined,
+              title: 'Privacy notice',
+              onTap: () => openSite(context, data.appNews.page('privacy'))),
+          MenuRow(
+              key: const Key('app-version'),
+              icon: Icons.system_update_outlined,
+              title: 'App version',
+              subtitle: data.appNews.version == null ? null : 'Version ${data.appNews.version} is ready. Tap to get it.',
+              value: appVersion,
+              onTap: data.appNews.version == null ? null : () => openSite(context, data.appNews.page('app'))),
         ]),
         const SizedBox(height: 10),
         SoftCard.list(

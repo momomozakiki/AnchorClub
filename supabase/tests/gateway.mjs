@@ -1,9 +1,9 @@
 // One address for a throwaway local project, as Supabase gives a real one: /auth/v1, /rest/v1, /functions/v1 (and /realtime/v1).
-// Only for tests on this computer.   node supabase/tests/gateway.mjs <port>   with AUTH_PORT, REST_PORT, FN_PORT, RT_PORT
+// Only for tests on this computer.   node supabase/tests/gateway.mjs <port>   with AUTH_PORT, REST_PORT, FN_PORT, RT_PORT, STORE_PORT
 import http from 'node:http'
 import net from 'node:net'
 
-const to = { '/auth/v1': process.env.AUTH_PORT, '/rest/v1': process.env.REST_PORT, '/functions/v1/admin-reset-password': process.env.FN_PORT, '/functions/v1': process.env.FN_PORT, '/realtime/v1': process.env.RT_PORT }
+const to = { '/auth/v1': process.env.AUTH_PORT, '/rest/v1': process.env.REST_PORT, '/functions/v1/admin-reset-password': process.env.FN_PORT, '/functions/v1': process.env.FN_PORT, '/realtime/v1': process.env.RT_PORT, '/storage/v1': process.env.STORE_PORT }
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*, authorization, apikey, content-type, x-client-info, prefer, accept-profile, content-profile, x-supabase-api-version, x-region, range', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }
 const route = (url) => Object.keys(to).find((p) => to[p] && (url.startsWith(p + '/') || url === p || url.startsWith(p + '?')))
 http.createServer((req, res) => {

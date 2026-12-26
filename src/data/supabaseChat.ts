@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ChatAlerts, ChatCareBackend, ChatLogLine, ChatSettings, Report, ReportLine, StaffGroup, Stop } from '../domain/chatCare'
+import type { ChatAlerts, ChatCareBackend, ChatHealth, ChatLogLine, ChatSettings, Report, ReportLine, StaffGroup, Stop, ChatTrial } from '../domain/chatCare'
 import { Refusal } from '../domain/requestKey'
 import { askPoints } from './supabaseRewards'
 
@@ -22,6 +22,7 @@ export function supabaseChat(sb: SupabaseClient): ChatCareBackend {
     async chatReporter(id) { const r = await must('chat_report_name', { id }); return { name: r.name as string, card: r.card as number | null } },
     async closeChatReport(id, outcome) { await must('chat_report_close', { id, outcome }) },
     async removeChatMessage(id) { await must('chat_message_remove', { id }) },
+    async removeChatFile(message, reason) { await must('chat_file_remove', { message, reason, never: true }) },
     async chatStops() { return ((await askPoints(sb, 'chat_stops_list'))?.stops ?? null) as Stop[] | null },
     async stopInChat(person, days, reason) { await must('chat_stop', { person, days, reason }) },
     async letWriteAgain(person) { await must('chat_unstop', { person }) },
@@ -40,6 +41,15 @@ export function supabaseChat(sb: SupabaseClient): ChatCareBackend {
       if (error || typeof data?.ready !== 'boolean') throw new Error('The sender isn\'t there yet, or can\'t be reached. How to set it up: docs/chat-alerts.md')
       return data as { ready: boolean; trouble: string | null }
     },
+    async chatTrial() { return (await askPoints(sb, 'chat_trial_get')) as unknown as ChatTrial | null },
+    async chatStaffKeep(keep) {
+      if (keep === undefined) return ((await askPoints(sb, 'chat_staff_keep', {}))?.keep ?? null) as boolean | null
+      return (await must('chat_staff_keep', { keep })).keep as boolean
+    },
+    async setChatTrial(on) { await must('chat_trial_set', { turn_on: on }) },
+    async addToChatTrial(card) { return (await must('chat_trial_add', { card })).name as string },
+    async takeOffChatTrial(person) { await must('chat_trial_remove', { person }) },
+    async chatHealth() { return (await askPoints(sb, 'chat_health')) as unknown as ChatHealth | null },
     async chatLog(before) { return ((await askPoints(sb, 'chat_log_list', { before: before ?? null }))?.log ?? null) as ChatLogLine[] | null },
   }
 }

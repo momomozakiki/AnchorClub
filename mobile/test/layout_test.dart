@@ -56,7 +56,7 @@ void main() {
       }
 
       await visit('home', ['send', 'receive', 'news', 'see-all']);
-      await visit('me', ['change-name', 'card-design', 'history', 'pin', 'log-out', if (role != 'member') 'admin']);
+      await visit('me', ['change-name', 'card-design', 'history', 'pin', if (role != 'member') 'admin', 'log-out']);
       await visit('topUp', role == 'member' ? ['make'] : ['topup-choose', if (role == 'admin') ...['ask-stock', 'topup-own']]);
       handle.dispose();
     });

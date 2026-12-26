@@ -58,8 +58,12 @@ def finish():
 
 class Person:
     def __init__(self, email, name, flags=""):
-        s, r = http("POST", AUTH + "/signup", {"email": email, "password": PW,
-                                               "data": {"name": name, "phone": "+65 8111 1111", "nationality": "SG", "consent": True}})
+        # On a busy computer Supabase's own sign-up gives up now and then, sometimes after the account was made.
+        for _ in range(5):
+            r = http("POST", AUTH + "/signup", {"email": email, "password": PW, "data": {"name": name, "phone": "+65 8111 1111", "nationality": "SG", "consent": True}})[1]
+            if "user" not in r: r = http("POST", AUTH + "/token?grant_type=password", {"email": email, "password": PW})[1]
+            if "user" in r: break
+            time.sleep(1)
         self.id, self.token = r["user"]["id"], r["access_token"]
         sql("-c", f"update public.profiles set status = 'approved' where id = '{self.id}'")
         for f in flags.split():

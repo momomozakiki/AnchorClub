@@ -110,6 +110,25 @@ class ChatListScreen extends StatelessWidget {
         if (hub.rules != null && s.state == ChatState.open)
           NoticeCard('Before you write, read the chat rules.',
               textKey: const Key('chat-rules'), icon: Icons.menu_book_outlined, action: 'Read them', onAction: () => _open(context, const ChatRulesScreen())),
+        if (hub.talkOn && !hub.rights.staff && !hub.groups.any((g) => g.sort == 'club' && g.isIn))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: OutlinedButton.icon(
+                key: const Key('write-club'),
+                icon: const Icon(Icons.support_agent),
+                label: const Text('Write to the club'),
+                onPressed: () async {
+                  if (await askFirst(context, title: 'Write to the club?', text: '$clubReads The other members can\'t.', yes: 'Open the chat', red: false) && context.mounted) {
+                    await openTalk(context, hub, 'chat_club', const {});
+                  }
+                }),
+          ),
+        if (hub.mayWriteToOne)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: OutlinedButton.icon(
+                key: const Key('write-one'), icon: const Icon(Icons.chat_outlined), label: const Text('Write to one person'), onPressed: () => _open(context, const ChatOneScreen())),
+          ),
         if (hub.rights.openGroups)
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
@@ -144,6 +163,8 @@ class ChatListScreen extends StatelessWidget {
       'left' => 'You left',
       'removed' => 'You were removed',
       'over' => 'Gone',
+      _ when g.sort == 'club' && g.withId != hub.me => 'Club chat',
+      _ when g.sort == 'direct' => 'One to one',
       _ when g.who == 'staff' => 'Only staff write',
       _ => null,
     };
@@ -161,7 +182,7 @@ class ChatListScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(border: first ? null : const Border(top: BorderSide(color: AppColors.line))),
           child: Row(children: [
-            GroupPic(g.name, g.colour),
+            ChatPic(g, hub.me),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -175,6 +196,7 @@ class ChatListScreen extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (g.newest != null) Text(chatWhen(g.newest!.at), style: const TextStyle(fontSize: 12, color: AppColors.mute)),
               const SizedBox(height: 4),
+              if (unread > 0 && g.named) Text('@', semanticsLabel: 'You are mentioned', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
               if (unread > 0) Badge(label: Text('$unread', semanticsLabel: '$unread unread'), backgroundColor: AppColors.red),
             ]),
           ]),

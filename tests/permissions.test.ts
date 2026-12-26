@@ -10,11 +10,13 @@ const sql018 = readFileSync(new URL('../supabase/migrations/018_member_companies
 const sql019 = readFileSync(new URL('../supabase/migrations/019_club_rewards.sql', import.meta.url), 'utf8')
 const sql020 = readFileSync(new URL('../supabase/migrations/020_introductions_deals.sql', import.meta.url), 'utf8')
 const sql023 = readFileSync(new URL('../supabase/migrations/023_chat.sql', import.meta.url), 'utf8')
+const sql030 = readFileSync(new URL('../supabase/migrations/030_chat_direct.sql', import.meta.url), 'utf8')
+const sql032 = readFileSync(new URL('../supabase/migrations/032_close_account.sql', import.meta.url), 'utf8')
 const sql024 = readFileSync(new URL('../supabase/migrations/024_chat_care.sql', import.meta.url), 'utf8')
 const removed015 = [...(sql015.match(/delete from public\.permission_keys where key in \(([^)]*)\)/)?.[1] ?? '').matchAll(/'([a-z_.]+)'/g)].map((m) => m[1])
 const relabel015 = new Map([...sql015.matchAll(/update public\.permission_keys set label = '((?:[^']|'')*)'\s+where key = '([a-z_.]+)'/g)]
   .map((m) => [m[2], m[1].replace(/''/g, "'")] as const))
-const rows = [...(sql + sql017 + sql018 + sql019 + sql020 + sql023 + sql024).matchAll(/\('([a-z_]+\.[a-z_]+)',\s*'([a-z]+)',\s*'((?:[^']|'')*)',\s*(\d+),\s*(true|false),\s*(true|false),\s*(true|false)\)/g)]
+const rows = [...(sql + sql017 + sql018 + sql019 + sql020 + sql023 + sql024 + sql030 + sql032).matchAll(/\('([a-z_]+\.[a-z_]+)',\s*'([a-z]+)',\s*'((?:[^']|'')*)',\s*(\d+),\s*(true|false),\s*(true|false),\s*(true|false)\)/g)]
   .map((m) => ({ key: m[1], group: m[2], label: m[3].replace(/''/g, "'"), sort: Number(m[4]), sa: m[5] === 'true', admin: m[6] === 'true', member: m[7] === 'true' }))
   .sort((a, b) => a.sort - b.sort)
   // Database step 015 removes two permissions and rewords three; apply its statements to the list.
@@ -22,10 +24,10 @@ const rows = [...(sql + sql017 + sql018 + sql019 + sql020 + sql023 + sql024).mat
   .map((r) => ({ ...r, label: relabel015.get(r.key) ?? r.label }))
 
 describe('permission list', () => {
-  test('has 44 permissions, the same as database steps 014, 015, 017 to 020, 023 and 024, in the same order', () => {
+  test('has 46 permissions, the same as database steps 014, 015, 017 to 020, 023, 024, 030 and 032, in the same order', () => {
     expect(removed015).toEqual(['members.set_tier', 'settings.membership_points'])
     expect(relabel015.size).toBe(3)
-    expect(rows.length).toBe(44)
+    expect(rows.length).toBe(46)
     expect(PERMISSIONS.map((p) => p.key)).toEqual(rows.map((r) => r.key))
   })
   test('same groups, labels and defaults as the database', () => {
@@ -38,7 +40,7 @@ describe('permission list', () => {
 
 describe('locks and roles', () => {
   test('the Developer has everything', () => {
-    expect(defaultPermissions('developer').length).toBe(44)
+    expect(defaultPermissions('developer').length).toBe(46)
     expect(lockOf('developer', 'points.create')).toBe(true)
   })
   test('only the Developer and Super Admins create points or open Permissions', () => {

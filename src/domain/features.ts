@@ -29,6 +29,7 @@ export const FEATURES: { key: string; label: string; about: string; permission: 
   { key: 'introductions', label: 'Introductions', about: "Nobody can start an introduction or say yes to one. Members who have met still see each other's details.", permission: 'introductions.use' },
   { key: 'deal_records', label: 'Deal records', about: "Members can't record new deals. Old records are kept and can still be confirmed or corrected.", permission: 'deals.use' },
   { key: 'chat', label: 'Chat', about: 'Nobody can write or receive messages. Chats stay on the phones, and waiting messages wait up to 30 days.', permission: 'chat.use' },
+  { key: 'chat_direct', label: 'Club chat and one to one', about: "Members can't write to the club, and staff can't write to one person. Group chats go on.", permission: 'chat.direct' },
 ]
 
 /** The feature a permission belongs to, or null when no switch turns it off. */

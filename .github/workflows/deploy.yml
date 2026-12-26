@@ -27,7 +27,11 @@ jobs:
           cache: npm
       - run: npm ci
       # Settings come from .env.production (public values only).
+      # MOVED_TO: only after the move to an own address (docs/own-address.md). Then every page here points to the new one.
+      # Repo -> Settings -> Secrets and variables -> Actions -> Variables. Without it nothing changes.
       - run: npm run build
+        env:
+          VITE_MOVED_TO: ${{ vars.MOVED_TO }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

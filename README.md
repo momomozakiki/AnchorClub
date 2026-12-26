@@ -147,8 +147,9 @@ for member companies and their services (see `docs/member-companies.md`), then `
 then `021_safety_fixes.sql` for the safety fixes (see `docs/safety-fixes.md`), then `022_two_step_login.sql` for two-step login for staff
 (see `docs/two-step-login.md`; locked out? `supabase/rescue/`), then `023_chat.sql` for chat on the server (see `docs/chat-server.md`),
 then `024_chat_care.sql` for reports, stops and the chat rules (see `docs/chat-care.md`), then `025_chat_alerts.sql` for "New message" on closed phones
-(see `docs/chat-alerts.md`). The order, the checks
-and the way back: `docs/go-live-features.md` for 017 to 020, `docs/go-live-stages.md` for 021 to 025.
+(see `docs/chat-alerts.md`), then `026_phone_app.sql` for the phone app page and its update notice (see `docs/first-member-app.md`), then `027_chat_trial.sql`
+for chat's trial group (see `docs/chat-trial.md`), then `028_chat_files.sql` for photos and documents in chat (see `docs/chat-files.md`), then `029_chat_voice.sql` for voice messages (see `docs/chat-voice.md`), then `030_chat_direct.sql` for the club chat and one to one (see `docs/chat-direct.md`), then `031_chat_more.sql` for editing, names and the pinned message (see `docs/chat-more.md`), then `032_close_account.sql` for asking for an account to be deleted (see `docs/close-account.md`). The order, the checks
+and the way back: `docs/go-live-features.md` for 017 to 020, `docs/go-live-stages.md` for 021 to 025, `docs/go-live-chat-files.md` for 026 to 032.
 
 ## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`
@@ -198,8 +199,8 @@ ideas and the script that drew them are in `docs/brand/news-logo-ideas/`.
 The website's icon (browser tab, phone home screen) is the phone app's logo, Earth and heart anchor: `public/anchorclub-icon.svg`
 and the PNG sizes beside it. When it changes, give the files new names, or browsers go on showing the old one.
 
-## Chat (planned, not built)
-A group chat for members is planned, with chats and files kept on each person's phone. Agents and developers: read
+## Chat
+A group chat for members in the phone app, with chats and files kept on each person's phone. Agents and developers: read
 [docs/chat.md](docs/chat.md) first for the decisions, rules, data, flows, voice messages and security.
 When each part is built: [docs/roadmap.md](docs/roadmap.md).
 [docs/chat/](docs/chat/README.md) has the decisions, checks, test programs, weak points and sources behind it.

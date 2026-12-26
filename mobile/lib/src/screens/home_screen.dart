@@ -8,6 +8,7 @@ import '../member_data.dart';
 import '../my_card.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'update_screen.dart';
 
 /// The Home tab: the Earth Card, up to four tiles, Member companies, introductions and rewards (none for a feature that is turned off) and the latest activity.
 class HomeScreen extends StatelessWidget {
@@ -64,6 +65,9 @@ class HomeScreen extends StatelessWidget {
             if (data.problem != null)
               NoticeCard('These figures may be old. ${data.problem}',
                   icon: Icons.cloud_off_outlined, action: 'Refresh', onAction: data.refresh),
+            if (data.appNews.version case final version?)
+              NoticeCard('There is a newer app, version $version. $keepChatsNote',
+                  textKey: const Key('new-app'), icon: Icons.system_update_outlined, action: 'Get it', onAction: () => openSite(context, data.appNews.page('app'))),
             if (access.blocked != null)
               NoticeCard(access.blocked!, textKey: const Key('why-not'))
             else if (!access.pinSet)

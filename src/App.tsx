@@ -3,14 +3,18 @@ import { config, isDemoMode } from './config'
 import { backend } from './data/backend'
 import { resetDemoData } from './data/demoBackend'
 import type { Profile } from './data/types'
-import { Button } from './ui/kit'
+import { Alert, Button, Card } from './ui/kit'
 import { BottomNav, MobileTopBar, SideNav, type MyRewards } from './ui/nav'
 import { Account, AdminClients, AdminPromos, AdminSettings, Home, Login, Privacy, ProfilePage, Register, SetNewPassword } from './ui/pages'
+import { EMAIL_LINK_TEXT, openedWith } from './domain/emailLink'
+import { movedLink } from './domain/moved'
 import { whatsappLink } from './domain/whatsapp'
 import { hasUnseenNews, lastSeenNews, markNewsSeen } from './domain/news'
 import { NewsPage } from './ui/news'
 import { ChatStaffPage } from './ui/chatStaff'
 import { FeaturesPage } from './ui/featuresPage'
+import { PhoneAppPage, PhoneAppSettings } from './ui/phoneApp'
+import { ClosingsPage, DeleteAccountPage } from './ui/closeAccount'
 import { CompaniesPage } from './ui/companies'
 import { DealsPage } from './ui/deals'
 import { IntroductionsPage } from './ui/introductions'
@@ -26,7 +30,26 @@ import { can, isStaff, settingsKeys, type PermissionKey } from './domain/permiss
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
 const currentPath = () => '/' + window.location.hash.replace(/^#\/?/, '')
 
+/** The website's old address after a move: says where it is now, and goes there by itself after a moment. */
+function Moved({ to }: { to: string }) {
+  useEffect(() => { const t = setTimeout(() => window.location.replace(to), 6000); return () => clearTimeout(t) }, [to])
+  return (
+    <main className="mx-auto max-w-md px-4 py-16">
+      <Card className="space-y-4 text-center">
+        <h1 className="text-2xl font-bold">{config.brandName} has moved</h1>
+        <p className="text-sm text-slate-600">Our website has a new address. Your account and your points are the same. Log in once more there, and save the new address.</p>
+        <a href={to} className="block rounded-lg bg-brand-600 px-4 py-2 font-medium break-all text-white hover:bg-brand-700">{new URL(to).host}</a>
+      </Card>
+    </main>
+  )
+}
+
 export default function App() {
+  const moved = movedLink(config.movedTo, window.location)
+  return moved ? <Moved to={moved} /> : <Site />
+}
+
+function Site() {
   const [path, setPath] = useState(currentPath())
   const [me, setMe] = useState<Profile | null>(null)
   const [ready, setReady] = useState(false)
@@ -80,6 +103,11 @@ export default function App() {
   const askReports = useCallback(() => { if (can(me, 'chat.moderate')) backend.chatReportsOpen().then(setReports).catch(() => {}); else setReports(0) }, [me])
   useEffect(askReports, [askReports, path])
 
+  // The link to the phone app shows only when there is one to get.
+  const [hasApp, setHasApp] = useState(false)
+  const askApp = useCallback(() => { backend.phoneApp('android').then((a) => setHasApp(!!a)).catch(() => {}) }, [])
+  useEffect(askApp, [askApp])
+
   const go = useCallback((p: string) => { window.location.hash = p.replace(/^\//, '') }, [])
   const logout = async (everywhere = false) => { await backend.logout(everywhere); setMe(null); setLoginPassword(null); setCode(null); go('/') }
   const onLogin = (p: Profile, password: string) => { setMe(p); setLoginPassword(p.mustChangePassword ? password : null) }
@@ -92,11 +120,17 @@ export default function App() {
   // After a switch: this person's own menu follows at once. Others see it when they next open the site.
   const reloadMe = useCallback(async () => { const p = await backend.currentProfile().catch(() => null); if (p) setMe(p); return p }, [])
 
+  // What the link in an email brought. Shown once, above whatever page opens; the address is an ordinary one again after the next click.
+  const [mail, setMail] = useState(openedWith)
+  useEffect(() => { if (mail && (me || path === '/login' || path === '/register')) setMail(null) }, [mail, me, path])
+
   let page
   if (!ready) page = <p className="text-slate-500">Loading…</p>
   else if (path === '/register') page = <Register go={go} onAuth={setMe} waNumber={waNumber} />
   else if (path === '/login') page = <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/privacy') page = <Privacy />
+  else if (path === '/delete-account') page = <DeleteAccountPage key={me?.id} me={me} waNumber={waNumber} />
+  else if (path === '/app') page = <PhoneAppPage />
   else if (path === '/account') page = me ? (seesOffers(me) ? <Account key={me.id + me.membershipType} me={me} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/news') page = me ? (opensNews(me) ? <NewsPage me={me} onSeen={onNewsSeen} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/companies' || path.startsWith('/companies/')) page = me ? (opensCompanies(me) ? <CompaniesPage me={me} path={path} waiting={waiting} business={business} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
@@ -107,10 +141,12 @@ export default function App() {
   else if (path === '/rewards' || path.startsWith('/rewards/')) page = me ? <RewardsPage key={me.id} me={me} path={path} onChanged={askMine} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/profile') page = me ? <ProfilePage me={me} onLogoutEverywhere={() => logout(true)} onTwoStepChanged={reloadMe} onTwoStepAsk={() => setCode('now')} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = allowed(['clients.view'], me && <AdminClients me={me} />)
+  else if (path === '/admin/deletions') page = allowed(['members.delete'], <ClosingsPage />)
   else if (path === '/admin/promos') page = allowed(['promos.manage'], me && <AdminPromos me={me} />)
   else if (path === '/admin/chat' || path.startsWith('/admin/chat/')) page = allowed(['chat.moderate', 'chat.settings', 'chat.open_groups'], me && <ChatStaffPage key={me.id} me={me} path={path} onChanged={askReports} />)
   else if (path === '/admin/settings') page = allowed(settingsKeys, me && <AdminSettings me={me} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
   else if (path === '/admin/features') page = allowed(['features.manage'], <FeaturesPage onChanged={reloadMe} />)
+  else if (path === '/admin/phone-app') page = allowed(['features.manage'], <PhoneAppSettings onChanged={askApp} />)
   else if (path === '/admin/reasons') page = allowed(['points.reasons'], <ReasonsPage />)
   else if (path === '/admin/two-step') page = allowed(['permissions.manage'], <TwoStepPage />)
   else if (path === '/admin/permissions') page = allowed(['permissions.manage'], <PermissionsPage />)
@@ -125,6 +161,7 @@ export default function App() {
   const footer = (
     <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
       © {new Date().getFullYear()} {config.brandName} · <a href="#privacy" className="underline">Privacy</a> ·{' '}
+      {hasApp && <><a href="#app" className="underline">Phone app</a> ·{' '}</>}
       <a href={whatsappLink(waNumber)} target="_blank" rel="noopener" className="underline">Message us on WhatsApp</a>
     </footer>
   )
@@ -183,7 +220,7 @@ export default function App() {
           </div>
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">{page}</main>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">{mail && <div className="mb-6"><Alert kind={mail === 'confirmed' ? 'success' : 'info'}>{EMAIL_LINK_TEXT[mail]}</Alert></div>}{page}</main>
       {footer}
     </div>
   )

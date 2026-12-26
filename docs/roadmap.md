@@ -4,8 +4,10 @@
 an open legal question gets a switch and never blocks the rest, and Google Play and iPhone are last. Rules and details stay in their own files, and this
 page links to them. If another file gives a different order, this one wins.
 
-- **Built, not live:** stages 7, 8 and 12 to 16, on the owner's word of 26 December 2026. All are in one pull request from `claude/stage-16-chat-alerts`.
-  They go live together, after the owner's one yes: [go-live-stages.md](go-live-stages.md).
+- **Live since 26 December 2026:** stages 7, 8 and 12 to 16 on the database and the website: [go-live-stages.md](go-live-stages.md). The app's parts come
+  with the next APK, so members see no chat yet.
+- **Built since then, not live:** stages 10, 11 and 17 to 22, and 23 as far as it goes without a Mac. The order and the way back:
+  [go-live-chat-files.md](go-live-chat-files.md). It waits for the owner's yes.
 - **You** means the owner. Things only you can do are in [For the owner](#for-the-owner). They don't stop the building.
 - **Item numbers** (1 to 83) are listed under [Every item](#every-item).
 - **Google Play and every fee:** [google-play/](google-play/README.md).
@@ -14,29 +16,29 @@ page links to them. If another file gives a different order, this one wins.
 
 | Stage | Goes live after | State |
 |---|---|---|
-| [1. Check what is live](#stage-1-check-what-is-live) | Nothing | Mostly done: Singapore is at step 020. A password reset is not tried |
+| [1. Check what is live](#stage-1-check-what-is-live) | Nothing | Mostly done: Singapore is at step 025. A password reset is not tried |
 | [2. New look merged](#stage-2-new-look-merged) | 1 | **Merged on 26 December 2026.** The phone test between two phones is left |
 | [3. On/off switches](#stage-3-onoff-switches) | 2 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [4. Member companies and their services](#stage-4-member-companies-and-their-services) | 3 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [5. Club rewards and partner offers](#stage-5-club-rewards-and-partner-offers) | 4 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [6. Introductions and deal records](#stage-6-introductions-and-deal-records) | 3, 4 | **Live since 26 December 2026.** The app's part comes with the next APK |
-| [7. Safety fixes](#stage-7-safety-fixes) | 2 | **Built and tested,** not live |
-| [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | **Built and tested,** not live |
-| [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app and pausing the old project are left |
-| [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | Cloudflare is connected and follows `main`, as a test address. The own address and email are left |
-| [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | Not started |
-| [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Built and tested,** not live |
+| [7. Safety fixes](#stage-7-safety-fixes) | 2 | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app on the phones, and pausing the old project (from 1 January 2027), are left |
+| [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | **Everything that code can do is built.** Cloudflare follows `main`, as a test address. Buying the address and the email account are yours |
+| [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | **Built.** The APK, and trying it on real phones, are left |
+| [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Live since 26 December 2026** |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
 | [14. Chat screens](#stage-14-chat-screens) | 13 | **Built and tested,** not on a real phone |
-| [15. Care and control](#stage-15-care-and-control) | 14 | **Built and tested,** not live |
-| [16. Alerts](#stage-16-alerts) | 14 | **Built and tested** up to Google, not live. Needs your Firebase project |
-| [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | Not started |
-| [18. Photos and documents](#stage-18-photos-and-documents) | 17 | Not started |
-| [19. Voice messages](#stage-19-voice-messages) | 18 | Not started |
-| [20. Club chat and one to one](#stage-20-club-chat-and-one-to-one) | 17, owner's answer | Not started |
-| [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | Not started |
-| [22. Google Play](#stage-22-google-play) | 11 | Not started |
-| [23. iPhone app](#stage-23-iphone-app) | 16, 17, 19 | Not started. Last of all |
+| [15. Care and control](#stage-15-care-and-control) | 14 | **Live since 26 December 2026.** The app's part comes with the next APK |
+| [16. Alerts](#stage-16-alerts) | 14 | **The server's part is live since 26 December 2026.** Needs your Firebase project and the next APK |
+| [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | **Built.** The trial group is left |
+| [18. Photos and documents](#stage-18-photos-and-documents) | 17 | **Built**, not live |
+| [19. Voice messages](#stage-19-voice-messages) | 18 | **Built**, not live |
+| [20. Club chat and one to one](#stage-20-club-chat-and-one-to-one) | 17, owner's answer | **Built**, not live |
+| [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | **Built**, not live |
+| [22. Google Play](#stage-22-google-play) | 11 | **Prepared.** Account deletion is built, not live. The account and sending it are yours |
+| [23. iPhone app](#stage-23-iphone-app) | 16, 17, 19 | **Prepared in the code.** It can only be built on a Mac |
 
 **Assumed, not confirmed by the owner:** chat comes **after** the first member version. If it should come before, stages 12 to 17 move up and 11 follows them.
 
@@ -49,18 +51,27 @@ Nothing here stops the building. Newest first.
 
 | What | For |
 |---|---|
-| Ask for the newest APK (0.7.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
+| Say yes or not yet to [the go-live of stages 10, 11 and 17 to 23](go-live-chat-files.md) | 10, 11, 17 to 23 |
+| Three choices made for you, which you can change: the [file limits](chat-files.md), the [voice limits](chat-voice.md), and that chats with members [go from the phone of somebody who leaves staff](chat-direct.md) | 18, 19, 20 |
+| Try on two real phones: photo from the picker and the camera, a document, a voice message, a call during a recording, erase and full removal | 18, 19 |
+| Google Play, only when you want it: the account, US$25 once ([start here](google-play/README.md)) | 22 |
+| iPhone, only when you want it: Apple's account, US$99 a year, and a Mac or a build service ([what](iphone.md#what-only-you-can-do)) | 23 |
+| Before members get the app: turn on chat's trial group and add about 5 members. After 2 weeks open chat to everybody ([how](chat-trial.md#what-you-do)) | 17 |
+| Make the signing key and keep two copies, before the first member gets the app. Then the paid database plan with the leaked-password check ([list](first-member-app.md#the-owners-list)) | 11 |
+| Ask for the newest APK (0.19.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
 | Try the new features on the live website with your TEST members: list a company, introduce two members, record a deal | 4, 5, 6 |
 | After go-live: set up two-step login on your Profile page, keep the recovery codes away from the phone, then say whether all staff must use it ([how](two-step-login.md#what-you-do)) | 8 |
 | With the chat's first APK: force-stop the app right after Send and while messages come in, restart the phone, install an update over it. Every message must be there, once | 13 |
 | On the website, under **Chat > Settings**: read the chat rules, write whom members ask about chat. Under Permissions: who handles reports | 15 |
 | Make a Firebase project and give its two files ([how](chat-alerts.md#what-you-do)). Then try: app closed, a message comes, "New message" shows | 16 |
 | Open each part of the website's Chat page once on a computer and a phone. No real browser was at hand while building | 15 |
+| In Supabase: Authentication > Multi-Factor must show TOTP enabled; Realtime > Settings: turn **Allow public access** off ([how](go-live-stages.md)) | 8, 12 |
 | Choose which switches stay on before real members join | 3 to 6 |
 | Say when the backup inside the live project can go ([how](go-live-features.md)). It holds members' details | - |
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
 | Try one password reset on the website | 1 |
-| Say yes to pause the old Ireland project after a quiet week | 9 |
+| From 1 January 2027: look whether the old Ireland project was quiet for a week, then pause it ([how](singapore-move.md#pausing-the-old-project)) | 9 |
+| Decide in whose name the web address is, buy it, and make an email sender account ([every step](own-address.md#what-you-do)) | 10 |
 | The items in [Things with waiting time](#things-with-waiting-time) | 10, 11, 22, 23 |
 
 ## Asked for or promised, but missing today
@@ -71,7 +82,6 @@ Found by reading the documents against the code on 26 December 2026. The feature
 |---|---|---|---|
 | 20 | A member with a temporary password can still move points by calling the database directly | live until step 021 is run | 7, built |
 | 63 | The WhatsApp alert for a new sign-up is off | `.env.production`: `VITE_FORMSPREE_FORM_ID` is empty | 1, needs your Formspree account |
-| 5 | The privacy page says "Template for a demo" | `src/ui/pages.tsx` | 11 |
 
 ## The stages
 
@@ -137,7 +147,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Done on 26 December 2026:** the accounts were copied, the website uses Singapore, and the owner logged in ("Login ok and work"):
   [singapore-move.md](singapore-move.md).
 - **Never copy from Ireland again.** It would replace what was saved in Singapore.
-- **Left:** the new app on the phones (older ones still use Ireland); one password reset; pausing the old project after a quiet week, on your yes.
+- **Left:** the new app on the phones (older ones still use Ireland); one password reset; pausing the old project after a quiet week, on your yes:
+  [the check and the steps](singapore-move.md#pausing-the-old-project). Read on 26 December 2026: last used on 25 December, so the week ends on 1 January 2027.
 - **Proof:** nobody has logged in to Ireland for a week, and it is paused.
 
 #### Stage 10: Own web address, new website host, email
@@ -146,7 +157,9 @@ Found by reading the documents against the code on 26 December 2026. The feature
   publishes to GitHub Pages (the live address) and to https://anchorclub.kbsim2004.workers.dev (a test address). Steps: [cloudflare-hosting.md](cloudflare-hosting.md).
 - **Can be done earlier:** part B of the guide, the tests on that address. **Careful:** it uses the real
   database, so anything saved there is really saved. Part C, the switch-over, waits for this stage.
-- **You:** buy or name the domain; do part B; say yes to the switch-over.
+- **Built** on `claude/stage-10-address-email`: the page for the old address, confirming an email, and every step: [own-address.md](own-address.md).
+  CAPTCHA (26) is left out: it would lock the phone app out.
+- **You:** buy or name the domain; do part B; say yes to the switch-over. All steps in order: [own-address.md](own-address.md#what-you-do).
 - **Before you buy the domain:** check that its nameservers (the setting that says who runs the address) can be moved to
   Cloudflare. The prepared setup needs that. If they can't, the guide names another Cloudflare product that works.
 - **Proof:** the site and its headers show on the new address; a real confirmation email arrives.
@@ -155,7 +168,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 #### Stage 11: First member version on Android
 - **Goal:** Android members use the app from an APK file: points, News, Offers and the features of stages 4 to 6. **In it:** 27 to 29, 56, 62. **First:** 7 to 10, and the privacy notice (5).
 - **Before it:** look at [the switches with an open point](feature-switches.md#look-at-these-before-real-members-join).
-- **You:** keep two copies of the signing key; pick about 5 people to try it first; say yes to the paid database plan.
+- **Built** on `claude/stage-11-first-member-app`, on top of stage 10: [first-member-app.md](first-member-app.md). Database step 026.
+- **You:** make the signing key and keep two copies; pick about 5 people to try it first; say yes to the paid database plan.
 - **Proof:** one backup is put back on a test copy and the points add up; a second version installs over the first and
   stays logged in; it installs by file on a normal phone in Singapore.
 - **Why here:** changing the key later means removing the app, and with chat that would erase chats.
@@ -203,7 +217,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 #### Stage 17: Chat opens to Android members
 - **Goal:** the first real chat. **In it:** 69. The new bar and Top up tile (39) come by themselves with chat's switch.
 - **First:** 10 to 16. The adviser's answer to item 4 decides when its switch is turned on for members.
-- **You:** approve the live database steps; one trial group for 2 weeks, then everyone.
+- **Built** on `claude/stage-17-chat-trial`, on top of stage 11: [chat-trial.md](chat-trial.md), database step 027. Chat's own steps are live since 26 December.
+- **You:** one trial group for 2 weeks, then everyone ([how](chat-trial.md#what-you-do)).
 - **Proof:** a backup exists before the live steps; all six weak points closed; every guard in section 11 passes for words;
   the trial group loses no message.
 - **Why here:** a release is its own step, so it can be stopped. iPhone members aren't in chat yet.
@@ -214,22 +229,30 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Proof:** six chats bring one file, one copy; P4 to P7, R5, R8 and R9 by test; full removal reaches every online phone; an
   upgrade from every released version keeps all chats.
 - **Why here:** voice is a kind of file, so files come first.
+- **Built** on `claude/stage-18-photos-documents-vcbuyx`, on top of stage 17: [chat-files.md](chat-files.md), database step 028, app 0.14.0. The proof
+  is done on computers; real phones are left.
 
 #### Stage 19: Voice messages
 - **Goal:** voice up to 2 minutes. **In it:** 47, 48, 71. **First:** 18. **You:** answer 48; listen to the sound.
 - **Proof:** a call at every second of a recording; plays between Android phones, also from the middle; the
   same upgrade test as 18.
 - **Why here:** split from files, as its risks are different (microphone, calls). Between Android and iPhone it is tried in stage 23.
+- **Built** on `claude/stage-19-voice-messages`, on top of stage 18: [chat-voice.md](chat-voice.md), database step 029, app 0.15.0. Real phones are left:
+  how it sounds, a real call, the microphone.
 
 #### Stage 20: Club chat and one to one
 - **Goal:** a member can write to the club. **In it:** 49. **First:** 17. **You:** may staff phones keep these chats after a person leaves staff?
 - **Proof:** the member is told that all staff receive it; an unticked box is refused by the database.
 - **Why here:** it needs your answer, and groups should run well first.
+- **Built** on `claude/stage-20-club-chat`, on top of stage 19: [chat-direct.md](chat-direct.md), database step 030, app 0.16.0. Real phones are left.
+- **Your question has the safer answer until you say otherwise:** these chats go from the phone of somebody who isn't staff any more. The website has
+  the other choice, under Chat > Settings.
 
 #### Stage 21: Edit, mentions, pinned message
 - **Goal:** comfort. **In it:** 50. **First:** 17. **You:** nothing.
 - **Proof:** an edit reaches a phone that was away; the same upgrade test as 18.
 - **Why here:** nice to have, so last of chat.
+- **Built** on `claude/stage-21-edit-mentions`, on top of stage 20: [chat-more.md](chat-more.md), database step 031, app 0.17.0. Real phones are left.
 
 ### Part E: The stores
 #### Stage 22: Google Play
@@ -238,12 +261,15 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Proof:** a phone with the APK version updates from Google Play without removing the app.
 - **Why here:** the owner's order, so that it can't block anything. Members use the APK until then. With chat in the app, Google also asks for terms,
   reporting and blocking (42).
+- **Built** on `claude/stage-22-google-play`, on top of stage 21: asking for an account to be deleted ([close-account.md](close-account.md)), database step 032,
+  app 0.18.0; the bundle Google wants; [draft answers for the forms](google-play/4-forms.md); [the store page with pictures](google-play/5-store-page.md).
 
 #### Stage 23: iPhone app
 - **Goal:** iPhone members join. **In it:** 44, 70. **First:** 16, 17, 19.
 - **You:** an Apple account (US$99 a year), an iPhone to test on, and a Mac or a paid build service.
 - **Proof:** the tests of 13 and 16 pass on an iPhone, also with the screen locked; phone backup leaves the chat folder out.
 - **Why here:** last of all, because Apple charges for it. Voice between Android and iPhone is tried here.
+- **Prepared** on `claude/stage-23-iphone`, on top of stage 22: [iphone.md](iphone.md), app 0.19.0. Checked without a Mac, never run on an iPhone.
 
 ## Things with waiting time
 
@@ -316,7 +342,8 @@ order by member_no;
 - 023 has the tables `chats` and `chat_*`, and its own last lines: [chat-server.md](chat-server.md#putting-it-live).
 - 024 has the table `chat_reports`, and its own last lines: [chat-care.md](chat-care.md#putting-it-live).
 - 025 has the table `chat_alerts`, and its own last lines: [chat-alerts.md](chat-alerts.md#putting-it-live).
-- **Next free database step: 026** (checked on every branch). Each stage takes the next free number when it is built.
+- 026 to 032 each end with their own lines too: [go-live-chat-files.md](go-live-chat-files.md#the-order).
+- **Next free database step: 033** (checked on every branch). Each stage takes the next free number when it is built.
 
 ## Chat flows and rules, by stage
 
@@ -376,7 +403,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 2 | Lawyer: member to member transfers | `points-transfers.md:35-39` | open. Blocks nothing: it has a switch | - | 11 |
 | 3 | Lawyer: money for top-ups | `topups.md:66` | open | - | any time |
 | 4 | Adviser: chat, kept files, voices, illegal content | `chat.md:365` | open | - | any time, before 17 |
-| 5 | Privacy notice is still marked "Template" | `README.md:200`, `security-check:137`, `src/ui/pages.tsx:961` | open | - | 11 |
+| 5 | Privacy notice is still marked "Template" | `README.md:200`, `security-check:137`, `src/ui/pages.tsx:961` | **done**: rewritten to what the website, app and chat do | - | 11 |
 | 6 | Go-live cost and handover plan: compare with this list | `README.md:3` | open | you | any time |
 | 7 | Which database steps are live | `topups.md:68-83`, `README.md:125-140` | **done** 26 Dec 2026: up to 020 | - | 1 |
 | 8 | Run what is missing of 014, 015, 016 and go-live 2 and 3. **Go-live 1 is optional: it deletes every account but two** | `topups.md:71-83`, `README.md:136-140` | **done** 26 Dec 2026, in Singapore | 7 | 1 |
@@ -395,16 +422,16 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 21 | Weak point 6: login in the key store, Android backup off | `weak-points.md:13` | **built**, app 0.8.0 | - | 7 |
 | 22 | Two-step login for admins | `security-check:56-57`, `topups.md:58`, `weak-points.md:15` | **built** in 022, app 0.9.0 | 8 | 8 |
 | 23 | Region and project | `chat.md:364` | **decided** | 1, 8 | 9 |
-| 24 | Weak point 5: own web address and security headers | `weak-points.md:12`, `security-check:114-119` | open | 1 | 10 |
-| 25 | Confirm email, with a real sender | `security-check:68-69` | open | 24 | 10 |
-| 26 | CAPTCHA on sign-up | `security-check:69-70,136` | open, optional | 24 | 10 |
-| 27 | Own signing key, with a safe copy | earlier APK plan `:158`, `build.gradle.kts:34`, `mobile/README.md:33` | open | 1 | 11 |
+| 24 | Weak point 5: own web address and security headers | `weak-points.md:12`, `security-check:114-119` | headers done, address open | 1 | 10 |
+| 25 | Confirm email, with a real sender | `security-check:68-69` | **built**, waits for the sender | 24 | 10 |
+| 26 | CAPTCHA on sign-up | `security-check:69-70,136` | **left out**: Supabase then refuses every login without it, the phone app's too | 24 | 10 |
+| 27 | Own signing key, with a safe copy | earlier APK plan `:158`, `build.gradle.kts:34`, `mobile/README.md:33` | **built**: `mobile/scripts/make_key.ps1`; the owner runs it | 1 | 11 |
 | 28 | How Android members install the app | `chat.md:361` | **decided:** APK first | - | 11 |
-| 29 | "Please update" notice in the app | new: an APK has no store to update it | open | - | 11 |
-| 30 | Google Play | the owner, 25 Dec 2026 | open | 1, 5, 27 | 22 |
-| 31 | A way to ask for account deletion (none exists) | new: Google's rules | open | - | 22 |
+| 29 | "Please update" notice in the app | new: an APK has no store to update it | **built**, step 026, app 0.13.0 | - | 11 |
+| 30 | Google Play | the owner, 25 Dec 2026 | **prepared**; the account is yours | 1, 5, 27 | 22 |
+| 31 | A way to ask for account deletion | new: Google's rules | **built** in 032, app 0.18.0 | - | 22 |
 | 32 | Test project for chat | `chat.md:329-330` | **done**, on a throwaway local one | 23 | 12 |
-| 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | **4 built** in 023 and 024; 1 comes in 20 | 8 | 12 |
+| 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | **built** in 023, 024 and 030 | 8 | 12 |
 | 34 | Weak point 1: chat's own speed counter | `weak-points.md:8` | **built** in 023 | - | 12 |
 | 35 | Server tables and passing on, R rules | `chat.md:141-185` | **built** in 023 | 32, 33 | 12 |
 | 36 | Phone's store for words, P rules | `chat.md:64-139` | **built** | - | 13 |
@@ -415,13 +442,13 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 41 | Reports, stop, pause, log, staff web pages | `chat.md:258-262,239` | **built** in 024 | 35 | 15 |
 | 42 | Member blocks a member; terms before the first message | `chat.md:328`, no flow for either | **built** in 024: [chat-care.md](chat-care.md) | - | 15 |
 | 43 | Alerts | `chat.md:325,328` | **built** in 025, Android only | 1 | 16 |
-| 44 | iPhone app. Never built; needs a Mac and an Apple account | `chat.md:361`, `mobile/ios/` | open | 1 | 23 |
-| 45 | Photos, documents, My files, F7 | `chat.md:218-239,264` | decided | 15 | 18 |
-| 46 | File limits, "Erase from this phone", 10 KB preview | `chat.md:101,229-236` | suggested | - | 18 |
-| 47 | Voice messages, 2 minutes | `chat.md:187-216` | decided | 45 | 19 |
-| 48 | Voice limits; `record` and `just_audio` | `chat.md:194,212` | suggested | - | 19 |
-| 49 | Club chat, one to one | `chat.md:326,363` | open | you | 20 |
-| 50 | Edit, mentions, pinned message | `chat.md:326`, `other-apps.md:16` | decided | - | 21 |
+| 44 | iPhone app. Never built; needs a Mac and an Apple account | `chat.md:361`, `mobile/ios/` | **prepared**: [iphone.md](iphone.md) | 1 | 23 |
+| 45 | Photos, documents, My files, F7 | `chat.md:218-239,264` | **built** | 15 | 18 |
+| 46 | File limits, "Erase from this phone", 10 KB preview | `chat.md:101,229-236` | **built** with the suggested numbers, until you answer | - | 18 |
+| 47 | Voice messages, 2 minutes | `chat.md:187-216` | **built** | 45 | 19 |
+| 48 | Voice limits; `record` and `just_audio` | `chat.md:194,212` | **built** with the suggested numbers, until you answer | - | 19 |
+| 49 | Club chat, one to one | `chat.md:326,363` | **built** in 030 | you | 20 |
+| 50 | Edit, mentions, pinned message | `chat.md:326`, `other-apps.md:16` | **built** in 031 | - | 21 |
 | 51 | Google Drive backup; iCloud question | `chat.md:347-359`, `backup-later.md` | decided as later | 18 | Later |
 | 52 | End-to-end encryption | `chat.md:362` | open | - | Later |
 | 53 | Reactions, polls, search, PIN warning, "typing" | `other-apps.md:23-24` | open | - | Later |
@@ -433,7 +460,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 59 | Points inside a chat | `other-apps.md:24` | open | 2 | Not planned until a lawyer says yes |
 | 60 | Words kept on the server | `checks.md:103` | dropped | - | Not planned |
 | 61 | Move the website off GitHub Pages. Its rules don't allow running an online business or handling passwords, and our site has a login | new; `README.md:13,64-69`; [cloudflare-hosting.md](cloudflare-hosting.md) | connected as a test address | 24 | 10 |
-| 62 | Paid database plan with automatic backups. The free plan has none and pauses after a quiet week | new; `README.md:182` | open | 23, you (US$25 a month) | 11 |
+| 62 | Paid database plan with automatic backups. The free plan has none and pauses after a quiet week | new; `README.md:182` | open; a backup of your own is built and [was put back in a test](first-member-app.md#a-backup-of-your-own) | 23, you (US$25 a month) | 11 |
 | 63 | The WhatsApp alert for a new sign-up is off: the Formspree id is empty | new; `.env.production`, `src/data/notify.ts:11`, `README.md:5,15` | open | you | 1 |
 | 64 | Each Super Admin sets a points PIN | `topups.md:79` | open | 8 | 1 |
 | 65 | Old copy of removed logins (`backup_2026_12_19`), if it exists | go-live 1, lines 9-12 | open | you | 9 |
@@ -441,8 +468,8 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 67 | App lock, "Log out everywhere" in the app, speed goals | `chat.md:301,315-318` | **built**. Speed measured on a computer, not on a phone | 36 | 14 |
 | 68 | Published contact, asked for by the stores | `chat.md:328-329` | **built**: you write it on the website, under Chat > Settings | you | 15 |
 | 69 | Put chat's database steps, functions and staff pages live | new: no stage had it | open | 32 to 35, 41 | 17 |
-| 70 | How iPhone members install the app | `chat.md:361` | open | 44 | 23 |
-| 71 | Statement on recorded sound | `chat.md:329` | open | 4 | 19 |
+| 70 | How iPhone members install the app | `chat.md:361` | **decided:** from the App Store. Until then the website on the home screen | 44 | 23 |
+| 71 | Statement on recorded sound | `chat.md:329` | **built**: a line in the website's privacy notice | 4 | 19 |
 | 72 | On/off switch for each feature | the owner, 26 Dec 2026 | **live** 26 Dec 2026 | 14 | 3 |
 | 73 | Member companies and their services: a list in the website and the app, checked by staff | the owner, 26 Dec 2026; club guide | **live** 26 Dec 2026 | 72 | 4 |
 | 74 | Club rewards: swap points for something from the club. Used points are cancelled | club guide | **live** 26 Dec 2026 | 72 | 5 |

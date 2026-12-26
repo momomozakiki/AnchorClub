@@ -15,12 +15,12 @@ What Google asks for, and where AnchorClub stands. The app checked is the test b
 
 | Google asks for | Today | How to fix it | Who | Stage |
 |---|---|---|---|---|
-| The app signed with our own key | Signed with a test key | Make one key, keep two safe copies, use it from the first member version on | Claude makes it, you keep it | [11](../roadmap.md#stage-11-first-member-version-on-android) |
-| An [app bundle](https://developer.android.com/guide/app-bundle) (`.aab` file) | The build script makes an APK only | Add the bundle to the script | Claude | 22 |
-| A [privacy policy](https://support.google.com/googleplay/android-developer/answer/9859455) on a public web page, **and** a link to it inside the app | The website's page still says "Template". The app has no link | An adviser checks the words. Then change the page and add the link | You and an adviser, then Claude | 11, 22 |
-| A login for Google's reviewer | None | Make one approved test member with a few points. Write how to log in and what to try | Claude, you approve | 22 |
-| The store page: icon, banner, pictures, words | Only the icon picture exists | Make them from the real app | Claude, you approve | 22 |
-| The forms | None filled in | [Step 5](2-step-by-step.md#step-5-fill-in-the-forms) | You, with Claude's draft answers | 22 |
+| The app signed with our own key | The script is ready (`mobile/scripts/make_key.ps1`) | Run it once on your PC, keep two safe copies | You | [11](../roadmap.md#stage-11-first-member-version-on-android) |
+| An [app bundle](https://developer.android.com/guide/app-bundle) (`.aab` file) | Done: the build script makes it with `-Bundle`. Not tried on a PC yet | - | - | 22 |
+| A [privacy policy](https://support.google.com/googleplay/android-developer/answer/9859455) on a public web page, **and** a link to it inside the app | Done in stage 11: the page `#privacy`, and a link in the app at login and in Me | An adviser may check the words | - | 11 |
+| A login for Google's reviewer | The text is ready: [4-forms.md](4-forms.md#sign-in-details-for-the-reviewer) | Make the test member on the website | You | 22 |
+| The store page: icon, banner, pictures, words | Ready: [5-store-page.md](5-store-page.md) | Look at it | You | 22 |
+| The forms | Draft answers are ready: [4-forms.md](4-forms.md) | [Step 5](2-step-by-step.md#step-5-fill-in-the-forms) | You | 22 |
 
 ## Not certain
 
@@ -28,7 +28,7 @@ What Google asks for, and where AnchorClub stands. The app checked is the test b
 |---|---|---|
 | **Do points sent between members count as a money transfer?** | Every app must fill in the [financial features form](https://support.google.com/googleplay/android-developer/answer/13849271). It lists reward points, and also money transfer. It doesn't say where our case belongs | Ask the lawyer first. Declare the points honestly, and explain: not bought with money, no cash out |
 | **Must we use a company account?** | A company account is [required for financial products and services](https://support.google.com/googleplay/android-developer/answer/13634885). Loyalty points aren't mentioned | A company account is the safe choice |
-| **Must members be able to ask for deletion?** | [The rule](https://support.google.com/googleplay/android-developer/answer/13327111) is for apps where people make an account, or that send them outside to make one. Ours only has a login | Make a simple web page to ask for deletion anyway |
+| **Must members be able to ask for deletion?** | [The rule](https://support.google.com/googleplay/android-developer/answer/13327111) is for apps where people make an account, or that send them outside to make one. Ours only has a login | Built in stage 22: a page on the website and one in the app ([close-account.md](../close-account.md)) |
 | **Does the News page count as a news app?** | Not confirmed | Answer honestly if the form asks: club news only |
 
 ## Company or personal account

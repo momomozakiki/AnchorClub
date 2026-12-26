@@ -4,11 +4,15 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'chat_store.dart';
+import 'phone_folder.dart';
 
 /// Where a member's chats are on this phone, and the key that opens them: the files in the app's own folder, the key in the phone's
 /// key store (Android Keystore, iPhone Keychain). The key never leaves the phone.
 class ChatBox {
-  const ChatBox({this.keys = _keys, this.folder = getApplicationSupportDirectory});
+  const ChatBox({this.keys = _keys, this.folder = getApplicationSupportDirectory, this.hide = keepOutOfBackups});
+
+  /// Leaves a folder out of the phone's backups.
+  final Future<void> Function(String folder) hide;
 
   final FlutterSecureStorage keys;
 
@@ -29,6 +33,7 @@ class ChatBox {
   /// updates. They are set aside, not deleted, and chat starts empty.
   Future<({ChatStore store, bool lost, ChatStore Function() reopen})> open(String member) async {
     final dir = await _dir(member);
+    await hide(dir.parent.path);
     var key = await _read(member);
     var lost = false;
     if (key == null) {

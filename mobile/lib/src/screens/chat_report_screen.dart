@@ -1,15 +1,22 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
+import '../chat/adts.dart';
 import '../chat/chat_api.dart';
 import '../chat/chat_hub.dart';
 import '../chat/chat_store.dart';
 import '../chat/chat_words.dart';
+import '../chat/file_kinds.dart';
 import '../format.dart';
 import '../server_message.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'chat_file_screens.dart';
 import 'chat_parts.dart';
+import 'chat_voice_parts.dart';
 
 /// A member reports a message (docs/chat.md, F6): why, a few words if they like, and what is sent along.
 class ChatReportForm extends StatefulWidget {
@@ -43,6 +50,10 @@ class _ChatReportFormState extends State<ChatReportForm> {
     final ok = await tell(
         context, hub.sync!.act('chat_report', {'id': _id, 'chat': m.chat, 'message': m.id, 'reason': _reason, 'note': _note.text, 'items': items}),
         done: 'Thank you. The club looks at it.');
+    if (ok && m.isFile) {
+      final problem = await hub.sync!.files.report(_id, m.id);
+      if (problem != null && mounted) showMessage(context, 'Your report went out, without the file. $problem');
+    }
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) Navigator.pop(context);
@@ -58,12 +69,14 @@ class _ChatReportFormState extends State<ChatReportForm> {
             SoftCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(p?.name ?? 'Former member', style: const TextStyle(fontWeight: FontWeight.w800)),
-                Text(m?.words ?? ''),
+                if (m?.isFile == true) Text(fileLine(m!), style: const TextStyle(fontWeight: FontWeight.w700)),
+                if ((m?.words ?? '').isNotEmpty) Text(m!.words!),
               ]),
             ),
             Text(
                 'This message${around == 0 ? '' : ' and $around around it'} go${around == 0 ? 'es' : ''} to '
-                '${p?.staff == true ? 'a Super Admin only, because it is about staff' : 'the staff'}. ${p?.name ?? 'The person'} isn\'t told who reported.'),
+                '${p?.staff == true ? 'a Super Admin only, because it is about staff' : 'the staff'}. ${p?.name ?? 'The person'} isn\'t told who reported.'
+                '${m?.isFile != true ? '' : hub.store!.file(m!.id)?.here == true ? ' The file goes along.' : ' The file isn\'t on this phone, so it doesn\'t go along.'}'),
             const CardHeading('Why?'),
             SoftCard.list(
               child: RadioGroup<String>(
@@ -187,6 +200,22 @@ class _ChatReportScreenState extends State<ChatReportScreen> with _Ask {
   (String, Map<String, dynamic>) get question => ('chat_report_open', {'id': widget.id});
   String? _reporter;
 
+  /// The reported voice message. It plays only here and isn't kept.
+  File? _voice;
+
+  @override
+  void dispose() {
+    final f = _voice;
+    if (f != null) {
+      unawaited(_hub?.player.stop());
+      if (f.existsSync()) f.deleteSync();
+    }
+    super.dispose();
+  }
+
+  ChatHub? _hub;
+  bool get _isVoice => ((answer?['items'] as List?) ?? const []).any((i) => i is Map && i['id'] == answer!['message'] && i['kind'] == 'voice');
+
   Future<void> _name(ChatHub hub) async {
     if (!await askFirst(context, title: 'See who reported?', text: 'It is noted that you looked.', yes: 'Show name', red: false) || !mounted) return;
     try {
@@ -198,8 +227,24 @@ class _ChatReportScreenState extends State<ChatReportScreen> with _Ask {
     }
   }
 
+  /// The club's copy, only for this report. It is shown and not kept.
+  Future<void> _show(ChatHub hub) async {
+    final r = await hub.sync!.files.reported(widget.id);
+    if (!mounted) return;
+    final bytes = r.bytes, type = bytes == null ? null : typeOf(bytes);
+    if (type == null) return showMessage(context, r.problem ?? 'This kind of file can\'t be shown.');
+    if (type.startsWith('audio/')) {
+      _hub = hub;
+      setState(() => _voice = hub.store!.aside(type, bytes!));
+    } else if (type.startsWith('image/')) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatPictureScreen('Reported photo', bytes!)));
+    } else {
+      await tell(context, hub.phoneFiles.show(hub.store!.aside(type, bytes!), type));
+    }
+  }
+
   Future<void> _close(ChatHub hub) async {
-    final words = await showDialog<String>(context: context, builder: (_) => const _CloseDialog());
+    final words = await showDialog<String>(context: context, builder: (_) => _CloseDialog(voice: _isVoice));
     if (words == null || !mounted) return;
     if (await tell(context, hub.sync!.act('chat_report_close', {'id': widget.id, 'outcome': words}), done: 'Report closed.') && mounted) Navigator.pop(context);
   }
@@ -245,6 +290,15 @@ class _ChatReportScreenState extends State<ChatReportScreen> with _Ask {
                           }
                         },
                         child: const Text('Remove message')),
+                  if (((r['items'] as List?) ?? const []).any((i) => i is Map && i['id'] == r['message'] && fileKinds.contains(i['kind'])))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: OutlinedButton(
+                          key: const Key('report-file-remove'),
+                          style: OutlinedButton.styleFrom(foregroundColor: AppColors.red),
+                          onPressed: () => removeFile(context, hub, r['message'] as String),
+                          child: const Text('Remove this file everywhere')),
+                    ),
                   const SizedBox(height: 10),
                   if (r['person'] != null && stopped == null)
                     OutlinedButton(
@@ -263,7 +317,16 @@ class _ChatReportScreenState extends State<ChatReportScreen> with _Ask {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (it) Padding(padding: const EdgeInsets.only(bottom: 6), child: Tag(gone ? 'Reported message, removed' : 'Reported message', icon: Icons.flag)),
           Text('${i['shown']}, ${_moment(i['at'] as int)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-          Text('${i['body']}'),
+          if (fileKinds.contains(i['kind'])) ...[
+            Text(i['kind'] == 'voice' ? 'Voice message' : '${i['type']}'.startsWith('image/') ? 'Photo' : saveName(i['name'] as String?, '${i['type']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            if (it && _voice != null)
+              VoiceRow(AppScope.chatOf(context), 'report-${widget.id}', _voice!, soundOf(_voice!.readAsBytesSync()).length, ink: AppColors.navy)
+            else if (it)
+              TextButton.icon(key: const Key('report-file'), icon: Icon(i['kind'] == 'voice' ? Icons.play_arrow : Icons.visibility_outlined), label: Text(i['kind'] == 'voice' ? 'Listen to it' : 'Show the file'), onPressed: () => _show(AppScope.chatOf(context))),
+          ],
+          if ('${i['body'] ?? ''}'.isNotEmpty) Text('${i['body']}'),
+          if (i['first'] is String)
+            Padding(padding: const EdgeInsets.only(top: 6), child: Text('Before it was edited: ${i['first']}', style: const TextStyle(fontStyle: FontStyle.italic))),
           const SizedBox(height: 4),
           Text(switch (i['match']) { true => 'These are the words that were sent.', false => 'NOT the words that were sent.', _ => 'It can\'t be checked whether these words were sent.' },
               style: TextStyle(fontSize: 12, fontWeight: i['match'] == true ? FontWeight.w400 : FontWeight.w700, color: i['match'] == true ? AppColors.mute : AppColors.red)),
@@ -272,7 +335,10 @@ class _ChatReportScreenState extends State<ChatReportScreen> with _Ask {
 }
 
 class _CloseDialog extends StatefulWidget {
-  const _CloseDialog();
+  const _CloseDialog({this.voice = false});
+
+  /// Nobody can read a voice message, so the report says in words what was heard.
+  final bool voice;
 
   @override
   State<_CloseDialog> createState() => _CloseDialogState();
@@ -292,7 +358,11 @@ class _CloseDialogState extends State<_CloseDialog> {
         scrollable: true,
         title: const Text('Close this report?'),
         content: TextField(
-            key: const Key('close-words'), controller: _words, maxLength: 200, autofocus: true, decoration: const InputDecoration(labelText: 'What was done?', hintText: 'For example: talked to them')),
+            key: const Key('close-words'),
+            controller: _words,
+            maxLength: 200,
+            autofocus: true,
+            decoration: InputDecoration(labelText: widget.voice ? 'What was heard, and what was done?' : 'What was done?', hintText: widget.voice ? 'For example: shouting. Talked to them' : 'For example: talked to them')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(key: const Key('close-yes'), onPressed: () => Navigator.pop(context, _words.text), child: const Text('Close report')),

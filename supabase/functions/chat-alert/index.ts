@@ -98,6 +98,11 @@ async function tell(a: Account, token: string, x: Alert): Promise<{ how: How; tr
         data: { chat: x.chat },
         // tag: a second alert of the same group takes the place of the first. After a day it isn't worth showing any more.
         android: { priority: 'HIGH', ttl: '86400s', notification: { channel_id: 'messages', tag: x.chat } },
+        // The same for iPhones, through Apple.
+        apns: {
+          headers: { 'apns-priority': '10', 'apns-expiration': String(Math.floor(Date.now() / 1000) + 86_400), 'apns-collapse-id': x.chat },
+          payload: { aps: { sound: 'default', 'thread-id': x.chat } },
+        },
       } }),
     })
     if (r.ok) { await r.body?.cancel(); return { how: 'sent' } }

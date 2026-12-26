@@ -9,6 +9,10 @@ export const config = {
   youtube: { name: 'LPJ365', handle: '@LPJ365', channelId: 'UCqP31Vwgu9bQijlrq-TjuYg' },
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL as string | undefined,
   supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined,
+  /** Only for tests, which have no browser. */
+  siteAddress: undefined as string | undefined,
+  /** Set only where the old address is built, after a move: every page there then points to the new one (docs/own-address.md). */
+  movedTo: import.meta.env.VITE_MOVED_TO as string | undefined,
   formspreeFormId: import.meta.env.VITE_FORMSPREE_FORM_ID as string | undefined,
 }
 

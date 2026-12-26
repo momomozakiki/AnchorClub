@@ -372,7 +372,7 @@ true, so that it can be added without a rebuild. The reasons are in [chat/backup
 2. Everything marked [suggested], when its turn comes.
 3. How members install the app on iPhone. Android is decided: an APK file first, then [Google Play](google-play/README.md).
 4. End-to-end encryption: not designed. It hides waiting messages from whoever runs the server and makes a second phone harder.
-5. Before the club chat: every staff phone keeps the club chats, also after that person stops being staff.
+5. Before the club chat: every staff phone keeps the club chats, also after that person stops being staff. (Built the safer way: they go. A setting changes it: [chat-direct.md](chat-direct.md).)
 6. For the client's adviser: "never delete" on staff phones, recorded voices, and illegal content, under Singapore's and Malaysia's privacy laws.
 
 ## 14. How to work on this

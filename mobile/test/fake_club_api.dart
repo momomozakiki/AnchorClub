@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anchorclub_mobile/src/app_version.dart';
 import 'package:anchorclub_mobile/src/club_api.dart';
 import 'package:anchorclub_mobile/src/element.dart';
 import 'package:anchorclub_mobile/src/two_step.dart';
@@ -15,9 +16,14 @@ class FakeClubApi implements ClubApi {
   String? cardDesign;
   bool mustChangePassword = false;
   TwoStep? twoStep;
+  AppNews news026 = const AppNews();
 
   /// The recovery code that is accepted. It leaves them to set two-step login up again.
   String recoveryCode = 'ABCD-2345';
+
+  /// Asking for the account to be deleted.
+  AccountClosing closing = (on: true, asked: null, from: null, points: 0, staff: false);
+  String? closingNote;
 
   /// Every call fails with this message while it is set.
   String? failure;
@@ -31,6 +37,25 @@ class FakeClubApi implements ClubApi {
   void _call(String name) {
     calls.add(name);
     if (failure != null) throw ClubError(failure!);
+  }
+
+  @override
+  Future<AccountClosing> accountClosing() async {
+    _call('accountClosing');
+    return closing;
+  }
+
+  @override
+  Future<AccountClosing> askAccountClosing(String note) async {
+    _call('askAccountClosing');
+    closingNote = note;
+    return closing = (on: closing.on, asked: DateTime.now(), from: DateTime.now().add(const Duration(days: 7)), points: closing.points, staff: closing.staff);
+  }
+
+  @override
+  Future<AccountClosing> stopAccountClosing() async {
+    _call('stopAccountClosing');
+    return closing = (on: closing.on, asked: null, from: null, points: closing.points, staff: closing.staff);
   }
 
   @override
@@ -63,6 +88,9 @@ class FakeClubApi implements ClubApi {
     _call('myProfile');
     return (element: element, displayName: displayName, cardDesign: cardDesign, mustChangePassword: mustChangePassword, twoStep: twoStep);
   }
+
+  @override
+  Future<AppNews> appNews() async => news026;
 
   @override
   Future<void> recoverTwoStep(String code) async {

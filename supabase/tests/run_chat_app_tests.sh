@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The phone app's own chat code, and the website's staff pages for chat, against one throwaway project on this computer, with Supabase's own live signals.
+# The phone app's own chat code, and the website's staff pages for chat, against one throwaway project on this computer, with Supabase's own live signals
+# and its own storage for photos and documents.
 #
 #   needs: Docker on Linux, psql, Python 3, Node, bun and flutter. Takes about 30 seconds.
 #   usage: supabase/tests/run_chat_app_tests.sh
@@ -8,12 +9,13 @@ cd "$(dirname "$0")/../.."
 command -v flutter > /dev/null || { echo "NOT TESTED: flutter isn't on this computer's path"; exit 1; }
 . supabase/tests/local_project.sh
 trap '[ -z "${GATE:-}" ] || kill "$GATE" 2> /dev/null || true; stop_realtime ac_capp; stop_project ac_capp' EXIT
-export RT_PORT=53018 RT_HOST=realtime-dev.localhost GATE_PORT=53019
+export RT_PORT=53018 RT_HOST=realtime-dev.localhost GATE_PORT=53019 STORE_PORT=53021
 stop_realtime ac_capp
 start_project ac_capp 55443 59986 53020 "${CUT:-}"
 start_realtime ac_capp
-# The policy for live signals needs their tables, which came with the program just now.
-sql -U postgres -1 -f supabase/migrations/023_chat.sql > /dev/null
+start_storage ac_capp
+# The rules for live signals and for the files' place need tables, which came with these programs just now. So the chat steps run once more.
+for f in supabase/migrations/02[3-9]_*.sql supabase/migrations/03*.sql; do [ ! -f "$f" ] || sql -U postgres -1 -f "$f" > /dev/null; done
 python3 - <<'PY'
 import sys; sys.path.insert(0, "supabase/tests")
 from local_project import Person

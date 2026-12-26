@@ -20,7 +20,7 @@ export interface ReportLine {
   /** For "Show more". */
   cursor: string
 }
-export interface ReportItem { id: string; by: string | null; body: string; match: boolean | null; at: number; shown: string; registered: string | null }
+export interface ReportItem { id: string; by: string | null; body: string; match: boolean | null; at: number; shown: string; registered: string | null; kind?: string; type?: string; name?: string | null; first?: string }
 export interface Report extends Omit<ReportLine, 'late' | 'same' | 'cursor'> {
   note: string | null; message: string
   /** Null when the account is gone. */
@@ -44,6 +44,16 @@ export function alertsLine(a: ChatAlerts): string {
   const phones = a.phones === 1 ? '1 phone has' : `${a.phones} phones have`
   return a.trouble && (a.trouble_at ?? 0) > (a.sent ?? 0) ? `The last alert didn't go out. ${a.trouble}` : `Working. ${phones} them turned on.`
 }
+/** Who has chat while it is only for a trial group (database step 027). app: the app with chat is on their phone. */
+export interface ChatTrial { on: boolean; people: { id: string; name: string; card: number | null; since: number; by: string | null; app: boolean }[] }
+/** Counts only: does chat lose anything? */
+export interface ChatHealth { phones: number; away: number; sent: number; waiting: number; late: number; soon: number; missed: number; oldest: number | null }
+export function healthLine(h: ChatHealth): { good: boolean; text: string } {
+  const n = (x: number, one: string, many: string) => `${x} ${x === 1 ? one : many}`
+  if (h.soon) return { good: false, text: `${n(h.soon, 'message was', 'messages were')} not fetched for more than 23 days and will be dropped after 30. Ask everybody to open the app.` }
+  if (h.missed) return { good: false, text: `${n(h.missed, 'phone was', 'phones were')} away for so long that some messages were dropped first. They will see "Some messages are missing".` }
+  return { good: true, text: h.waiting ? `Nothing is lost. ${n(h.waiting, 'message waits', 'messages wait')} for a phone to open the app${h.late ? `, ${h.late} of them for more than a day` : ''}.` : 'Nothing is lost, and nothing waits.' }
+}
 export interface ChatLogLine { id: number; at: number; by: string | null; chat: string | null; what: string; person: string | null; note: string | null }
 
 /** Null everywhere: database step 024 hasn't been run, or demo mode. */
@@ -56,6 +66,8 @@ export interface ChatCareBackend {
   chatReporter(id: string): Promise<{ name: string; card: number | null }>
   closeChatReport(id: string, outcome: string): Promise<void>
   removeChatMessage(id: string): Promise<void>
+  /** The file of a message goes from every phone, and nobody can send it again (step 028). */
+  removeChatFile(message: string, reason: string): Promise<void>
   chatStops(): Promise<Stop[] | null>
   stopInChat(person: string, days: number | null, reason: string): Promise<void>
   letWriteAgain(person: string): Promise<void>
@@ -71,6 +83,15 @@ export interface ChatCareBackend {
   /** Asks the sender to try its key with Google. */
   checkChatAlerts(): Promise<{ ready: boolean; trouble: string | null }>
   chatLog(before?: number): Promise<ChatLogLine[] | null>
+  // Database step 027. Null when it isn't there yet.
+  chatTrial(): Promise<ChatTrial | null>
+  setChatTrial(on: boolean): Promise<void>
+  /** Do club chats stay on the phone of somebody who leaves the staff (step 030)? Null before that step. Pass a value to change it. */
+  chatStaffKeep(keep?: boolean): Promise<boolean | null>
+  /** By Earth Card ID No. Returns the member's name. */
+  addToChatTrial(card: number): Promise<string>
+  takeOffChatTrial(person: string): Promise<void>
+  chatHealth(): Promise<ChatHealth | null>
 }
 
 type Holder = { permissions?: readonly string[]; isSuperAdmin?: boolean } | null | undefined
@@ -90,4 +111,7 @@ export function chatTabs(me: Holder): ChatTab[] {
 }
 export const matchText = (m: boolean | null) =>
   m === true ? 'These are the words that were sent.' : m === false ? 'NOT the words that were sent.' : 'It can’t be checked whether these words were sent.'
+/** What came with a message besides words. The files are on the phones, so the website only names them. */
+export const fileText = (i: Pick<ReportItem, 'kind' | 'type' | 'name'>) =>
+  !i.kind ? null : i.kind === 'voice' ? 'Voice message' : i.type?.startsWith('image/') ? 'Photo' : `Document: ${i.name || 'without a name'}`
 export const longEnough = (words: string) => words.trim().length >= 3

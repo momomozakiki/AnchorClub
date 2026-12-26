@@ -6,6 +6,7 @@ import { MSG, type MemberChange, type MemberStatus, type PointAccount, type Prof
 import { ALL_ELEMENTS, earthCardLabel, earthCardNo, elementName, formatPoints, MEMBERSHIP_TYPES, membershipLabel, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import { memberStart, opensRewards, seesCompanies, seesOffers, seesRewards } from '../domain/features'
 import { can, isStaff } from '../domain/permissions'
+import { ClosingsNote } from './closeAccount'
 import { twoStepChange } from '../domain/twoStep'
 import { TwoStepCard } from './twoStep'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
@@ -160,7 +161,7 @@ export function Register({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile
       const link = whatsappLink(waNumber, registrationMessage(input))
       setWaLink(link)
       if (waWindow) waWindow.location.href = link
-      if (!res.profile) setMsg({ kind: 'success', text: MSG.joinedWaiting })
+      if (!res.profile) setMsg({ kind: 'success', text: res.mail ? MSG.joinedMail : MSG.joinedWaiting })
       else {
         onAuth(res.profile)
         if (waWindow) go('/account')
@@ -223,9 +224,15 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
+  const [sent, setSent] = useState('')
   const [busy, setBusy] = useState(false)
+  async function sendAgain() {
+    setBusy(true); setSent('')
+    try { await backend.resendConfirmation(email); setSent(MSG.mailSent) }
+    catch (x) { setSent((x as Error).message) } finally { setBusy(false) }
+  }
   async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('')
+    e.preventDefault(); setBusy(true); setErr(''); setSent('')
     try { const p = await backend.login(email, password); onAuth(p, password); go(isStaff(p) ? '/admin' : memberStart(p)) }
     catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
@@ -236,6 +243,8 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
         <Field id="email" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         <PasswordField id="password" label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         {err && <Alert kind="error">{err}</Alert>}
+        {err === MSG.confirmFirst && <Button type="button" variant="ghost" disabled={busy} className="w-full" onClick={sendAgain}>Send the email again</Button>}
+        {sent && <Alert kind="info">{sent}</Alert>}
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Logging in…' : 'Log in'}</Button>
       </form>
       {isDemoMode && (
@@ -336,6 +345,7 @@ export function ProfilePage({ me, onLogoutEverywhere, onTwoStepChanged, onTwoSte
       <ChangePassword />
       <PointsPin />
       <LogoutEverywhere onLogout={onLogoutEverywhere} />
+      <p className="text-sm"><a href="#delete-account" className="text-slate-600 underline">Delete my account</a></p>
     </div>
   )
 }
@@ -654,6 +664,7 @@ export function AdminClients({ me }: { me: Profile }) {
           <MemberDetails key={detail.id} member={detail} me={me} account={accounts?.[detail.id]} myAccount={accounts?.[me.id]}
             onClose={() => setDetailId(null)} onChanged={reload} onPoints={loadAccounts} onReset={resetPassword} resetBusy={reset?.step === 'working'} />
         )}
+        {can(me, 'members.delete') && <ClosingsNote />}
         {pointsNote && <p className="mb-3 text-xs text-amber-800">{pointsNote}</p>}
         {accounts && (
           <p className="mb-3 text-xs text-slate-600" aria-label="Your top-ups">
@@ -998,6 +1009,13 @@ export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; 
           <a href="#admin/features" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Features</a>
         </Card>
       )}
+      {can(me, 'features.manage') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Phone app</h2>
+          <p className="mt-1 text-sm text-slate-600">Offer a new version: where members get it, and what is new.</p>
+          <a href="#admin/phone-app" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Phone app</a>
+        </Card>
+      )}
       {can(me, 'permissions.manage') && (
         <Card>
           <h2 className="text-lg font-semibold">Permissions</h2>
@@ -1067,13 +1085,15 @@ export function Privacy() {
   return (
     <Card className="prose mx-auto max-w-2xl space-y-3 text-sm leading-relaxed">
       <h1 className="text-2xl font-bold">Privacy notice</h1>
-      <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
-      <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
-      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, the companies you choose to list, the introductions and deals you take part in, and the time you gave consent.</p>
-      <p><b>Why.</b> To create and manage your membership, show you the offers for your element, and contact you about your membership. We use nationality only to count members by country (membership statistics). Our lawful basis is your consent, given when you register.</p>
-      <p><b>Who sees it.</b> Our staff; for a company you list, every approved member, who sees only what you typed about that company; for an introduction, the other member, who sees the contact details you typed for it only after both of you said yes; for a deal you record, the other member in it and our staff who handle deals; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
-      <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
-      <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
+      <p><b>Who we are.</b> {config.brandName} (“we”) runs this website, the phone app and the club behind them.</p>
+      <p><b>What we keep about you.</b> Your name, email address, phone number, nationality, Earth Card ID number, element, the name and look you chose for your card, and the time you gave consent. Also what you do in the club: your points and every movement of them, the promo codes and rewards you use, the companies you list, and the introductions and deals you take part in. Your password is kept only in a form that nobody can read back.</p>
+      <p><b>Why.</b> To run your membership, show you what is for your element, and contact you about it. We use nationality only to count members by country. We do this with your consent, given when you register.</p>
+      <p><b>Who sees it.</b> Our staff, each only what their role allows. For a company you list, every approved member, who sees only what you typed about that company. For an introduction, the other member, who sees the contact details you typed for it only after both of you said yes. For a deal, the other member in it and the staff who handle deals. When you send or receive points, the other member sees your name.</p>
+      <p><b>Chat.</b> Your chats are kept on your own phone, locked with a key that never leaves it. Our server only passes a message on, and drops it when every phone has it, or after 30 days. Photos, documents and voice messages go the same way, each locked with its own key, for 14 days at most. The people in a chat see your name, what you write, and when you received and read their messages. For 12 months the server remembers that a message was sent, by whom and when, without its words, so that a report can be checked. When somebody reports a message, staff who handle reports see it, the few messages around it and the reported file; the file is deleted when the report is closed and the words 90 days after the report is closed. If you remove the app or lose your phone, your chats are gone.</p>
+      <p><b>The phone app.</b> It uses the camera to read a QR code, and to take a photo when you send one in chat. It never looks through your photos: you choose one, and where it was taken is left out. It uses the microphone only while you record a voice message. Your fingerprint or face is checked by your phone; we never receive it. If you turn on chat alerts, Google delivers them, and they never hold what was written or by whom.</p>
+      <p><b>Who works for us.</b> Our database and login are at Supabase, and our website is served by GitHub or Cloudflare. If our registration alert is on, Formspree forwards your registration details to our WhatsApp. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. The home page shows videos from our YouTube channel in YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google).</p>
+      <p><b>How long.</b> While you are a member, and up to 12 months after you ask us to close your membership.</p>
+      <p><b>Your rights.</b> You can ask us at any time to show, correct, export or delete what we have about you, or take back your consent. Message us on WhatsApp with the link at the bottom of this page. To have your account deleted you can also <a href="#delete-account" className="underline">ask here</a> or in the phone app.</p>
     </Card>
   )
 }

@@ -33,6 +33,7 @@ import 'send_screen.dart';
 import 'top_up_choices.dart';
 import 'top_up_screen.dart';
 import 'two_step_screen.dart';
+import 'update_screen.dart';
 
 /// The app after login: five tabs over the bottom bar. Only the chosen tab exists, so the camera
 /// is on only while Scan is chosen. Steps nobody should leave halfway by accident (codes, PIN,
@@ -81,6 +82,9 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
 
   /// Staff chose "Not now" when their code was asked.
   bool _codeLater = false;
+
+  /// They chose to go on with a version that the club calls too old. Asked again at the next start.
+  bool _updateLater = false;
 
   /// Kept here and not in Admin, so leaving Admin after a lost answer doesn't make the retry a second top-up.
   final _adjustKeys = RequestKeys();
@@ -240,6 +244,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             : _data!.mustChangePassword
             ? NewPasswordScreen(
                 temporary: _temporary, change: widget.changePassword, onDone: _data!.passwordChanged, signOut: widget.signOut)
+            : _data!.appNews.tooOld && !_updateLater
+            ? UpdateScreen(news: _data!.appNews, onLater: () => setState(() => _updateLater = true))
             : _shell(_data!),
       );
 

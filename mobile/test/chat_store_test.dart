@@ -6,6 +6,9 @@ import 'package:anchorclub_mobile/src/chat/chat_api.dart';
 import 'package:anchorclub_mobile/src/chat/chat_box.dart';
 import 'package:anchorclub_mobile/src/chat/chat_store.dart';
 import 'package:anchorclub_mobile/src/chat/chat_sync.dart';
+import 'package:anchorclub_mobile/src/chat/phone_folder.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -176,11 +179,11 @@ void main() {
       expect(s.message('p1')!.isUnknown, isTrue);
       expect((s.message('p1')!.data! as Map)['print'], 'abc');
       s.close();
-      s = open(d, steps: [...ChatStore.versions, "create table files(print text); insert into files select data ->> 'print' from messages where kind = 'photo'"]);
+      s = open(d, steps: [...ChatStore.versions, "create table odd(print text); insert into odd select data ->> 'print' from messages where kind = 'photo'"]);
       expect(s.message('p1')!.isUnknown, isTrue);
       s.close();
       final db = sqlite3.open('${d.path}/chat.db')..execute("pragma key = 'raw:$key'");
-      expect(db.select('select print from files').single['print'], 'abc');
+      expect(db.select('select print from odd').single['print'], 'abc');
     });
 
     test('an account that is gone becomes "Former member"', () {
@@ -331,6 +334,22 @@ void main() {
       expect([s.message(id)!.state, s.message(id)!.why, s.outbox], ['refused', 'Still no', isEmpty]);
     });
 
+    test('a chat that goes from this phone: all of it or nothing, and the rest stays', () {
+      final srv = club()..group('h', 'Garden', ['amy', 'bob']);
+      each((s) {
+        s.savePage(page(srv, s));
+        s.send('g', 'Goes');
+        s.send('h', 'Stays');
+        s.setNote('copied at', '0');
+        s.copyIfDue();
+      }, (s) => s.wipeChats(['g']), (s, step) {
+        expect([for (final m in s.messages('h').where((m) => m.kind == 'text')) m.body], ['Stays'], reason: step);
+        expect(words(s).contains('Goes'), s.group('g') != null, reason: step);
+        s.wipeChats(['g']);
+        expect([s.group('g'), s.messages('g'), s.outbox.length], [null, isEmpty, 1], reason: step);
+      });
+    });
+
     test('the daily copy', () {
       final srv = club();
       each((s) {
@@ -341,8 +360,8 @@ void main() {
       }, (s) => s.copyIfDue(), (s, step) => expect(words(s), ['Kept', 'Mine'], reason: step), atLeast: 2);
     });
 
-    test('an upgrade from version 1 to a made-up version 3 keeps everything', () {
-      final steps = [...ChatStore.versions, 'alter table messages add column stars integer not null default 0', 'create table files(print text); update messages set stars = stars + 1'];
+    test('an upgrade from this version to one two steps further keeps everything', () {
+      final steps = [...ChatStore.versions, 'alter table messages add column stars integer not null default 0', 'create table odd(print text); update messages set stars = stars + 1'];
       final srv = club(), d = dir(), kills = <Directory>[];
       final s = open(d);
       s.savePage(page(srv, s));
@@ -353,7 +372,7 @@ void main() {
       void check(Directory at) {
         final db = sqlite3.open('${at.path}/chat.db')..execute("pragma key = 'raw:$key'");
         expect(db.select('select stars from messages').map((r) => r['stars']), [1, 1], reason: 'each step ran once');
-        expect(db.userVersion, 3);
+        expect(db.userVersion, ChatStore.versions.length + 2);
         db.close();
       }
 
@@ -454,6 +473,29 @@ void main() {
       expect(words((o = await box.open('amy')).store), ['Hi']);
       o.store.close();
       expect((await box.open('bob')).store.groups, isEmpty);
+    });
+
+    test('the chat folder is left out of the phone\'s backups, before anything is written into it', () async {
+      final hidden = <String>[], box = ChatBox(keys: FakeBox(), folder: () async => base, hide: (f) async => hidden.add('$f ${Directory('$f/amy').existsSync()}'));
+      (await box.open('amy')).store.close();
+      expect(hidden, ['${base.path}/chat false']);
+      // On an iPhone the app asks the phone; a phone that can't do it doesn't stop chat.
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final asked = <Object?>[], phone = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const files = MethodChannel('anchorclub/files');
+      phone.setMockMethodCallHandler(files, (c) async => asked.add('${c.method} ${c.arguments}'));
+      await keepOutOfBackups('/x/chat');
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await keepOutOfBackups('/x/chat');
+      final said = FlutterError.onError;
+      final told = <Object>[];
+      FlutterError.onError = (d) => told.add(d.exception);
+      phone.setMockMethodCallHandler(files, (c) async => throw PlatformException(code: 'files'));
+      await keepOutOfBackups('/x/chat');
+      FlutterError.onError = said;
+      debugDefaultTargetPlatformOverride = null;
+      phone.setMockMethodCallHandler(files, null);
+      expect([asked, told.length], [['private /x/chat'], 1]);
     });
 
     test('a lost key: the chats are set aside, not deleted, and the member is told', () async {
@@ -622,12 +664,12 @@ void main() {
         phones.add(connect(i));
         await phones[i].sync();
       }
-      final sent = <String, int>{}, hidden = [<String>{}, <String>{}, <String>{}], deleted = <String>{};
+      final sent = <String, int>{}, newest = <String, String>{}, hidden = [<String>{}, <String>{}, <String>{}], deleted = <String>{};
       quiet = false;
       for (var step = 0; step < 50; step++) {
         final i = r.nextInt(3), p = phones[i];
         try {
-          switch (r.nextInt(20)) {
+          switch (r.nextInt(23)) {
             case < 7:
               if (!out.contains(i)) {
                 final before = p.store.messages('g', limit: 999).map((m) => m.id).toSet();
@@ -663,6 +705,12 @@ void main() {
               clock = clock.add(const Duration(days: 1));
               srv.now = clock.millisecondsSinceEpoch;
               p.store.copyIfDue();
+            case 20 || 21 || 22:
+              final m = p.store.messages('g').where((m) => m.kind == 'text' && m.sender == who[i] && m.state == 'sent' && m.goneBy == null && !deleted.contains(m.id)).toList();
+              if (m.isNotEmpty && !out.contains(i)) {
+                final id = m[r.nextInt(m.length)].id;
+                srv.edit(g, id, who[i], newest[id] = 'E$seed-$step');
+              }
             case 10 when i > 0:
               if (out.remove(i)) {
                 srv.join(g, who[i]);
@@ -699,6 +747,11 @@ void main() {
         final s = phones[i].store, rows = {for (final m in s.messages('g', limit: 9999)) if (m.kind == 'text') m.id: m};
         if (rows.values.any((m) => hidden[i].contains(m.id))) wrong.add('a message deleted for me came back');
         if (rows.values.any((m) => deleted.contains(m.id) && m.body != null)) wrong.add('shows what was deleted for everyone');
+        if (everOut.isEmpty) {
+          for (final m in rows.values) {
+            if (m.body != null && newest[m.id] != null && m.body != newest[m.id]) wrong.add('old words after an edit, seed $seed');
+          }
+        }
         final texts = rows.values.map((m) => m.body).whereType<String>().toList();
         if (texts.length != texts.toSet().length) wrong.add('a message shows twice');
         for (final e in sent.entries) {

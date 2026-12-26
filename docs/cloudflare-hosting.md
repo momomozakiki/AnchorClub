@@ -50,6 +50,8 @@ If something doesn't work, press F12 on a computer and look in **Console** for a
 
 ## C. Switch over (only after part B passes and the owner says yes)
 
+**With an own domain, follow [own-address.md](own-address.md#what-you-do) instead:** it has the same steps, the emails, and the page for the old address.
+
 **First choose the address.** The free `workers.dev` address works, but Cloudflare advises an own domain for a business site. An own
 domain needs its nameservers moved to Cloudflare; then add it in the project under **Settings > Domains & Routes**.
 

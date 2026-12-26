@@ -17,7 +17,7 @@ site, the app or an Edge Function, so nobody can make themselves one. Each chang
 
 ## Permissions
 
-44 permissions (42 before 024, 30 before database step 015, 28 before 017, 29 before 018, 31 before 019, 36 before 020, 40 before 023) in seven groups (Members, Points, News, Offers and rewards, Member companies, Settings), shown on Settings → Permissions.
+46 permissions (45 before 032, 44 before 030, 42 before 024, 30 before database step 015, 28 before 017, 29 before 018, 31 before 019, 36 before 020, 40 before 023) in seven groups (Members, Points, News, Offers and rewards, Member companies, Settings), shown on Settings → Permissions.
 The list is `public.permission_keys`; which role has which is `public.role_permissions`, read and changed only through
 `permissions_grid()`, `permissions_save(changes, reason)` and `permissions_reset(reason)`. Every save needs a reason and
 is written to `public.permission_changes`.
@@ -28,10 +28,10 @@ reason beside any box that can't change. Nothing scrolls sideways.
 
 Locked cells (`_perm_lock`):
 - The Developer has everything.
-- Only the Developer and Super Admins create points and open the Permissions page.
+- Only the Developer and Super Admins create points and open the Permissions page. Deleting accounts starts the same way, but can be ticked for admins.
 - Members never get admin features; they can be given or refused only "Send and gift points by QR" and, from step 018, using
   [member companies](member-companies.md), and from step 019 swapping points for [club rewards and partner offers](club-rewards.md), and from step 020
-  [introductions and their own deals](introductions-deals.md). After re-running 014, run 017 to 020 again.
+  [introductions and their own deals](introductions-deals.md), and from step 023 using [chat](chat-server.md). After re-running 014, run 017 to 020 again.
 - Everyone reads News and uses My offers, while those features are on.
 - Super Admins and members don't ask for top-up stock.
 

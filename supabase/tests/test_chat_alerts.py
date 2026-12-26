@@ -117,6 +117,7 @@ took = max(x[0] for x in Google.sent) - t
 check(f"everybody in the group but the sender is told, nobody else ({took * 1000:.0f} ms)", got == [fid("a"), fid("g"), fid("m")] and took < 10, got)
 m = Google.sent[0][1]
 check("it says 'New message' and which chat to open", m["notification"] == {"title": "AnchorClub", "body": "New message"} and m["data"] == {"chat": club} and m["android"]["notification"] == {"channel_id": "messages", "tag": club}, m)
+check("the same for iPhones, one for each chat, and no words", m["apns"]["headers"]["apns-collapse-id"] == club and m["apns"]["payload"] == {"aps": {"sound": "default", "thread-id": club}}, m)
 check("no words, no names, no numbers go to Google", not any(w in b for *_, b in Google.sent for w in ("Words that", "Secret circle", "Bob", "Amy", "65 8111", bob.id, amy.id)))
 check("the club sees that alerts go out", state()["sent"] is not None and state()["phones"] == 5 and state()["trouble"] is None, state())
 aside()

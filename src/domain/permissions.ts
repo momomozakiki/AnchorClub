@@ -24,7 +24,7 @@ export const groupLabel: Record<PermGroup, string> = {
 type Defaults = { super_admin: boolean; admin: boolean; member: boolean }
 const d = (super_admin: boolean, admin: boolean, member: boolean): Defaults => ({ super_admin, admin, member })
 
-/** The 44 permissions, in the order the Permissions page shows them. A key is never renamed. */
+/** The 46 permissions, in the order the Permissions page shows them. A key is never renamed. */
 export const PERMISSIONS = [
   { key: 'clients.view', group: 'members', label: 'See the Clients list and member details', defaults: d(true, true, false) },
   { key: 'clients.export', group: 'members', label: 'Export the Clients list as a CSV file', defaults: d(true, true, false) },
@@ -32,6 +32,7 @@ export const PERMISSIONS = [
   { key: 'members.edit_details', group: 'members', label: "Change a member's nationality", defaults: d(true, true, false) },
   { key: 'members.set_type', group: 'members', label: "Change a member's element", defaults: d(true, true, false) },
   { key: 'members.reset_password', group: 'members', label: "Reset a member's password and confirm their email", defaults: d(true, true, false) },
+  { key: 'members.delete', group: 'members', label: 'Delete the account of a member who asked for it', defaults: d(true, false, false) },
   { key: 'members.admin', group: 'members', label: 'Give or remove admin access', defaults: d(true, false, false) },
   { key: 'changelog.view', group: 'members', label: 'See the member change log', defaults: d(true, true, false) },
   { key: 'points.create', group: 'points', label: 'Create points and give admins top-up stock', defaults: d(true, false, false) },
@@ -65,6 +66,7 @@ export const PERMISSIONS = [
   { key: 'rewards.confirm', group: 'promos', label: 'Confirm rewards at the counter, or cancel one and give its points back', defaults: d(true, true, false) },
   { key: 'chat.use', group: 'chat', label: 'Use chat in the phone app', defaults: d(true, true, true) },
   { key: 'chat.open_groups', group: 'chat', label: 'Open chat groups and choose who is in them', defaults: d(true, true, false) },
+  { key: 'chat.direct', group: 'chat', label: 'Read and answer the club chat, and write to one person', defaults: d(true, true, false) },
   { key: 'chat.moderate', group: 'chat', label: 'Handle chat reports, remove messages and stop somebody from writing', defaults: d(true, true, false) },
   { key: 'chat.settings', group: 'chat', label: 'Change the chat rules and the contact, and pause all chat', defaults: d(true, false, false) },
   { key: 'settings.whatsapp', group: 'settings', label: 'Business WhatsApp number', defaults: d(true, true, false) },
