@@ -1,6 +1,8 @@
 -- =====================================================================
 -- AnchorClub — Supabase schema
--- Paste this whole file into Supabase -> SQL Editor -> Run. Safe to re-run.
+-- For a NEW, EMPTY project: paste this whole file into Supabase -> SQL Editor -> Run, once.
+-- (A second run stops at the first functions with "column tier does not exist" and changes nothing.)
+-- It holds every database step up to 016. Steps for a new project: docs/singapore-move.md
 --
 -- Security model: the browser talks to the database directly with the
 -- public "anon" key, so EVERY rule lives here, enforced by Postgres
@@ -4755,6 +4757,21 @@ begin
 end;
 $$;
 revoke execute on function public.guard_profile_columns() from public, anon, authenticated;
+
+-- =====================================================================
+-- Rights that older Supabase projects gave by themselves.
+-- Projects made since 2026 no longer open new tables to the website and app
+-- (https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically),
+-- so the ones we rely on are written down here. The row rules above still decide
+-- which rows each person sees. A project that already works has these: no migration needed.
+-- =====================================================================
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.profiles, public.promo_redemptions to authenticated;
+grant select, insert, update, delete on public.promo_codes to authenticated;
+-- Only what the admin-reset-password Edge Function does with the secret key.
+grant select on public.profiles to service_role;
+grant update (must_change_password) on public.profiles to service_role;
+grant insert on public.member_changes to service_role;
 
 -- Make the Supabase API see the new functions at once.
 notify pgrst, 'reload schema';
