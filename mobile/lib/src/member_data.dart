@@ -3,16 +3,18 @@ import 'package:material_ui/material_ui.dart';
 import 'access.dart';
 import 'club_api.dart';
 import 'element.dart';
+import 'introductions_api.dart';
 import 'points_api.dart';
 import 'rewards_api.dart';
 
 /// The signed-in member's points, profile and latest activity: loaded once by the shell and shared by its tabs.
 class MemberData extends ChangeNotifier {
-  MemberData(this._points, this._club, this._rewards);
+  MemberData(this._points, this._club, this._rewards, this._introductions);
 
   final PointsApi _points;
   final ClubApi _club;
   final RewardsApi _rewards;
+  final IntroductionsApi _introductions;
 
   /// Null until the first answer and once signed out. Otherwise keeps the last good answer when a later
   /// refresh fails; [problem] then says so.
@@ -29,6 +31,12 @@ class MemberData extends ChangeNotifier {
 
   /// The Offers tab has a part for swapping points: when that is on, or while something is left to use.
   bool get showsRewards => access?.hasRewards == true || rewards.open > 0;
+
+  /// The introductions and deals that wait for them, and whether they have any. Keeps the last good answer.
+  Business business = (introductions: 0, deals: 0, any: false);
+
+  /// Shown while one of the two is on, or while they have something from before.
+  bool get showsBusiness => access?.hasIntroductions == true || access?.hasDeals == true || business.any;
 
   /// Null while unknown; then only the coin is missing.
   ClubElement? element;
@@ -63,7 +71,7 @@ class MemberData extends ChangeNotifier {
 
   Future<void> refresh() async {
     final run = ++_run;
-    await Future.wait([_loadMe(run), _loadActivity(run), _loadProfile(run), _loadRewards(run)]);
+    await Future.wait([_loadMe(run), _loadActivity(run), _loadProfile(run), _loadRewards(run), _loadBusiness(run)]);
   }
 
   Future<void> _loadMe(int run) async {
@@ -96,6 +104,13 @@ class MemberData extends ChangeNotifier {
     final r = await _rewards.me();
     if (run != _run || r == null) return;
     rewards = r;
+    _tell();
+  }
+
+  Future<void> _loadBusiness(int run) async {
+    final r = await _introductions.me();
+    if (run != _run || r == null) return;
+    business = r;
     _tell();
   }
 

@@ -3,12 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../access.dart';
 import '../activity_row.dart';
 import '../app_scope.dart';
+import '../introductions_api.dart' show waitingText;
 import '../member_data.dart';
 import '../my_card.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-/// The Home tab: the Earth Card, up to four tiles, Member companies and rewards (none for a feature that is turned off) and the latest activity.
+/// The Home tab: the Earth Card, up to four tiles, Member companies, introductions and rewards (none for a feature that is turned off) and the latest activity.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -20,6 +21,7 @@ class HomeScreen extends StatelessWidget {
     required this.onOffers,
     required this.onRewards,
     required this.onCompanies,
+    required this.onBusiness,
     required this.onHistory,
     required this.onSetPin,
   });
@@ -32,6 +34,7 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onOffers;
   final VoidCallback onRewards;
   final VoidCallback onCompanies;
+  final VoidCallback onBusiness;
   final VoidCallback onHistory;
   final VoidCallback onSetPin;
 
@@ -73,6 +76,17 @@ class HomeScreen extends StatelessWidget {
                     title: 'Member companies',
                     subtitle: 'Find a member by profession or service',
                     onTap: onCompanies),
+              ),
+            if (data.showsBusiness)
+              SoftCard.list(
+                child: MenuRow(
+                    key: const Key('business'),
+                    icon: Icons.handshake_outlined,
+                    title: 'Introductions and deals',
+                    subtitle: data.business.introductions + data.business.deals > 0
+                        ? waitingText(data.business)
+                        : 'Bring two members together',
+                    onTap: onBusiness),
               ),
             if (data.showsRewards)
               SoftCard.list(

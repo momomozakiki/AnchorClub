@@ -11,7 +11,10 @@ import 'my_companies_screen.dart';
 
 /// Member companies: found by profession, service or name.
 class CompaniesScreen extends StatefulWidget {
-  const CompaniesScreen({super.key});
+  const CompaniesScreen({super.key, this.canAsk = false});
+
+  /// The member may ask for an introduction to a company's owner.
+  final bool canAsk;
 
   @override
   State<CompaniesScreen> createState() => _CompaniesScreenState();
@@ -147,7 +150,7 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
           padding: EdgeInsets.zero,
           child: InkWell(
             key: Key('company-${c.id}'),
-            onTap: () => _open(CompanyScreen(id: c.id, fields: _fields)),
+            onTap: () => _open(CompanyScreen(id: c.id, fields: _fields, canAsk: widget.canAsk)),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'src/app_scope.dart';
 import 'src/club_api.dart';
 import 'src/companies_api.dart';
+import 'src/introductions_api.dart';
 import 'src/points_api.dart';
 import 'src/rewards_api.dart';
 import 'src/screens/login_screen.dart';
@@ -39,6 +40,7 @@ Future<void> main() async {
       club: SupabaseClubApi(client),
       companies: SupabaseCompaniesApi(client),
       rewards: SupabaseRewardsApi(client),
+      introductions: SupabaseIntroductionsApi(client),
       auth: SupabaseAuthGate(client)));
 }
 
@@ -115,12 +117,13 @@ class SupabaseAuthGate implements AuthGate {
 
 class AnchorClubApp extends StatefulWidget {
   const AnchorClubApp(
-      {super.key, required this.api, required this.club, required this.companies, required this.rewards, required this.auth, this.scanner});
+      {super.key, required this.api, required this.club, required this.companies, required this.rewards, required this.introductions, required this.auth, this.scanner});
 
   final PointsApi api;
   final ClubApi club;
   final CompaniesApi companies;
   final RewardsApi rewards;
+  final IntroductionsApi introductions;
   final AuthGate auth;
 
   /// Tests pass their own stand-in for the camera.
@@ -179,6 +182,7 @@ class _AnchorClubAppState extends State<AnchorClubApp> {
       club: widget.club,
       companies: widget.companies,
       rewards: widget.rewards,
+      introductions: widget.introductions,
       balanceHidden: _balanceHidden,
       child: MaterialApp(
         title: 'AnchorClub',

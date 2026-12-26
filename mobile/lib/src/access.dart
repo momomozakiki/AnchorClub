@@ -33,6 +33,9 @@ class Access {
   bool get hasOffers => perms.can('offers.use');
   bool get hasCompanies => perms.can('companies.use');
 
+  bool get hasIntroductions => perms.can('introductions.use');
+  bool get hasDeals => perms.can('deals.use');
+
   /// Something to swap points for: club rewards, partner offers, or both.
   bool get hasRewards => perms.can('rewards.use') || perms.can('partner_offers.use');
 

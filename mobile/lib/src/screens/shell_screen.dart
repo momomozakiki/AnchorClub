@@ -9,6 +9,7 @@ import '../member_data.dart';
 import '../qr_payload.dart';
 import '../widgets.dart';
 import 'admin_screen.dart';
+import 'business_screen.dart';
 import 'card_design_screen.dart';
 import 'companies_screen.dart';
 import 'confirm_screen.dart';
@@ -77,7 +78,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _data ??= MemberData(AppScope.apiOf(context), AppScope.clubOf(context), AppScope.rewardsOf(context))
+    _data ??= MemberData(AppScope.apiOf(context), AppScope.clubOf(context), AppScope.rewardsOf(context), AppScope.introductionsOf(context))
       ..addListener(_checkPassword)
       ..refresh();
     widget.routes.subscribe(this, ModalRoute.of(context)! as PageRoute<dynamic>);
@@ -119,7 +120,11 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
 
   void _pin(Access a) => _openIf(a.pinBlocked, () => const PinScreen());
   void _news(Access a) => _openIf(a.newsBlocked, () => const NewsScreen());
-  void _companies() => _open(const CompaniesScreen());
+  void _companies(Access a) => _open(CompaniesScreen(canAsk: a.hasIntroductions));
+
+  /// Opens on what waits: the deals, when only those do.
+  void _business(MemberData d, Access a) => _open(BusinessScreen(
+      deals: d.business.introductions == 0 && d.business.deals > 0 || !a.hasIntroductions && a.hasDeals && d.business.introductions == 0, byCompany: a.hasCompanies));
   void _history() => _open(const HistoryScreen());
   void _admin(Access a) => _open(AdminScreen(superAdmin: a.isSuperAdmin, perms: a.perms, keys: _adjustKeys));
 
@@ -241,7 +246,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onNews: () => _news(a),
             onOffers: () => _showOffers(codes: true),
             onRewards: () => _showOffers(codes: false),
-            onCompanies: _companies,
+            onCompanies: () => _companies(a),
+            onBusiness: () => _business(data, a),
             onHistory: _history,
             onSetPin: () => _pin(a),
           ),
@@ -260,7 +266,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onPin: () => _pin(a),
             onHistory: _history,
             onNews: () => _news(a),
-            onCompanies: _companies,
+            onCompanies: () => _companies(a),
+            onBusiness: () => _business(data, a),
             onMyCompanies: () => _open(const MyCompaniesScreen()),
             onAdmin: () => _admin(a),
             signOut: widget.signOut,

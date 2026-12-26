@@ -25,6 +25,7 @@ class MeScreen extends StatelessWidget {
     required this.onCounter,
     required this.onCompanies,
     required this.onMyCompanies,
+    required this.onBusiness,
     required this.onAdmin,
     required this.signOut,
   });
@@ -41,6 +42,7 @@ class MeScreen extends StatelessWidget {
   final VoidCallback onCounter;
   final VoidCallback onCompanies;
   final VoidCallback onMyCompanies;
+  final VoidCallback onBusiness;
   final VoidCallback onAdmin;
   final Future<void> Function() signOut;
 
@@ -98,6 +100,8 @@ class MeScreen extends StatelessWidget {
               MenuRow(
                   key: const Key('me-my-companies'), icon: Icons.storefront_outlined, title: 'My companies', onTap: onMyCompanies),
             ],
+            if (data.showsBusiness)
+              MenuRow(key: const Key('me-business'), icon: Icons.handshake_outlined, title: 'Introductions and deals', onTap: onBusiness),
             if (access.hasNews) MenuRow(key: const Key('me-news'), icon: Icons.newspaper, title: 'News', onTap: onNews),
             if (access.hasOffers)
               MenuRow(

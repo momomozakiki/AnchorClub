@@ -8,13 +8,17 @@ import '../news_links.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'companies_screen.dart';
+import 'introduction_form_screen.dart';
 
 /// One company, with the contact details its owner chose to show. They are asked for only here.
 class CompanyScreen extends StatefulWidget {
-  const CompanyScreen({super.key, required this.id, required this.fields, this.openLink = openInBrowser});
+  const CompanyScreen({super.key, required this.id, required this.fields, this.canAsk = false, this.openLink = openInBrowser});
 
   final String id;
   final List<CompanyField> fields;
+
+  /// The member may ask for an introduction to its owner.
+  final bool canAsk;
 
   /// Opens WhatsApp, the phone, the email app or the browser.
   final OpenLink openLink;
@@ -48,6 +52,11 @@ class _CompanyScreenState extends State<CompanyScreen> {
   void _retry() {
     setState(() => _problem = null);
     _load();
+  }
+
+  Future<void> _ask(Company c) async {
+    final said = await Navigator.of(context).push(MaterialPageRoute<String>(builder: (_) => IntroductionFormScreen(to: c)));
+    if (said != null && mounted) showMessage(context, said);
   }
 
   Future<void> _contact(ContactWay way) async {
@@ -92,6 +101,9 @@ class _CompanyScreenState extends State<CompanyScreen> {
               ]),
             ),
           ),
+          if (widget.canAsk && !c.mine)
+            NoticeCard('Want to meet the owner in person? You get each other\'s details when they say yes.',
+                icon: Icons.handshake_outlined, action: 'Ask for an introduction', onAction: () => _ask(c)),
           const CardHeading('Services'),
           SoftCard.list(
             child: Column(
