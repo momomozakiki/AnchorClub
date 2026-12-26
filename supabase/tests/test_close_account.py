@@ -57,7 +57,7 @@ do = lambda p=boss, m=zed, n=None: p.rpc("account_close_do", member=m.id, card=n
 check("not before 7 days", do()["error"] == "too_early")
 sql("-c", "update public.account_closings set asked_at = now() - interval '6 days 23 hours'"); check("nor an hour before", do()["error"] == "too_early")
 sql("-c", "update public.account_closings set asked_at = now() - interval '7 days 1 minute'")
-check("not by an admin, a member, or the wrong card number", do(admin)["error"] == "not_admin" and do(zed)["error"] == "not_admin" and do(n=1)["error"] == "not_valid" and boss.rpc("account_close_do", member=zed.id, card=None)["error"] == "not_valid")
+check("not by an admin, a member, or the wrong card number", do(admin)["error"] == "not_admin" and do(zed)["error"] == "not_admin" and do(n=99999999)["error"] == "not_valid" and boss.rpc("account_close_do", member=zed.id, card=None)["error"] == "not_valid")
 check("not somebody who didn't ask, nor somebody who isn't there", do(m=amy)["error"] == "not_found" and boss.rpc("account_close_do", member=key(), card=1)["error"] == "not_found")
 check("not with points", do()["error"] == "points")
 zed.rpc("points_create_gift", amount=20, note=None, for_member_no=None, pin=PIN, idem_key=str(uuid.uuid4()))
