@@ -1,7 +1,7 @@
 # Care and control for chat (stage 15)
 
 **What it is:** what the club can do when something goes wrong in chat, and what a member can do.
-**Built and tested on 26 December 2026, not live.** Database step 024, app 0.11.0, and the website's page **Chat**. Rule numbers (F6, D2) are those of [chat.md](chat.md).
+**Built and tested on 26 December 2026. Live on the server since that day.** Database step 024, app 0.11.0, and the website's page **Chat**. Rule numbers (F6, D2) are those of [chat.md](chat.md).
 
 ## Who can do what
 

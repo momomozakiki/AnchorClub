@@ -1,7 +1,7 @@
 # Two-step login for staff (stage 8)
 
 **What you get:** after the password, staff type a 6-digit code from an app on their phone. A stolen password alone then opens nothing but a member's pages.
-**Built and tested on 26 December 2026, not live.** Database step 022, app 0.9.0. It is free, and members notice nothing.
+**Built and tested on 26 December 2026. Live on the server since that day.** Database step 022, app 0.9.0. It is free, and members notice nothing.
 
 It answers the only High finding of the [security check](reviews/security-check-2026-12.md) (item 22 of the [roadmap](roadmap.md)).
 

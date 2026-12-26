@@ -1,7 +1,7 @@
 # Alerts for chat (stage 16)
 
 **What it is:** a phone shows **"New message"** while the app is closed. Never the words, never who wrote.
-**Built and tested on 26 December 2026 up to Google's door, not live.** Database step 025, the function `chat-alert`, app 0.12.0. Android only: iPhone comes with [stage 23](roadmap.md#stage-23-iphone-app).
+**Built and tested on 26 December 2026 up to Google's door. Live on the server since that day.** Database step 025, the function `chat-alert`, app 0.12.0. Android only: iPhone comes with [stage 23](roadmap.md#stage-23-iphone-app).
 **It waits for one thing that only you can do:** a Firebase project. Until then nothing of it shows, and chat works without it.
 
 ## What you do

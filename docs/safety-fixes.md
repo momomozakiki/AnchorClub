@@ -1,7 +1,7 @@
 # Safety fixes (stage 7)
 
 **What you get:** a temporary password that the club gave can't be used for anything except choosing a new one, name changes are written down, and
-the phone app keeps its login in the phone's key store. **Built and tested on 26 December 2026, not live.** Database step 021, app 0.8.0.
+the phone app keeps its login in the phone's key store. **Built and tested on 26 December 2026. Live on the server since that day.** Database step 021, app 0.8.0.
 
 They close weak points 3, 4 and 6 of [chat/weak-points.md](chat/weak-points.md) (items 19, 20 and 21 of the [roadmap](roadmap.md)).
 
