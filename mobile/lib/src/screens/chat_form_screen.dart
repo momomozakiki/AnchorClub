@@ -128,6 +128,9 @@ class _ChatAddScreenState extends State<ChatAddScreen> {
     // The server keeps no pictures, so the new people get it from here. If this fails they see the group's letter.
     final picture = ok && hub.filesOn ? hub.store?.group(widget.chat)?.picture : null;
     if (picture != null) await sendPicture(hub, widget.chat, picture, quiet: true);
+    // The same for the pinned message.
+    final pin = ok && hub.pinOn ? hub.store?.pinned(widget.chat) : null;
+    if (pin != null) await hub.sync!.pin(widget.chat, pin.id, quiet: true);
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) Navigator.pop(context);

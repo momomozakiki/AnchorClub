@@ -2,6 +2,17 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.17.0+18] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: edit your own message for 15 minutes. Everybody sees "edited". A report shows staff what it said before.
+- Chat: type @ and pick a name. The list of chats shows an @ until that person has read it.
+- Chat: staff pin one message on top of a group. People who are added later see it too.
+
+### Needs
+- Database step `031_chat_more.sql`. Until then nothing new shows.
+
 ## [0.16.0+17] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

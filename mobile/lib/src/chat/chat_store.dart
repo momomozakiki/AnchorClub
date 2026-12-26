@@ -83,9 +83,15 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
 ''',
     // 4: the club chat and one to one (stage 20).
     "alter table chats add column sort text not null default 'group'; alter table chats add column with_id text",
+    // 5: edits and the pinned message (stage 21). first_body: what a message said before it was edited, only for a report.
+    'alter table messages add column edited_no integer; alter table messages add column first_body text; alter table messages add column first_salt text; '
+        'alter table chats add column pin_id text; alter table chats add column pin text',
   ];
 
   static const wipeAfter = Duration(days: 7);
+
+  /// What an edited message said first is only there for a report.
+  static const firstWordsStay = Duration(days: 30);
 
   /// Opens the store in [dir], or makes it. [key]: 64 hex digits from the phone's key store.
   /// Throws [ChatStoreTooNew] when a newer app wrote it, and [ChatStoreLocked] when the key is not the right one.
@@ -344,6 +350,7 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
     final before = {for (final r in _db.select('select person_id, shown from chat_people where chat_id = ?', [id])) r['person_id']: r['shown']};
     _db.execute('update chats set name = ?, colour = ?, who = ?, owner = ?, rev = ? where id = ?', [info['name'], info['colour'], info['who'], info['owner'], info['rev'], id]);
     if (info['sort'] case final sort?) _db.execute('update chats set sort = ?, with_id = ? where id = ?', [sort, info['with'], id]); // from step 030 on
+    if (info.containsKey('pin')) _db.execute('update chats set pin_id = ? where id = ?', [info['pin'], id]); // from step 031 on
     _db.execute('delete from chat_people where chat_id = ?', [id]);
     var place = 0;
     for (final p in (info['people'] as List).cast<Map<String, dynamic>>()) {
@@ -362,6 +369,11 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
 
   void _event(Map<String, dynamic> e, int now) {
     final id = e['id'] as String, chat = e['chat'] as String, no = e['no'] as int;
+    if (e['kind'] == 'system' && e['data'] is Map && (e['data'] as Map)['what'] == 'edit') {
+      _edit(e, (e['data'] as Map).cast<String, dynamic>());
+      _db.execute('update chats set after_no = max(after_no, ?), last_no = max(last_no, ?) where id = ?', [no, no, chat]);
+      return;
+    }
     final known = _db.select('select state, hidden_at from messages where id = ?', [id]).firstOrNull;
     // A kind this version doesn't know is kept as it came, and shown as "Update the app to see this" (roadmap, item 37).
     // Never two with one number, or nothing more could be saved: a server put back from its own backup gives numbers again.
@@ -381,6 +393,39 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
           [(e['data'] as Map)['who']]);
     }
     if (e['kind'] == 'system' && e['data'] is Map && (e['data'] as Map)['what'] == 'picture') _picture(id, chat, (e['data'] as Map).cast<String, dynamic>(), now);
+    if (e['kind'] == 'system' && e['data'] is Map && (e['data'] as Map)['what'] == 'pin') _pin(id, chat, (e['data'] as Map).cast<String, dynamic>(), now);
+  }
+
+  /// New words for a message, by who wrote it (step 031). It isn't a line of its own. The first words stay, unseen, for a report. Edits come in
+  /// the order of their numbers; one that comes again, like from the journal, changes nothing.
+  void _edit(Map<String, dynamic> e, Map<String, dynamic> d) {
+    if (d['of'] is! String || d['body'] is! String || d['salt'] is! String) return; // the message was deleted while the edit waited
+    _db.execute(
+        "update messages set first_body = ifnull(first_body, body), first_salt = ifnull(first_salt, salt), body = ?1, salt = ?2, edited_no = ?3 "
+        "where id = ?4 and sender = ?5 and kind = 'text' and gone_at is null and body is not null and ifnull(edited_no, 0) < ?3",
+        [d['body'], d['salt'], e['no'], d['of'], e['by']]);
+    _db.execute("update chats set pin = json_set(pin, '\$.body', ?, '\$.salt', ?) where id = ? and pin ->> 'of' = ? and pin ->> 'by' = ?", [d['body'], d['salt'], e['chat'], d['of'], e['by']]);
+  }
+
+  /// The words of the pinned message, for phones that never had it. Which one is pinned comes with the group ([_info]).
+  /// The quiet one, for people who were just added, shows no line.
+  void _pin(String id, String chat, Map<String, dynamic> d, int now) {
+    if (d['of'] is String && d['body'] is String) _db.execute('update chats set pin = ? where id = ?', [jsonEncode({for (final k in const ['of', 'by', 'at', 'body', 'salt']) k: d[k]}), chat]);
+    _db.execute("update messages set data = '{\"what\":\"pin\"}', hidden_at = case when body is null then ? else hidden_at end where id = ?", [now, id]);
+  }
+
+  /// The pinned message, or null. As it stands on this phone, so an edit shows and one that was deleted doesn't.
+  ({String id, String? by, String words, String? salt, int at})? pinned(String chat) {
+    final r = _db.select('select pin_id, pin from chats where id = ?', [chat]).firstOrNull;
+    final id = r?['pin_id'] as String?;
+    if (id == null) return null;
+    final m = message(id);
+    if (m != null) {
+      if (m.goneBy != null) return null;
+      if (m.body case final words?) return (id: id, by: m.sender, words: words, salt: m.salt, at: m.at);
+    }
+    final kept = r!['pin'] == null ? null : jsonDecode(r['pin'] as String) as Map<String, dynamic>;
+    return kept?['of'] != id ? null : (id: id, by: kept!['by'] as String?, words: '${kept['body']}', salt: kept['salt'] as String?, at: (kept['at'] as num?)?.toInt() ?? 0);
   }
 
   /// A group's picture is on the phones only. It is kept with the group and not in the line, and the quiet one, for people who were just added, shows no line.
@@ -728,15 +773,15 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
     final m = message(id);
     if (m == null || m.no == null || m.words == null) return null;
     List<Row> side(String sign, String order) => _db.select(
-        "select id, body, salt, data from messages where chat_id = ? and no $sign ? and kind in ('text', 'file', 'voice') and body is not null order by no $order limit 5", [m.chat, m.no]);
+        "select * from messages where chat_id = ? and no $sign ? and kind in ('text', 'file', 'voice') and body is not null order by no $order limit 5", [m.chat, m.no]);
     Map<String, dynamic> about(Row r) {
       final d = r['data'] == null ? null : jsonDecode(r['data'] as String);
       return d is Map ? {'type': ?d['type'], 'name': ?d['name']} : const {};
     }
 
     return [
-      for (final r in [...side('<', 'desc').reversed, ..._db.select('select id, body, salt, data from messages where id = ?', [id]), ...side('>', 'asc')])
-        {'id': r['id'], 'body': r['body'], 'salt': r['salt'], ...about(r)}
+      for (final r in [...side('<', 'desc').reversed, ..._db.select('select * from messages where id = ?', [id]), ...side('>', 'asc')])
+        {'id': r['id'], 'body': r['body'], 'salt': r['salt'], ...about(r), if (r['first_body'] != null) 'first': {'body': r['first_body'], 'salt': r['first_salt']}}
     ];
   }
 
@@ -745,8 +790,12 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
   // ---------- my own acts
 
   /// Keeps a message and puts it in line to be sent. Returns its id, which it has for life.
-  String send(String chat, String body, {String? replyTo}) {
-    final m = {'id': newId(), 'chat': chat, 'by': me, 'body': body, 're': replyTo, 'salt': _hex(16), 'at': _ms};
+  /// [mentions]: people whose name stands in the words after an @.
+  String send(String chat, String body, {String? replyTo, List<ChatPerson> mentions = const []}) {
+    final m = {
+      'id': newId(), 'chat': chat, 'by': me, 'body': body, 're': replyTo, 'salt': _hex(16), 'at': _ms, //
+      if (mentions.isNotEmpty) 'mentions': [for (final p in mentions) {'id': p.id, 'name': p.name}],
+    };
     _send(m, _write('send', m));
     return m['id'] as String;
   }
@@ -764,7 +813,7 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
       final last = (_db.select('select max(pos) as p from messages where pos >= ?', [_lastPlace]).first['p'] as num?)?.toDouble() ?? 0;
       _db.execute(
           "insert into messages(id, chat_id, pos, sender, kind, body, data, salt, reply_to, at, state) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')",
-          [m['id'], m['chat'], max(last + 1, _lastPlace + (m['at'] as int)), m['by'], m['kind'] ?? 'text', m['body'], m['file'] == null ? null : jsonEncode(m['file']), m['salt'], m['re'], m['at']]);
+          [m['id'], m['chat'], max(last + 1, _lastPlace + (m['at'] as int)), m['by'], m['kind'] ?? 'text', m['body'], m['file'] != null ? jsonEncode(m['file']) : m['mentions'] != null ? jsonEncode({'mentions': m['mentions']}) : null, m['salt'], m['re'], m['at']]);
       _step('message without its place in the line');
       if (m['file'] case final Map<String, dynamic> f?) {
         _db.execute("insert or ignore into files(print, size, type, state) values(?, ?, ?, 'missing')", [f['print'], f['size'], f['type']]);
@@ -851,6 +900,9 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
   void _tidy() {
     final before = _ms - wipeAfter.inMilliseconds;
     _db.execute('update messages set body = null, salt = null, data = null where (gone_at < ? or hidden_at < ?) and (body is not null or data is not null)', [before, before]);
+    if (steps.length >= 5) {
+      _db.execute('update messages set first_body = null, first_salt = null where first_body is not null and (body is null or at < ?)', [_ms - firstWordsStay.inMilliseconds]);
+    }
   }
 
   // ---------- what the screens show
@@ -859,8 +911,10 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
     final rows = _db.select('''
 select c.*, (select count(*) from chat_people p where p.chat_id = c.id) as size,
   (select count(*) from messages m where m.chat_id = c.id and m.no > c.read_no and m.state = 'got' and m.kind <> 'system' and m.gone_at is null and m.hidden_at is null and m.sender is not ? and m.sender not in (select id from blocked)) as unread,
+  exists(select 1 from messages m, json_each(m.data, '\$.mentions') x where m.chat_id = c.id and m.no > c.read_no and m.state = 'got' and m.kind = 'text' and m.gone_at is null and m.hidden_at is null
+    and m.sender not in (select id from blocked) and x.type = 'object' and x.value ->> 'id' = ?) as named,
   (select m.id from messages m where m.chat_id = c.id and m.hidden_at is null and m.kind <> 'gap' order by m.pos desc limit 1) as newest
-from chats c''', [me]);
+from chats c''', [me, me]);
     final list = [
       for (final r in rows) ChatGroup._(r, r['newest'] == null ? null : message(r['newest'] as String), _ms),
     ];
@@ -897,6 +951,7 @@ from chats c''', [me]);
   static String _hex(int bytes) => [for (var i = 0; i < bytes; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
 
   static String newKey() => _hex(32);
+  static String newSalt() => _hex(16);
 
   /// A random UUID.
   static String newId() {
@@ -946,6 +1001,7 @@ class ChatGroup {
         state = r['state'],
         size = r['size'],
         unread = r['unread'],
+        named = r['named'] == 1,
         readNo = r['read_no'],
         lastNo = r['last_no'],
         picture = r['picture'],
@@ -960,6 +1016,9 @@ class ChatGroup {
   final int colour, size, unread, readNo, lastNo;
   final ChatMessage? newest;
   final bool canUndo;
+
+  /// Somebody wrote my name after an @, in a message I haven't read.
+  final bool named;
 
   /// A small JPEG, or null: then its first letter on its colour.
   final Uint8List? picture;
@@ -992,6 +1051,7 @@ class ChatMessage {
         why = r['why'],
         hidden = r['hidden_at'] != null,
         played = r['played_at'] != null,
+        edited = r['edited_no'] != null,
         goneBy = r['gone_at'] == null ? null : (r['gone_by'] ?? 'sender'),
         state = r['state'] == 'waiting' && now - (r['at'] as int) > ChatStore.askAfter.inMilliseconds ? 'old' : r['state'];
 
@@ -1001,6 +1061,9 @@ class ChatMessage {
 
   /// Deleted on this phone only.
   final bool hidden;
+
+  /// The writer changed the words after it was sent.
+  final bool edited;
 
   /// A voice message I have listened to. Only this phone knows.
   final bool played;
@@ -1024,6 +1087,13 @@ class ChatMessage {
   bool get isFile => fileKinds.contains(kind);
   bool get isVoice => kind == 'voice';
   Map<String, dynamic> get _file => isFile && data is Map ? (data! as Map).cast<String, dynamic>() : const {};
+
+  /// Who is mentioned with an @, with the name that stands in the words.
+  List<({String id, String name})> get mentions => [
+        if (kind == 'text' && data is Map && (data! as Map)['mentions'] is List)
+          for (final x in (data! as Map)['mentions'] as List)
+            if (x is Map && x['id'] is String && x['name'] is String) (id: x['id'] as String, name: x['name'] as String)
+      ];
 
   /// The name the sender's phone gave with a document. Only for reading: the app never uses it for a place on the phone.
   String? get fileName => _file['name'] as String?;

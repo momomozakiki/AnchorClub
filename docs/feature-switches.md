@@ -21,6 +21,9 @@ Every switch starts **on** (the owner, 26 December 2026: "Default turn on all th
 | **Photos and documents** (step 028) | Nobody can send a photo or document, or change a group's picture | Files that are on their way still arrive. What is on a phone can be opened: [chat-files.md](chat-files.md) |
 | **Voice messages** (step 029) | Nobody can send a voice message | Those that are on their way still arrive, and all can be played: [chat-voice.md](chat-voice.md) |
 | **Club chat and one to one** (step 030) | Members can't write to the club, staff can't write to one person | What was written stays on the phones. Groups go on: [chat-direct.md](chat-direct.md) |
+| **Editing chat messages** (step 031) | Nobody can edit a message they sent | What was edited stays edited: [chat-more.md](chat-more.md) |
+| **Names in chat messages** (step 031) | Nobody can mention somebody with @ | The words go on as plain text |
+| **Pinned message in groups** (step 031) | Staff can't pin a message | A pinned one stays until staff take it away |
 | **Chat alerts** (step 025) | Phones don't show "New message" while the app is closed | Chat goes on. Who had them turned on has them again: [chat-alerts.md](chat-alerts.md) |
 | **Two-step login** (step 022) | Staff log in with their password alone | Phones and recovery codes are kept. Only the Developer and Super Admins turn it: [two-step-login.md](two-step-login.md) |
 

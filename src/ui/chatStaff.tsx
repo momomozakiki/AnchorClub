@@ -126,6 +126,7 @@ function OneReport({ id, me, run, busy, setMsg }: PartProps & { id: string }) {
             <p className="text-xs text-slate-500"><b className="text-slate-800">{i.shown}</b>, {moment(i.at)}</p>
             {fileText(i) && <p className="break-words font-medium">{fileText(i)}</p>}
             {i.body && <p className="break-words whitespace-pre-line">{i.body}</p>}
+            {i.first && <p className="mt-1 break-words whitespace-pre-line italic">Before it was edited: {i.first}</p>}
             <p className={`mt-1 text-xs ${i.match ? 'text-slate-500' : 'font-semibold text-red-700'}`}>{matchText(i.match)}</p>
           </li>
         ))}

@@ -135,10 +135,33 @@ void main() {
     }
     expect(((await api.call('chat_pull', {'phone': amy.store.phoneId, 'have': amy.store.numbers}))['care'] as Map)['files'], containsPair('trash', 0));
 
+    // Stage 21: an edit, a name and a pin.
+    final friday = amy.send(club, 'Friday, @Bob Five?', mentions: [amy.store.person(bob.store.me)!]);
+    await until(() => bob.store.message(friday) != null && admin.store.message(friday) != null, 'the message with a name');
+    expect([bob.store.message(friday)!.mentions.single.name, bob.store.group(club)!.named, admin.store.group(club)!.named], ['Bob Five', true, false]);
+    expect(await amy.edit(friday, 'Saturday, @Bob Five?', id: ChatStore.newId(), salt: ChatStore.newSalt()), isNull);
+    await until(() => [admin, bob].every((p) => p.store.message(friday)!.body == 'Saturday, @Bob Five?'), 'the edit');
+    expect(await admin.pin(club, friday), isNull);
+    await until(() => [admin, amy, bob].every((p) => p.store.pinned(club)?.words == 'Saturday, @Bob Five?'), 'the pin');
+    expect(await amy.pin(club, friday), isNotNull);
+    expect(await admin.unpin(club), isNull);
+    await until(() => bob.store.pinned(club) == null, 'no pin');
+    // Stage 20: the chat with the club, and one to one.
+    final desk = (await amy.openChat('chat_club', const {})).id!;
+    amy.send(desk, 'When do you open?');
+    await until(() => words(admin, desk).contains('When do you open?'), 'the question to the club');
+    expect([amy.store.group(desk)!.name, admin.store.group(desk)!.sort, bob.store.group(desk)], ['The club', 'club', null]);
+    final one = (await admin.openChat('chat_direct', {'person': bob.store.me})).id!;
+    admin.send(one, 'Your card is ready');
+    await until(() => words(bob, one).contains('Your card is ready'), 'one to one');
+    expect((await amy.openChat('chat_direct', {'person': bob.store.me})).problem, isNotNull);
+
     // A report from the app: every word it sends along is proven to be the one that was sent. The website's test handles it.
-    bob.send(club, 'Something rude');
-    await until(() => words(amy, club).contains('Something rude'), 'the rude words');
-    final rude = amy.store.messages(club).lastWhere((m) => m.body == 'Something rude');
+    bob.send(club, 'Something ruder');
+    await until(() => words(amy, club).contains('Something ruder'), 'the rude words');
+    final rude = amy.store.messages(club).lastWhere((m) => m.body == 'Something ruder');
+    expect(await bob.edit(rude.id, 'Something rude', id: ChatStore.newId(), salt: ChatStore.newSalt()), isNull);
+    await until(() => words(amy, club).contains('Something rude'), 'the edit of the rude words');
     expect(await amy.act('chat_report', {'id': ChatStore.newId(), 'chat': club, 'message': rude.id, 'reason': 'rude', 'note': '', 'items': amy.store.evidence(rude.id)}), isNull);
     expect(await amy.act('chat_block', {'person': bob.store.me, 'hide': true}), isNull);
     expect(((jsonDecode(amy.store.note('care')!) as Map)['blocked'] as List).single['name'], 'Bob Five');

@@ -196,6 +196,7 @@ class ChatListScreen extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (g.newest != null) Text(chatWhen(g.newest!.at), style: const TextStyle(fontSize: 12, color: AppColors.mute)),
               const SizedBox(height: 4),
+              if (unread > 0 && g.named) Text('@', semanticsLabel: 'You are mentioned', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
               if (unread > 0) Badge(label: Text('$unread', semanticsLabel: '$unread unread'), backgroundColor: AppColors.red),
             ]),
           ]),

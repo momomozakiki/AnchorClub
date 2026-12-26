@@ -41,17 +41,34 @@ List<TextPart> linkParts(String text) {
   return parts;
 }
 
+/// Splits words where one of the [names] follows an @. The longest name first, so "Bob Five" isn't cut to "Bob".
+List<(String, bool)> nameParts(String text, List<String> names) {
+  final find = RegExp('@(?:${([...names]..sort((a, b) => b.length - a.length)).map(RegExp.escape).join('|')})');
+  final parts = <(String, bool)>[];
+  var last = 0;
+  for (final m in find.allMatches(text)) {
+    if (m.start > last) parts.add((text.substring(last, m.start), false));
+    parts.add((m[0]!, true));
+    last = m.end;
+  }
+  if (last < text.length) parts.add((text.substring(last), false));
+  return parts;
+}
+
 /// Opens the phone's own browser, so the member sees the real address bar.
 Future<bool> openInBrowser(Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
 
 /// Text whose web addresses can be tapped. The address itself is the link text, so nobody is
 /// sent somewhere they can't read first.
 class LinkText extends StatefulWidget {
-  const LinkText(this.text, {super.key, this.open = openInBrowser, this.linkColor = AppColors.blue});
+  const LinkText(this.text, {super.key, this.open = openInBrowser, this.linkColor = AppColors.blue, this.names = const []});
 
   final String text;
   final OpenLink open;
   final Color linkColor;
+
+  /// Names that stand out where they follow an @, in chat.
+  final List<String> names;
 
   @override
   State<LinkText> createState() => _LinkTextState();
@@ -107,6 +124,9 @@ class _LinkTextState extends State<LinkText> {
   @override
   Widget build(BuildContext context) => Text.rich(TextSpan(children: [
         for (final (i, p) in _parts.indexed)
+          if (p.link == null && widget.names.isNotEmpty) ...[
+            for (final (text, named) in nameParts(p.text, widget.names)) TextSpan(text: text, style: named ? const TextStyle(fontWeight: FontWeight.w800) : null),
+          ] else
           TextSpan(
             text: p.text,
             recognizer: p.link == null ? null : _taps[i],

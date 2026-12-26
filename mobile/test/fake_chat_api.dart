@@ -69,8 +69,44 @@ class FakeChatServer {
       w.removeWhere((k, _) => const {'body', 'salt', 're', 'data'}.contains(k));
       w['gone'] = by;
     }
+    for (final e in g.waiting.values) {
+      if (e['data'] case final Map<dynamic, dynamic> d when d['of'] == id) d.removeWhere((k, _) => k == 'body' || k == 'salt');
+    }
+    if (g.pin == id) {
+      g.pin = null;
+      g.rev++;
+    }
     files.messageGone(id);
     ring(g);
+  }
+
+  /// Edits and the pinned message (database step 031).
+  bool more = false;
+  int edit(FakeGroup g, String of, String by, String body, {String? id, String salt = '00'}) =>
+      put(g, id ?? ChatStore.newId(), by, 'system', null, data: {'what': 'edit', 'of': of, 'body': body, 'salt': salt});
+
+  Map<String, dynamic> _change(String me, Map<String, dynamic> a) {
+    final g = chats.values.where((g) => g.facts.containsKey(a['message'])).firstOrNull, f = g?.facts[a['message']];
+    if (f == null || f.by != me) return no('not_found', 'This message can\'t be edited.');
+    if (g!.facts.containsKey(a['id'])) return {'ok': true};
+    if (!more) return no('off', 'Editing messages is turned off right now.');
+    if (now - f.at > 15 * 60 * 1000) return no('too_late', 'A message can be edited for 15 minutes after it was sent.');
+    edit(g, a['message'] as String, me, a['body'] as String, id: a['id'] as String, salt: a['salt'] as String);
+    return {'ok': true};
+  }
+
+  Map<String, dynamic> _pin(String me, FakeGroup g, Map<String, dynamic> a) {
+    if (g.facts.containsKey(a['id'])) return {'ok': true};
+    final of = a['message'] as String?, quiet = a['quiet'] == true;
+    if (quiet && of != g.pin) return {'ok': true};
+    if (of != null && !more) return no('off', 'Pinning messages is turned off right now.');
+    if (!quiet) {
+      g.pin = of;
+      g.rev++;
+    }
+    put(g, a['id'] as String, me, 'system', quiet ? null : '${people[me]!['name']} ${of == null ? 'took the pinned message away' : 'pinned a message'}',
+        data: {'what': 'pin', if (of != null) ...{'of': of, 'by': g.facts[of]!.by, 'at': g.facts[of]!.at, 'body': a['body'], 'salt': a['salt']}});
+    return {'ok': true};
   }
 
   void trim(FakeGroup g) {
@@ -114,7 +150,8 @@ class FakeChatServer {
         if (halt(me) != null) return halt(me)!;
         if (g.who == 'staff' && people[me]!['staff'] != true) return no('staff_only', 'Only staff can write here.');
         if (refuse != null) return no('too_fast', refuse!);
-        final n = put(g, a['id'] as String, me, 'text', a['body'] as String, salt: a['salt'] as String, re: a['reply_to'] as String?);
+        final named = [for (final p in (a['mentions'] as List?) ?? const []) if (more && g.inside.contains(p)) {'id': p, 'name': people[p]!['name']}];
+        final n = put(g, a['id'] as String, me, 'text', a['body'] as String, salt: a['salt'] as String, re: a['reply_to'] as String?, data: named.isEmpty ? null : {'mentions': named});
         return {'ok': true, 'no': n, 'at': now};
       case 'chat_ack':
         final f = phones[a['phone']];
@@ -227,6 +264,7 @@ class FakeChatServer {
       'paused': paused, 'contact': contact, 'halt': h == null || h['error'] == 'rules' ? null : h['message'], 'rules': agreed.contains(me) ? null : rules, //
       'blocked': [for (final b in blocks[me] ?? const <String>{}) {'id': b, 'name': people[b]!['name']}],
       'files': files.care(me),
+      'more': {'edit': more, 'mention': more, 'pin': more},
       'talk': {'on': talk, 'may': talk && people[me]!['staff'] == true, 'wipe': [...?wipes[me]]},
       'reports': people[me]!['staff'] == true ? reports.where((r) => r['closed'] == null).length : null,
     };
@@ -266,6 +304,10 @@ class FakeChatServer {
   Map<String, dynamic>? _careAnswer(String me, String fn, Map<String, dynamic> a) {
     final r = reports.where((r) => r['id'] == a['id']).firstOrNull;
     switch (fn) {
+      case 'chat_change':
+        return _change(me, a);
+      case 'chat_pin':
+        return _pin(me, chats[a['chat']]!, a);
       case 'chat_club' || 'chat_direct':
         return _talk(me, fn, a);
       case 'chat_agree':
@@ -345,7 +387,7 @@ class FakeChatServer {
       list.add({
         'id': g.id, 'stay': p.stay, 'state': p.how ?? (g.closed ? 'closed' : 'open'), 'last': last, 'read': p.read, 'from': from,
         'missing': p.how == null && from < g.dropped, 'gone': h?['gone'] ?? g.goneNo, 'undo': p.how == 'left' ? now + 86400000 : null, //
-        if (p.how == null && open && h?['rev'] != g.rev) 'info': {if (talk || !g.isGroup) ...{'sort': g.sort, 'with': g.withId}, 'name': g.sort == 'group' ? g.name : g.sort == 'club' && g.withId == me ? 'The club' : people[g.withId == me ? g.openedBy : g.withId]!['name'], 'colour': g.colour, 'who': g.who, 'owner': g.owner, 'rev': g.rev, 'people': [for (final m in g.inside) people[m]]},
+        if (p.how == null && open && h?['rev'] != g.rev) 'info': {if (talk || !g.isGroup) ...{'sort': g.sort, 'with': g.withId}, if (more) 'pin': g.pin, 'name': g.sort == 'group' ? g.name : g.sort == 'club' && g.withId == me ? 'The club' : people[g.withId == me ? g.openedBy : g.withId]!['name'], 'colour': g.colour, 'who': g.who, 'owner': g.owner, 'rev': g.rev, 'people': [for (final m in g.inside) people[m]]},
       });
       if (open && p.how == null) events.addAll(g.waiting.entries.where((w) => w.key > from).map((w) => w.value));
       gone.addAll([for (final x in g.gone.entries) if (x.value.no > (h?['gone'] as int? ?? g.goneNo) && g.facts[x.key]!.no <= last) {'chat': g.id, 'id': x.key, 'gone': x.value.no, 'by': x.value.by}]);
@@ -364,7 +406,7 @@ class FakeGroup {
   int colour, last = 0, dropped = 0, goneNo = 0, rev = 1;
   bool closed = false;
   String sort = 'group';
-  String? withId, openedBy;
+  String? withId, openedBy, pin;
   final people = <String, FakePlace>{};
   final facts = <String, ({int no, String? by, int at})>{};
   final waiting = <int, Map<String, dynamic>>{};
@@ -397,12 +439,16 @@ class FakeChatApi implements ChatApi {
   bool offline = false;
   final calls = <String>[];
 
+  /// What each message was sent with.
+  final said = <Map<String, dynamic>>[];
+
   /// Called before each call. It may throw: 'before' the server has it, or 'after' (the answer is lost).
   void Function(String when, String fn)? trouble;
 
   @override
   Future<Map<String, dynamic>> call(String function, [Map<String, dynamic> args = const {}]) async {
     calls.add(function);
+    if (function == 'chat_push') said.add(args);
     if (offline) throw const ChatOffline();
     trouble?.call('before', function);
     final r = server.answer(me, function, jsonDecode(jsonEncode(args)) as Map<String, dynamic>);

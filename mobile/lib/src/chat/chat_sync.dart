@@ -150,7 +150,7 @@ class ChatSync extends ChangeNotifier {
         final Map<String, dynamic> r;
         try {
           r = key == null
-              ? await api.call('chat_push', {'chat': m.chat, 'id': m.id, 'body': m.words, 'salt': m.salt, 'reply_to': m.replyTo})
+              ? await api.call('chat_push', {'chat': m.chat, 'id': m.id, 'body': m.words, 'salt': m.salt, 'reply_to': m.replyTo, if (m.mentions.isNotEmpty) 'mentions': [for (final p in m.mentions) p.id]})
               : await api.call('chat_push_file',
                   {'phone': store.phoneId, 'chat': m.chat, 'id': m.id, 'kind': m.kind, 'body': m.words ?? '', 'salt': m.salt, 'reply_to': m.replyTo, 'key': key, 'more': m.data});
         } on ChatTrouble {
@@ -256,8 +256,8 @@ class ChatSync extends ChangeNotifier {
 
   // ---------- what the screens do
 
-  String send(String chat, String body, {String? replyTo}) {
-    final id = store.send(chat, body, replyTo: replyTo);
+  String send(String chat, String body, {String? replyTo, List<ChatPerson> mentions = const []}) {
+    final id = store.send(chat, body, replyTo: replyTo, mentions: mentions);
     _tell();
     _go();
     return id;
@@ -299,6 +299,17 @@ class ChatSync extends ChangeNotifier {
     _tell();
     _go();
   }
+
+  /// New words for a message of mine. [id] stays the same while the member tries again, so a lost answer doesn't make two edits.
+  Future<String?> edit(String message, String body, {required String id, required String salt}) => act('chat_change', {'id': id, 'message': message, 'body': body, 'salt': salt});
+
+  /// Pins [message] on top of its group, for everyone. [quiet]: once more, for people who were just added.
+  Future<String?> pin(String chat, String message, {bool quiet = false}) {
+    final m = store.message(message), kept = store.pinned(chat);
+    return act('chat_pin', {'chat': chat, 'id': ChatStore.newId(), 'message': message, 'body': m?.body ?? kept?.words, 'salt': m?.body == null ? kept?.salt : m!.salt, 'quiet': quiet});
+  }
+
+  Future<String?> unpin(String chat) => act('chat_pin', {'chat': chat, 'id': ChatStore.newId()});
 
   /// "Delete for everyone". Returns what went wrong, or null.
   Future<String?> deleteForAll(String id) => act('chat_delete', {'id': id}, then: () => store.goneForAll(id));

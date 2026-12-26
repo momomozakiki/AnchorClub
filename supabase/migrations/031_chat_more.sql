@@ -146,7 +146,7 @@ begin
   end if;
   if not again then update public.chats k set pin_id = message, rev = k.rev + 1 where k.id = chat; end if;
   perform public._chat_put(chat, chat_pin.id, me, 'system', case when not again then my_name || ' pinned a message' end, null, null,
-    jsonb_build_object('what', 'pin', 'of', message, 'by', x.sender, 'at', public._chat_ms(x.at), 'body', body));
+    jsonb_build_object('what', 'pin', 'of', message, 'by', x.sender, 'at', public._chat_ms(x.at), 'body', body, 'salt', salt));
   update public.chat_facts f set of_id = message where f.id = chat_pin.id;
   if not again then perform public._chat_note('message pinned', null, null, null, chat); end if;
   return jsonb_build_object('ok', true);

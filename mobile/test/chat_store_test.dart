@@ -638,12 +638,12 @@ void main() {
         phones.add(connect(i));
         await phones[i].sync();
       }
-      final sent = <String, int>{}, hidden = [<String>{}, <String>{}, <String>{}], deleted = <String>{};
+      final sent = <String, int>{}, newest = <String, String>{}, hidden = [<String>{}, <String>{}, <String>{}], deleted = <String>{};
       quiet = false;
       for (var step = 0; step < 50; step++) {
         final i = r.nextInt(3), p = phones[i];
         try {
-          switch (r.nextInt(20)) {
+          switch (r.nextInt(23)) {
             case < 7:
               if (!out.contains(i)) {
                 final before = p.store.messages('g', limit: 999).map((m) => m.id).toSet();
@@ -679,6 +679,12 @@ void main() {
               clock = clock.add(const Duration(days: 1));
               srv.now = clock.millisecondsSinceEpoch;
               p.store.copyIfDue();
+            case 20 || 21 || 22:
+              final m = p.store.messages('g').where((m) => m.kind == 'text' && m.sender == who[i] && m.state == 'sent' && m.goneBy == null && !deleted.contains(m.id)).toList();
+              if (m.isNotEmpty && !out.contains(i)) {
+                final id = m[r.nextInt(m.length)].id;
+                srv.edit(g, id, who[i], newest[id] = 'E$seed-$step');
+              }
             case 10 when i > 0:
               if (out.remove(i)) {
                 srv.join(g, who[i]);
@@ -715,6 +721,11 @@ void main() {
         final s = phones[i].store, rows = {for (final m in s.messages('g', limit: 9999)) if (m.kind == 'text') m.id: m};
         if (rows.values.any((m) => hidden[i].contains(m.id))) wrong.add('a message deleted for me came back');
         if (rows.values.any((m) => deleted.contains(m.id) && m.body != null)) wrong.add('shows what was deleted for everyone');
+        if (everOut.isEmpty) {
+          for (final m in rows.values) {
+            if (m.body != null && newest[m.id] != null && m.body != newest[m.id]) wrong.add('old words after an edit, seed $seed');
+          }
+        }
         final texts = rows.values.map((m) => m.body).whereType<String>().toList();
         if (texts.length != texts.toSet().length) wrong.add('a message shows twice');
         for (final e in sent.entries) {

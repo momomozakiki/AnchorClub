@@ -43,6 +43,13 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _full = false;
   String? _replyTo;
 
+  /// The message whose words are being changed, with the id and the secret part of this edit, and what stood in the box before.
+  ({String message, String id, String salt, String before})? _editing;
+  bool _saving = false;
+
+  /// People picked after an @. Only those whose name still stands in the words go along.
+  final _named = <String, ChatPerson>{};
+
   /// What had been read when the chat was opened, and what there was then: the line "Unread messages" stands between them.
   int _readBefore = 0, _lastBefore = 0;
 
@@ -110,12 +117,60 @@ class _ChatScreenState extends State<ChatScreen> {
     final text = _text.text.trim();
     if (text.isEmpty) return;
     if (text.runes.length > 2000) return showMessage(context, 'This message is too long (2,000 characters at most).');
-    _hub!.sync!.send(widget.chat, text, replyTo: _replyTo);
+    _hub!.sync!.send(widget.chat, text, replyTo: _replyTo, mentions: [for (final p in _named.values) if (text.contains('@${p.name}')) p].take(10).toList());
+    _named.clear();
     _hub!.drafts.remove(widget.chat);
     _text.clear();
     _replyTo = null;
     _readBefore = _hub!.store!.group(widget.chat)!.lastNo; // whoever answers has seen the line
     _toEnd();
+  }
+
+  void _edit(ChatMessage m) {
+    setState(() {
+      _editing = (message: m.id, id: ChatStore.newId(), salt: ChatStore.newSalt(), before: _editing?.before ?? _text.text);
+      _replyTo = null;
+      _text.text = m.body ?? '';
+    });
+    _focus.requestFocus();
+  }
+
+  void _endEdit() => setState(() {
+        _text.text = _editing!.before;
+        _editing = null;
+      });
+
+  Future<void> _saveEdit(ChatHub hub) async {
+    final e = _editing!, text = _text.text.trim();
+    if (_saving || text.isEmpty) return;
+    if (text.runes.length > 2000) return showMessage(context, 'This message is too long (2,000 characters at most).');
+    if (text == hub.store!.message(e.message)?.body) return _endEdit();
+    setState(() => _saving = true);
+    // The words stay in the box when it didn't work.
+    final ok = await tell(context, hub.sync!.edit(e.message, text, id: e.id, salt: e.salt));
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok && _editing?.id == e.id) _endEdit();
+  }
+
+  /// "@ma" just before the cursor: the people of this group whose name begins like that.
+  List<ChatPerson> _askedFor(ChatHub hub) {
+    final v = _text.value, at = v.selection.isValid && v.selection.isCollapsed ? v.selection.end : v.text.length;
+    final m = RegExp(r'(?:^|\s)@([^@\n]{0,40})$').firstMatch(v.text.substring(0, at));
+    if (m == null) return const [];
+    final typed = m[1]!.toLowerCase();
+    bool fits(ChatPerson p) => p.name.toLowerCase().split(' ').any((w) => w.startsWith(typed)) || p.name.toLowerCase().startsWith(typed);
+    return hub.store!.people(widget.chat).where((p) => p.id != hub.me && !p.former && fits(p)).take(4).toList();
+  }
+
+  void _name(ChatPerson p) {
+    final v = _text.value, at = v.selection.isValid ? v.selection.end : v.text.length;
+    final start = v.text.lastIndexOf('@', at - 1);
+    if (start < 0) return;
+    final words = '${v.text.substring(0, start)}@${p.name} ';
+    _named[p.id] = p;
+    _text.value = TextEditingValue(text: words + v.text.substring(at), selection: TextSelection.collapsed(offset: words.length));
+    _hub!.drafts[widget.chat] = _text.text;
   }
 
   /// The recording started or stopped, or has something to say.
@@ -174,10 +229,17 @@ class _ChatScreenState extends State<ChatScreen> {
     final mine = m.sender == hub.me, sent = m.no != null, text = m.kind == 'text' || m.isFile && (m.body ?? '').isNotEmpty;
     final young = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(m.at)) < const Duration(days: 365);
     final words = text && !hub.isBlocked(m.sender);
+    final group = hub.store!.group(widget.chat)!, pinned = hub.store!.pinned(widget.chat)?.id == m.id;
+    // The server decides; here it only keeps the menu short.
+    final fresh = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(m.at)) < const Duration(minutes: 15);
+    final runs = hub.rights.openGroups && group.isIn && group.isGroup && canWrite && sent && m.goneBy == null && m.kind == 'text';
     final file = m.goneBy != null || hub.isBlocked(m.sender) ? null : hub.store!.file(m.id);
     final what = await askWhat(context, mine ? 'Your message' : 'Message from ${hub.nameOf(m.sender)}', [
       if (sent && canWrite && (words || file != null)) (key: 'reply', icon: Icons.reply, label: 'Reply'),
+      if (mine && sent && canWrite && fresh && hub.editOn && m.goneBy == null && m.kind == 'text') (key: 'edit', icon: Icons.edit_outlined, label: 'Edit'),
       if (words) (key: 'copy', icon: Icons.copy, label: 'Copy'),
+      if (runs && !pinned && hub.pinOn && words) (key: 'pin', icon: Icons.push_pin_outlined, label: 'Pin on top of the group'),
+      if (runs && pinned) (key: 'unpin', icon: Icons.push_pin, label: 'Take the pin away'),
       if (file != null && file.here && (m.isVoice ? hub.voiceOn : hub.filesOn)) (key: 'on', icon: Icons.forward_outlined, label: 'Send on'),
       if (file != null && file.here) (key: 'share', icon: Icons.share_outlined, label: 'Save or share'),
       if (mine && sent) (key: 'seen', icon: Icons.done_all, label: 'Who has read it'),
@@ -191,8 +253,15 @@ class _ChatScreenState extends State<ChatScreen> {
     if (what == null || !mounted) return;
     switch (what) {
       case 'reply':
+        if (_editing != null) _endEdit();
         setState(() => _replyTo = m.id);
         _focus.requestFocus();
+      case 'edit':
+        _edit(m);
+      case 'pin':
+        await tell(context, hub.sync!.pin(widget.chat, m.id), done: 'Pinned.');
+      case 'unpin':
+        await tell(context, hub.sync!.unpin(widget.chat), done: 'Not pinned any more.');
       case 'copy':
         await Clipboard.setData(ClipboardData(text: m.body ?? ''));
         if (mounted) showMessage(context, 'Copied.');
@@ -271,6 +340,7 @@ class _ChatScreenState extends State<ChatScreen> {
         final rows = [for (final m in all.reversed) if (held == null || m.no == null || m.pos <= held) m];
         final whyNot = hub.whyNot(g) ?? (hub.sync!.state == ChatState.shut ? 'Chat isn\'t open to you right now.' : null);
         final size = g.isIn ? g.size : 0;
+        final kept = g.isIn ? store.pinned(widget.chat) : null, pin = kept == null || hub.isBlocked(kept.by) ? null : kept;
         return Scaffold(
           appBar: AppBar(
             titleSpacing: 0,
@@ -297,6 +367,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           body: Column(children: [
+            if (pin != null) _pinned(hub, g, pin),
             Expanded(
               child: Stack(children: [
                 ListView.builder(
@@ -345,6 +416,35 @@ class _ChatScreenState extends State<ChatScreen> {
           ]),
         );
       });
+
+  /// The pinned message on top. A tap shows all of it.
+  Widget _pinned(ChatHub hub, ChatGroup g, ({String id, String? by, String words, String? salt, int at}) pin) => Material(
+        key: const Key('pinned'),
+        color: Colors.white,
+        child: InkWell(
+          onTap: () async {
+            final what = await askWhat(context, 'Pinned message', [
+              if (hub.rights.openGroups && g.isGroup) (key: 'unpin', icon: Icons.push_pin, label: 'Take the pin away'),
+            ],
+                top: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${hub.nameOf(pin.by)}, ${formatDay(DateTime.fromMillisecondsSinceEpoch(pin.at))}', style: const TextStyle(fontSize: 13, color: AppColors.mute)),
+                  const SizedBox(height: 6),
+                  LinkText(pin.words, open: widget.open),
+                ]));
+            if (what == 'unpin' && mounted) await tell(context, hub.sync!.unpin(widget.chat), done: 'Not pinned any more.');
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
+            child: Row(children: [
+              const Icon(Icons.push_pin, size: 18, color: AppColors.blue, semanticLabel: 'Pinned message'),
+              const SizedBox(width: 10),
+              Expanded(child: Text(pin.words.replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
+            ]),
+          ),
+        ),
+      );
 
   /// A message with what stands above it: the day, and the line before the first unread one.
   Widget _line(ChatHub hub, List<ChatMessage> rows, int i, bool canWrite) {
@@ -404,6 +504,30 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(hub.filesOn ? 4 : 12, 8, 8, 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_editing != null)
+              Row(children: [
+                Expanded(child: _Quote(title: 'Editing your message', text: 'Everybody sees that it was edited.')),
+                IconButton(key: const Key('edit-stop'), tooltip: 'Stop editing', icon: const Icon(Icons.close), onPressed: _saving ? null : _endEdit),
+              ])
+            else if (hub.mentionOn)
+              ListenableBuilder(
+                listenable: _text,
+                builder: (context, _) {
+                  final people = _askedFor(hub);
+                  if (people.isEmpty) return const SizedBox();
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Wrap(spacing: 8, children: [
+                        for (final p in people)
+                          ActionChip(
+                              key: Key('name-${p.id}'), materialTapTargetSize: MaterialTapTargetSize.padded, avatar: ExcludeSemantics(child: PersonCoin(p, size: 22)), label: Text(p.name), onPressed: () => _name(p)),
+                      ]),
+                    ),
+                  );
+                },
+              ),
             if (re != null)
               Row(children: [
                 Expanded(child: _Quote(title: 'Replying to ${re.sender == hub.me ? 'yourself' : hub.nameOf(re.sender)}', text: hub.lineOf(re))),
@@ -415,7 +539,7 @@ class _ChatScreenState extends State<ChatScreen> {
               DraftBar(hub, draft, onSend: () => _sendVoice(hub))
             else
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              if (hub.filesOn) IconButton(key: const Key('attach'), tooltip: 'Send a photo or a document', icon: const Icon(Icons.attach_file, color: AppColors.mute), onPressed: () => _attach(hub)),
+              if (hub.filesOn && _editing == null) IconButton(key: const Key('attach'), tooltip: 'Send a photo or a document', icon: const Icon(Icons.attach_file, color: AppColors.mute), onPressed: () => _attach(hub)),
               Expanded(
                 child: TextField(
                   key: const Key('message'),
@@ -430,13 +554,15 @@ class _ChatScreenState extends State<ChatScreen> {
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: AppColors.line)),
                   ),
-                  onChanged: (t) => hub.drafts[widget.chat] = t,
+                  onChanged: (t) => _editing == null ? hub.drafts[widget.chat] = t : null,
                 ),
               ),
               const SizedBox(width: 4),
               ListenableBuilder(
                 listenable: _text,
-                builder: (context, _) => hub.voiceOn && _text.text.trim().isEmpty
+                builder: (context, _) => _editing != null
+                    ? IconButton.filled(key: const Key('edit-save'), tooltip: 'Save', icon: const Icon(Icons.check), onPressed: _saving || _text.text.trim().isEmpty ? null : () => _saveEdit(hub))
+                    : hub.voiceOn && _text.text.trim().isEmpty
                     ? IconButton.filled(key: const Key('record'), tooltip: 'Record a voice message', icon: const Icon(Icons.mic), onPressed: () => _record(hub))
                     : IconButton.filled(key: const Key('send-message'), tooltip: 'Send', icon: const Icon(Icons.send), onPressed: _text.text.trim().isEmpty ? null : _send),
               ),
@@ -506,9 +632,9 @@ class _Bubble extends StatelessWidget {
                 Text(hub.lineOf(m), style: TextStyle(fontStyle: FontStyle.italic, color: ink.withValues(alpha: .8)))
               else ...[
                 if (m.isFile) Padding(padding: const EdgeInsets.only(top: 2, bottom: 4), child: ChatFileView(hub, m, ink: ink)),
-                if (!m.isFile || (m.body ?? '').isNotEmpty) LinkText(m.body ?? '', open: open, linkColor: mine ? Colors.white : AppColors.blue),
+                if (!m.isFile || (m.body ?? '').isNotEmpty) LinkText(m.body ?? '', open: open, linkColor: mine ? Colors.white : AppColors.blue, names: [for (final p in m.mentions) p.name]),
               ],
-              Text(time, style: TextStyle(fontSize: 11, color: ink.withValues(alpha: .8))),
+              Text(m.edited && m.goneBy == null ? '$time, edited' : time, style: TextStyle(fontSize: 11, color: ink.withValues(alpha: .8))),
             ]),
           ),
         ),

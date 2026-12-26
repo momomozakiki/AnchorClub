@@ -20,7 +20,7 @@ export interface ReportLine {
   /** For "Show more". */
   cursor: string
 }
-export interface ReportItem { id: string; by: string | null; body: string; match: boolean | null; at: number; shown: string; registered: string | null; kind?: string; type?: string; name?: string | null }
+export interface ReportItem { id: string; by: string | null; body: string; match: boolean | null; at: number; shown: string; registered: string | null; kind?: string; type?: string; name?: string | null; first?: string }
 export interface Report extends Omit<ReportLine, 'late' | 'same' | 'cursor'> {
   note: string | null; message: string
   /** Null when the account is gone. */

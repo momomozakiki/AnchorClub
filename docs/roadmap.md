@@ -24,17 +24,17 @@ page links to them. If another file gives a different order, this one wins.
 | [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app on the phones, and pausing the old project (from 1 January 2027), are left |
 | [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | **Everything that code can do is built.** Cloudflare follows `main`, as a test address. Buying the address and the email account are yours |
-| [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | Not started |
+| [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | **Built.** The APK, and trying it on real phones, are left |
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Live since 26 December 2026** |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
 | [14. Chat screens](#stage-14-chat-screens) | 13 | **Built and tested,** not on a real phone |
 | [15. Care and control](#stage-15-care-and-control) | 14 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [16. Alerts](#stage-16-alerts) | 14 | **The server's part is live since 26 December 2026.** Needs your Firebase project and the next APK |
-| [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | Not started |
+| [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | **Built.** The trial group is left |
 | [18. Photos and documents](#stage-18-photos-and-documents) | 17 | **Built**, not live |
 | [19. Voice messages](#stage-19-voice-messages) | 18 | **Built**, not live |
-| [20. Club chat and one to one](#stage-20-club-chat-and-one-to-one) | 17, owner's answer | Not started |
-| [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | Not started |
+| [20. Club chat and one to one](#stage-20-club-chat-and-one-to-one) | 17, owner's answer | **Built**, not live |
+| [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | **Built**, not live |
 | [22. Google Play](#stage-22-google-play) | 11 | Not started |
 | [23. iPhone app](#stage-23-iphone-app) | 16, 17, 19 | Not started. Last of all |
 
@@ -245,6 +245,7 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Goal:** comfort. **In it:** 50. **First:** 17. **You:** nothing.
 - **Proof:** an edit reaches a phone that was away; the same upgrade test as 18.
 - **Why here:** nice to have, so last of chat.
+- **Built** on `claude/stage-21-edit-mentions`, on top of stage 20: [chat-more.md](chat-more.md), database step 031, app 0.17.0. Real phones are left.
 
 ### Part E: The stores
 #### Stage 22: Google Play
@@ -436,7 +437,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 47 | Voice messages, 2 minutes | `chat.md:187-216` | **built** | 45 | 19 |
 | 48 | Voice limits; `record` and `just_audio` | `chat.md:194,212` | **built** with the suggested numbers, until you answer | - | 19 |
 | 49 | Club chat, one to one | `chat.md:326,363` | **built** in 030 | you | 20 |
-| 50 | Edit, mentions, pinned message | `chat.md:326`, `other-apps.md:16` | decided | - | 21 |
+| 50 | Edit, mentions, pinned message | `chat.md:326`, `other-apps.md:16` | **built** in 031 | - | 21 |
 | 51 | Google Drive backup; iCloud question | `chat.md:347-359`, `backup-later.md` | decided as later | 18 | Later |
 | 52 | End-to-end encryption | `chat.md:362` | open | - | Later |
 | 53 | Reactions, polls, search, PIN warning, "typing" | `other-apps.md:23-24` | open | - | Later |

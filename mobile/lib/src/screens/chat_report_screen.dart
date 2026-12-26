@@ -325,6 +325,8 @@ class _ChatReportScreenState extends State<ChatReportScreen> with _Ask {
               TextButton.icon(key: const Key('report-file'), icon: Icon(i['kind'] == 'voice' ? Icons.play_arrow : Icons.visibility_outlined), label: Text(i['kind'] == 'voice' ? 'Listen to it' : 'Show the file'), onPressed: () => _show(AppScope.chatOf(context))),
           ],
           if ('${i['body'] ?? ''}'.isNotEmpty) Text('${i['body']}'),
+          if (i['first'] is String)
+            Padding(padding: const EdgeInsets.only(top: 6), child: Text('Before it was edited: ${i['first']}', style: const TextStyle(fontStyle: FontStyle.italic))),
           const SizedBox(height: 4),
           Text(switch (i['match']) { true => 'These are the words that were sent.', false => 'NOT the words that were sent.', _ => 'It can\'t be checked whether these words were sent.' },
               style: TextStyle(fontSize: 12, fontWeight: i['match'] == true ? FontWeight.w400 : FontWeight.w700, color: i['match'] == true ? AppColors.mute : AppColors.red)),
