@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { backend } from '../data/backend'
 import type { Profile } from '../data/types'
-import { alertsLine, CHAT_LIMITS, chatTabs, longEnough, matchText, REPORT_REASONS, STOP_DAYS, type ChatAlerts, type ChatLogLine, type ChatSettings, type ChatTab, type Report, type ReportLine, type StaffGroup, type Stop } from '../domain/chatCare'
+import { alertsLine, healthLine, CHAT_LIMITS, chatTabs, longEnough, matchText, REPORT_REASONS, STOP_DAYS, type ChatAlerts, type ChatHealth, type ChatTrial, type ChatLogLine, type ChatSettings, type ChatTab, type Report, type ReportLine, type StaffGroup, type Stop } from '../domain/chatCare'
 import { newsDate } from '../domain/news'
 import { inputClass, linkClass, type Msg } from './businessTabs'
 import { Alert, Button, Card } from './kit'
@@ -226,6 +226,7 @@ function Settings({ run, busy, setMsg }: PartProps) {
           onClick={async () => { if ((s.paused || confirm('Pause all chat? Nobody in the club can write until it is turned on again.')) && await run(() => backend.pauseChat(!s.paused), s.paused ? 'Chat is on again.' : 'All chat is paused.')) await again() }}>
           {s.paused ? 'Turn chat on again' : 'Pause all chat'}</Button>
       </Card>
+      <Trial run={run} busy={busy} />
       <Alerts run={run} busy={busy} />
       <form onSubmit={save}><Card className="space-y-4 !p-5">
         <h2 className="text-lg font-semibold">Chat rules and contact</h2>
@@ -237,6 +238,47 @@ function Settings({ run, busy, setMsg }: PartProps) {
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
       </Card></form>
     </section>
+  )
+}
+
+/** Chat for a trial group first, and whether messages get through. Shows nothing while the database doesn't have it. */
+function Trial({ run, busy }: Pick<PartProps, 'run' | 'busy'>) {
+  const [t, setT] = useState<ChatTrial | null>(null)
+  const [h, setH] = useState<ChatHealth | null>(null)
+  const [no, setNo] = useState('')
+  const load = () => Promise.all([backend.chatTrial().then(setT), backend.chatHealth().then(setH)]).catch(() => {})
+  useEffect(() => { load() }, [])
+  if (!t) return null
+  const line = h && healthLine(h)
+  return (
+    <>
+      <Card className="space-y-3 !p-5">
+        <h2 className="text-lg font-semibold">Trial group</h2>
+        <p className="text-sm text-slate-600">{t.on ? 'Only staff and the members below have chat. For everybody else it looks as if chat were off.' : 'Off: every member with the new app has chat. Turn it on to let a few members try it first.'}</p>
+        <Button variant={t.on ? 'primary' : 'ghost'} disabled={busy}
+          onClick={async () => { if (confirm(t.on ? 'Open chat to every member?' : `Chat only for staff and ${t.people.length} members?`) && await run(() => backend.setChatTrial(!t.on), t.on ? 'Chat is open to everybody.' : 'Chat is only for the trial group.')) await load() }}>
+          {t.on ? 'Open chat to everybody' : 'Only for a trial group'}</Button>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (/^[0-9 ]{1,12}$/.test(no) && await run(() => backend.addToChatTrial(Number(no.replaceAll(' ', ''))), 'Added.')) { setNo(''); await load() } }}>
+          <label className="block text-sm font-medium">Add a member by Earth Card ID No.<input value={no} inputMode="numeric" maxLength={12} placeholder="00000012" onChange={(e) => setNo(e.target.value)} className={`${inputClass} mt-1`} /></label>
+          <Button type="submit" disabled={busy || !no.trim()}>Add</Button>
+        </form>
+        <ul className="divide-y divide-slate-100 text-sm">
+          {t.people.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span>{p.name}{card(p.card)}<span className="block text-xs text-slate-500">{p.app ? 'Has chat on their phone.' : 'Not in the app yet.'}</span></span>
+              <button type="button" className={linkClass} disabled={busy} onClick={async () => { if (await run(() => backend.takeOffChatTrial(p.id), `${p.name} is off the list.`)) await load() }}>Take off</button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {h && line && (
+        <Card className="space-y-2 !p-5">
+          <h2 className="text-lg font-semibold">Do messages get through?</h2>
+          <p className={`text-sm font-medium ${line.good ? 'text-emerald-700' : 'text-red-700'}`}>{line.text}</p>
+          <p className="text-sm text-slate-600">In the last 7 days: {h.sent} messages, {h.phones} phones in use. {h.away ? `${h.away} not opened for more than a week.` : ''}</p>
+        </Card>
+      )}
+    </>
   )
 }
 

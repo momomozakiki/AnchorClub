@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { alertsLine, chatTabs, longEnough, matchText, opensChatCare, REPORT_REASONS, STOP_DAYS } from '../src/domain/chatCare'
+import { alertsLine, chatTabs, healthLine, longEnough, matchText, opensChatCare, REPORT_REASONS, STOP_DAYS } from '../src/domain/chatCare'
 import { defaultPermissions, type Role } from '../src/domain/permissions'
 
 const sql = readFileSync(new URL('../supabase/migrations/024_chat_care.sql', import.meta.url), 'utf8')
@@ -42,4 +42,13 @@ describe('the staff pages of chat (database step 024)', () => {
     expect([longEnough('  a '), longEnough('abc')]).toEqual([false, true])
     expect(STOP_DAYS.map((d) => d.days)).toEqual([1, 7, 30, null])
   })
+})
+
+test('do messages get through, in one line', () => {
+  const h = { phones: 3, away: 0, sent: 9, waiting: 0, late: 0, soon: 0, missed: 0, oldest: null }
+  expect(healthLine(h)).toEqual({ good: true, text: 'Nothing is lost, and nothing waits.' })
+  expect(healthLine({ ...h, waiting: 1 }).text).toBe('Nothing is lost. 1 message waits for a phone to open the app.')
+  expect(healthLine({ ...h, waiting: 4, late: 2 })).toEqual({ good: true, text: 'Nothing is lost. 4 messages wait for a phone to open the app, 2 of them for more than a day.' })
+  expect(healthLine({ ...h, waiting: 4, late: 2, soon: 1 }).good).toBe(false)
+  expect(healthLine({ ...h, missed: 2 })).toMatchObject({ good: false })
 })

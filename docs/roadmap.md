@@ -49,6 +49,7 @@ Nothing here stops the building. Newest first.
 
 | What | For |
 |---|---|
+| Before members get the app: turn on chat's trial group and add about 5 members. After 2 weeks open chat to everybody ([how](chat-trial.md#what-you-do)) | 17 |
 | Make the signing key and keep two copies, before the first member gets the app. Then the paid database plan with the leaked-password check ([list](first-member-app.md#the-owners-list)) | 11 |
 | Ask for the newest APK (0.7.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
 | Try the new features on the live website with your TEST members: list a company, introduce two members, record a deal | 4, 5, 6 |
@@ -209,7 +210,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 #### Stage 17: Chat opens to Android members
 - **Goal:** the first real chat. **In it:** 69. The new bar and Top up tile (39) come by themselves with chat's switch.
 - **First:** 10 to 16. The adviser's answer to item 4 decides when its switch is turned on for members.
-- **You:** approve the live database steps; one trial group for 2 weeks, then everyone.
+- **Built** on `claude/stage-17-chat-trial`, on top of stage 11: [chat-trial.md](chat-trial.md), database step 027. Chat's own steps are live since 26 December.
+- **You:** one trial group for 2 weeks, then everyone ([how](chat-trial.md#what-you-do)).
 - **Proof:** a backup exists before the live steps; all six weak points closed; every guard in section 11 passes for words;
   the trial group loses no message.
 - **Why here:** a release is its own step, so it can be stopped. iPhone members aren't in chat yet.
