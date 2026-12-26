@@ -37,12 +37,14 @@ void main() {
   });
 
   test('a profile without the new columns has no display name or design', () {
-    expect(profileFromRow({'membership_type': 'wood'}), (element: ClubElement.wood, displayName: null, cardDesign: null));
+    MyProfile of(ClubElement? element, {String? name, String? design, bool reset = false}) =>
+        (element: element, displayName: name, cardDesign: design, mustChangePassword: reset);
+    expect(profileFromRow({'membership_type': 'wood'}), of(ClubElement.wood));
     expect(profileFromRow({'membership_type': 'air', 'display_name': 'Ace', 'card_design': 'open_sky'}),
-        (element: null, displayName: 'Ace', cardDesign: 'open_sky'));
-    expect(profileFromRow(null), (element: null, displayName: null, cardDesign: null));
+        of(null, name: 'Ace', design: 'open_sky'));
+    expect(profileFromRow({'must_change_password': true}), of(null, reset: true));
+    expect(profileFromRow(null), of(null));
   });
-
   test('the answers of the two save functions', () {
     expect(savedValue({'ok': true, 'display_name': 'Ace'}, 'display_name'), 'Ace');
     expect(savedValue({'ok': true, 'display_name': null}, 'display_name'), isNull);

@@ -30,6 +30,16 @@ class FakeAuth implements AuthGate {
     return null;
   }
 
+  /// What changePassword was asked, and what it answers.
+  final passwordChanges = <(String, String)>[];
+  String? refuseChange;
+
+  @override
+  Future<String?> changePassword(String current, String next) async {
+    passwordChanges.add((current, next));
+    return refuseChange;
+  }
+
   @override
   Future<void> signOut() async {
     _in = false;

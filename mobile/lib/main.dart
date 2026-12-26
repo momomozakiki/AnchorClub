@@ -9,6 +9,7 @@ import 'src/points_api.dart';
 import 'src/screens/login_screen.dart';
 import 'src/screens/scan_screen.dart';
 import 'src/screens/shell_screen.dart';
+import 'src/server_message.dart';
 import 'src/theme.dart';
 
 // Given at build time, for example:
@@ -40,6 +41,9 @@ abstract class AuthGate {
   Stream<bool> get changes;
   Future<String?> signIn(String email, String password);
   Future<void> signOut();
+
+  /// Replaces the temporary password an admin gave. Returns what went wrong, or null.
+  Future<String?> changePassword(String current, String next);
 }
 
 class SupabaseAuthGate implements AuthGate {
@@ -66,6 +70,40 @@ class SupabaseAuthGate implements AuthGate {
 
   @override
   Future<void> signOut() => client.auth.signOut();
+
+  @override
+  Future<String?> changePassword(String current, String next) async {
+    final email = client.auth.currentUser?.email;
+    if (email == null) return 'Please log in again.';
+    try {
+      // Checked first, so a phone left logged in can't be used to take the account over.
+      if (await _refused(email, current)) {
+        // The new password may be saved already, when an earlier try lost its connection before the last step.
+        if (await _refused(email, next)) return 'The temporary password is wrong.';
+      } else {
+        await client.auth.updateUser(UserAttributes(password: next));
+      }
+      // Tells the database that the member has chosen their own; it checks that this is true.
+      await client.rpc('finish_password_change');
+      return null;
+    } on AuthException catch (e) {
+      return e.code == 'same_password' ? 'Choose a password that is different from the temporary one.' : e.message;
+    } on PostgrestException catch (e) {
+      return serverMessage(e.code);
+    } catch (_) {
+      return noConnection;
+    }
+  }
+
+  Future<bool> _refused(String email, String password) async {
+    try {
+      await client.auth.signInWithPassword(email: email, password: password);
+      return false;
+    } on AuthException catch (e) {
+      if (e.code == 'invalid_credentials') return true;
+      rethrow;
+    }
+  }
 }
 
 class AnchorClubApp extends StatefulWidget {
@@ -87,6 +125,23 @@ class _AnchorClubAppState extends State<AnchorClubApp> {
   StreamSubscription<bool>? _sub;
   final _routes = RouteObserver<PageRoute<dynamic>>();
   final _balanceHidden = ValueNotifier(false);
+
+  /// The password just typed at login, so a member with a temporary one isn't asked for it twice.
+  /// The shell takes it as soon as it knows, and it is never kept anywhere else.
+  String? _typed;
+
+  Future<String?> _signIn(String email, String password) async {
+    _typed = password; // before the answer: the shell can open before signIn returns
+    final problem = await widget.auth.signIn(email, password);
+    if (problem != null) _typed = null;
+    return problem;
+  }
+
+  String? _takeTyped() {
+    final typed = _typed;
+    _typed = null;
+    return typed;
+  }
 
   @override
   void initState() {
@@ -118,8 +173,13 @@ class _AnchorClubAppState extends State<AnchorClubApp> {
         theme: buildTheme(),
         navigatorObservers: [_routes],
         home: _signedIn
-            ? ShellScreen(signOut: widget.auth.signOut, routes: _routes, scanner: widget.scanner)
-            : LoginScreen(signIn: widget.auth.signIn),
+            ? ShellScreen(
+                signOut: widget.auth.signOut,
+                changePassword: widget.auth.changePassword,
+                takeTypedPassword: _takeTyped,
+                routes: _routes,
+                scanner: widget.scanner)
+            : LoginScreen(signIn: _signIn),
       ),
     );
   }

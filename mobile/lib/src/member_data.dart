@@ -31,6 +31,13 @@ class MemberData extends ChangeNotifier {
   /// The look they chose for their card, or null for the usual one.
   String? cardDesign;
 
+  /// True after an admin reset their password: they choose their own before anything else, as on the website.
+  bool mustChangePassword = false;
+
+  /// The profile has answered once, or failed to. Until then the app can't know about [mustChangePassword],
+  /// so it shows nothing yet. After a failure it opens, and the next refresh asks again.
+  bool profileAsked = false;
+
   /// The element on their card. A Super Admin has all five, so none is shown.
   ClubElement? get cardElement => access?.isSuperAdmin == true ? null : element;
 
@@ -83,14 +90,26 @@ class MemberData extends ChangeNotifier {
       final p = await _club.myProfile();
       if (run != _run) return;
       element = p.element;
+      mustChangePassword = p.mustChangePassword;
       if (saves == _saves) {
         displayName = p.displayName;
         cardDesign = p.cardDesign;
       }
-      _tell();
     } on ClubError {
       // Keeps what was there before.
+    } finally {
+      if (run == _run) {
+        profileAsked = true;
+        _tell();
+      }
     }
+  }
+
+  /// The member has chosen their own password.
+  void passwordChanged() {
+    mustChangePassword = false;
+    _tell();
+    refresh();
   }
 
   /// Throws a [ClubError] when it wasn't saved.

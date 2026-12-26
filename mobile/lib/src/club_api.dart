@@ -110,7 +110,7 @@ String? _textOrNull(Object? v) => _text(v).isEmpty ? null : _text(v);
 DateTime? _time(Object? v) => v == null ? null : DateTime.tryParse('$v')?.toLocal();
 
 /// The parts of the member's own profile that points_my doesn't have.
-typedef MyProfile = ({ClubElement? element, String? displayName, String? cardDesign});
+typedef MyProfile = ({ClubElement? element, String? displayName, String? cardDesign, bool mustChangePassword});
 
 /// Reads the whole row, so a column the database doesn't have yet is just missing.
 MyProfile profileFromRow(Map<String, dynamic>? r) {
@@ -118,6 +118,7 @@ MyProfile profileFromRow(Map<String, dynamic>? r) {
     element: ClubElement.parse(r?['membership_type']),
     displayName: _textOrNull(r?['display_name']),
     cardDesign: _textOrNull(r?['card_design']),
+    mustChangePassword: r?['must_change_password'] == true,
   );
 }
 

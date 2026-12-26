@@ -14,6 +14,7 @@ import 'display_name_screen.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'me_screen.dart';
+import 'new_password_screen.dart';
 import 'news_screen.dart';
 import 'offers_screen.dart';
 import 'pin_screen.dart';
@@ -27,9 +28,20 @@ import 'top_up_screen.dart';
 /// is on only while Scan is chosen. Steps nobody should leave halfway by accident (codes, PIN,
 /// confirming) open above all this, without the bar.
 class ShellScreen extends StatefulWidget {
-  const ShellScreen({super.key, required this.signOut, required this.routes, this.scanner});
+  const ShellScreen({
+    super.key,
+    required this.signOut,
+    required this.changePassword,
+    required this.takeTypedPassword,
+    required this.routes,
+    this.scanner,
+  });
 
   final Future<void> Function() signOut;
+  final Future<String?> Function(String current, String next) changePassword;
+
+  /// The password typed at login, once. Null when the app was already logged in.
+  final String? Function() takeTypedPassword;
 
   /// Tells the shell when it is on top again.
   final RouteObserver<PageRoute<dynamic>> routes;
@@ -45,13 +57,18 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   MemberData? _data;
   BarItem _tab = BarItem.home;
 
+  /// Only kept while the member still has to replace it.
+  String? _temporary;
+
   /// Kept here and not in Admin, so leaving Admin after a lost answer doesn't make the retry a second top-up.
   final _adjustKeys = RequestKeys();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _data ??= MemberData(AppScope.apiOf(context), AppScope.clubOf(context))..refresh();
+    _data ??= MemberData(AppScope.apiOf(context), AppScope.clubOf(context))
+      ..addListener(_checkPassword)
+      ..refresh();
     widget.routes.subscribe(this, ModalRoute.of(context)! as PageRoute<dynamic>);
   }
 
@@ -63,6 +80,12 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     widget.routes.unsubscribe(this);
     _data?.dispose();
     super.dispose();
+  }
+
+  void _checkPassword() {
+    if (!_data!.profileAsked) return;
+    final typed = widget.takeTypedPassword();
+    _temporary = _data!.mustChangePassword ? typed ?? _temporary : null;
   }
 
   void _show(BarItem tab) => setState(() => _tab = tab);
@@ -136,8 +159,15 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final data = _data!;
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: _data!,
+        builder: (context, _) => _data!.mustChangePassword
+            ? NewPasswordScreen(
+                temporary: _temporary, change: widget.changePassword, onDone: _data!.passwordChanged, signOut: widget.signOut)
+            : _shell(_data!),
+      );
+
+  Widget _shell(MemberData data) {
     return PopScope(
       canPop: _tab == BarItem.home,
       onPopInvokedWithResult: (didPop, _) {
@@ -150,7 +180,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
           body: ListenableBuilder(
             listenable: data,
             builder: (context, _) => LoadView(
-              ready: data.access != null,
+              ready: data.access != null && data.profileAsked,
               problem: data.problem,
               onRetry: data.refresh,
               extra: TextButton(onPressed: widget.signOut, child: const Text('Log out')),

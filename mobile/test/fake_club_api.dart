@@ -12,6 +12,7 @@ class FakeClubApi implements ClubApi {
   ClubElement? element = ClubElement.earth;
   String? displayName;
   String? cardDesign;
+  bool mustChangePassword = false;
 
   /// Every call fails with this message while it is set.
   String? failure;
@@ -55,7 +56,7 @@ class FakeClubApi implements ClubApi {
   @override
   Future<MyProfile> myProfile() async {
     _call('myProfile');
-    return (element: element, displayName: displayName, cardDesign: cardDesign);
+    return (element: element, displayName: displayName, cardDesign: cardDesign, mustChangePassword: mustChangePassword);
   }
 
   @override
