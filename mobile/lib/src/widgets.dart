@@ -142,7 +142,7 @@ class Tag extends StatelessWidget {
         decoration: BoxDecoration(color: AppColors.pale, borderRadius: BorderRadius.circular(99)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: 13, color: AppColors.skyTop), const SizedBox(width: 4)],
-          Text(text, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.skyTop)),
+          Flexible(child: Text(text, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.skyTop))),
         ]),
       );
 }

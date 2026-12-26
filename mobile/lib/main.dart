@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/app_scope.dart';
 import 'src/club_api.dart';
+import 'src/companies_api.dart';
 import 'src/points_api.dart';
 import 'src/screens/login_screen.dart';
 import 'src/screens/scan_screen.dart';
@@ -32,7 +33,11 @@ Future<void> main() async {
     postgrestOptions: const PostgrestClientOptions(requestTimeout: Duration(seconds: 30)),
   );
   final client = Supabase.instance.client;
-  runApp(AnchorClubApp(api: SupabasePointsApi(client), club: SupabaseClubApi(client), auth: SupabaseAuthGate(client)));
+  runApp(AnchorClubApp(
+      api: SupabasePointsApi(client),
+      club: SupabaseClubApi(client),
+      companies: SupabaseCompaniesApi(client),
+      auth: SupabaseAuthGate(client)));
 }
 
 /// Login state, kept behind a small interface so tests can fake it.
@@ -107,10 +112,12 @@ class SupabaseAuthGate implements AuthGate {
 }
 
 class AnchorClubApp extends StatefulWidget {
-  const AnchorClubApp({super.key, required this.api, required this.club, required this.auth, this.scanner});
+  const AnchorClubApp(
+      {super.key, required this.api, required this.club, required this.companies, required this.auth, this.scanner});
 
   final PointsApi api;
   final ClubApi club;
+  final CompaniesApi companies;
   final AuthGate auth;
 
   /// Tests pass their own stand-in for the camera.
@@ -167,6 +174,7 @@ class _AnchorClubAppState extends State<AnchorClubApp> {
     return AppScope(
       api: widget.api,
       club: widget.club,
+      companies: widget.companies,
       balanceHidden: _balanceHidden,
       child: MaterialApp(
         title: 'AnchorClub',

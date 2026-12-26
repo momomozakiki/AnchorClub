@@ -1,4 +1,5 @@
 import 'package:anchorclub_mobile/src/club_api.dart';
+import 'package:anchorclub_mobile/src/companies_api.dart';
 import 'package:anchorclub_mobile/src/screens/confirm_screen.dart';
 import 'package:anchorclub_mobile/src/screens/login_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_api.dart';
 import 'fake_club_api.dart';
+import 'fake_companies_api.dart';
 import 'harness.dart';
 
 /// A small phone with large text. A part that doesn't fit throws, which fails the test.
@@ -55,6 +57,51 @@ void main() {
       handle.dispose();
     });
   }
+
+  testWidgets('member companies: every screen fits', (tester) async {
+    smallPhone(tester);
+    final handle = tester.ensureSemantics();
+    final long = Company(
+      id: 'c9',
+      name: 'Muhammad Hafizuddin Import Export and Logistics Services Private Limited',
+      fields: const ['construction', 'food', 'legal'],
+      about: 'Words about the company. ' * 30,
+      services: [for (var i = 0; i < 10; i++) (name: 'A service with quite a long name number $i', about: 'More words ' * 10)],
+      area: 'Singapore, Malaysia, Indonesia, Vietnam, Thailand and the Philippines',
+      contactName: 'Muhammad Hafizuddin bin Abdullah',
+      phone: '+65 8111 0001',
+      whatsapp: '+65 8111 0002',
+      email: 'a.very.long.address.for.a.company@a-very-long-domain-name-for-a-company.example',
+      website: 'https://www.a-very-long-domain-name-for-a-company.example/with/a/long/path/to/a/page',
+    );
+    final companies = FakeCompaniesApi()
+      ..companies = [long]
+      ..own = [
+        OwnCompany(id: 'c9', live: long, draft: long, state: CompanyState.returned, note: 'Please change the words. ' * 8),
+      ];
+    Future<void> check(String screen) async {
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: screen);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: screen);
+    }
+
+    await start(tester, FakePointsApi()..permissions = ['companies.use'], club: club(), companies: companies);
+    await tapKey(tester, 'companies');
+    await check('list');
+    await tapKey(tester, 'company-c9');
+    await check('one company');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    await check('one company, lower part');
+    await back(tester);
+    await tapKey(tester, 'my-companies');
+    await check('my companies');
+    await tapKey(tester, 'edit-c9');
+    await check('form');
+    await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -20000));
+    await tester.pumpAndSettle();
+    await check('form, lower part');
+    handle.dispose();
+  });
 
   testWidgets('Log in and Confirm fit too', (tester) async {
     smallPhone(tester);

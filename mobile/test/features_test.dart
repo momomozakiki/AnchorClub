@@ -8,9 +8,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_api.dart';
 import 'fake_club_api.dart';
+import 'fake_companies_api.dart';
 import 'harness.dart';
 
-const _member = ['points.send', 'news.read', 'offers.use'];
+const _member = ['points.send', 'news.read', 'companies.use', 'offers.use'];
 
 /// The club's switches (website: Settings > Features). While one is off, the server leaves its permission out.
 void main() {
@@ -27,9 +28,19 @@ void main() {
   testWidgets('all on: every tile and row is there', (tester) async {
     tall(tester);
     await start(tester, without([]));
-    expect([for (final k in ['send', 'receive', 'news', 'offers']) shown(k)], everyElement(isTrue));
+    expect([for (final k in ['send', 'receive', 'news', 'offers', 'companies']) shown(k)], everyElement(isTrue));
     await tapKey(tester, 'bar-me');
-    expect([shown('me-news'), shown('me-offers')], [true, true]);
+    expect([for (final k in ['me-news', 'me-offers', 'me-companies', 'me-my-companies']) shown(k)], everyElement(isTrue));
+  });
+
+  testWidgets('Member companies off: its rows are gone, and nothing about it is asked', (tester) async {
+    tall(tester);
+    final companies = FakeCompaniesApi();
+    await start(tester, without(['companies.use']), companies: companies);
+    expect([shown('companies'), shown('news')], [false, true]);
+    await tapKey(tester, 'bar-me');
+    expect([shown('me-companies'), shown('me-my-companies'), shown('me-news')], [false, false, true]);
+    expect(companies.calls, isEmpty);
   });
 
   testWidgets('News off: its tile and row are gone, the rest stays', (tester) async {
@@ -53,9 +64,9 @@ void main() {
     expect(club.calls.toSet(), {'myProfile'}, reason: 'nothing about offers is asked');
   });
 
-  testWidgets('both off: no empty Club section', (tester) async {
+  testWidgets('all off: no empty Club section', (tester) async {
     tall(tester);
-    await start(tester, without(['offers.use', 'news.read']));
+    await start(tester, without(['offers.use', 'news.read', 'companies.use']));
     await tapKey(tester, 'bar-me');
     expect(find.text('Club'), findsNothing);
   });

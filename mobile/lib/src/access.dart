@@ -31,6 +31,7 @@ class Access {
   bool get hasSend => perms.can('points.send');
   bool get hasNews => perms.can('news.read');
   bool get hasOffers => perms.can('offers.use');
+  bool get hasCompanies => perms.can('companies.use');
 
   static const notOpen = 'This is turned off by the club for now.';
   static const sendOff = 'Sending points to other members is turned off by the club for now.';

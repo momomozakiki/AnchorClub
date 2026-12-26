@@ -9,11 +9,13 @@ import '../member_data.dart';
 import '../widgets.dart';
 import 'admin_screen.dart';
 import 'card_design_screen.dart';
+import 'companies_screen.dart';
 import 'confirm_screen.dart';
 import 'display_name_screen.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'me_screen.dart';
+import 'my_companies_screen.dart';
 import 'new_password_screen.dart';
 import 'news_screen.dart';
 import 'offers_screen.dart';
@@ -103,6 +105,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
 
   void _pin(Access a) => _openIf(a.pinBlocked, () => const PinScreen());
   void _news(Access a) => _openIf(a.newsBlocked, () => const NewsScreen());
+  void _companies() => _open(const CompaniesScreen());
   void _history() => _open(const HistoryScreen());
   void _admin(Access a) => _open(AdminScreen(superAdmin: a.isSuperAdmin, perms: a.perms, keys: _adjustKeys));
 
@@ -221,6 +224,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onReceive: () => _openIf(a.blocked, () => const ReceiveScreen()),
             onNews: () => _news(a),
             onOffers: () => _show(BarItem.offers),
+            onCompanies: _companies,
             onHistory: _history,
             onSetPin: () => _pin(a),
           ),
@@ -235,6 +239,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onPin: () => _pin(a),
             onHistory: _history,
             onNews: () => _news(a),
+            onCompanies: _companies,
+            onMyCompanies: () => _open(const MyCompaniesScreen()),
             onAdmin: () => _admin(a),
             signOut: widget.signOut,
           ),

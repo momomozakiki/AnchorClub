@@ -2,6 +2,20 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.5.0+6] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Member companies: find a member by profession or service, open the company, then call, WhatsApp, email or open its website with one tap. It has its own row on Home and in Me.
+- My companies: list your own companies, see what staff wrote, change, hide or delete them. Staff check them on the website.
+- A member whose password an admin reset is asked for a new one before anything else opens, as on the website.
+
+### Fixed
+- Long labels wrap inside their tag, where they ran out of it on a narrow phone with large text.
+
+### Needs
+- Member companies work after database step `018_member_companies.sql`. Until then the app doesn't show them.
+
 ## [0.4.0+5] - 2026-12-26
 Test build, signed with the debug key. Not for giving to members.
 

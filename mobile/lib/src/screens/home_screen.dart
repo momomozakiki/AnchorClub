@@ -8,7 +8,7 @@ import '../my_card.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-/// The Home tab: the Earth Card, up to four tiles (none for a feature that is turned off) and the latest activity.
+/// The Home tab: the Earth Card, up to four tiles and Member companies (none for a feature that is turned off) and the latest activity.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -18,6 +18,7 @@ class HomeScreen extends StatelessWidget {
     required this.onReceive,
     required this.onNews,
     required this.onOffers,
+    required this.onCompanies,
     required this.onHistory,
     required this.onSetPin,
   });
@@ -28,6 +29,7 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onReceive;
   final VoidCallback onNews;
   final VoidCallback onOffers;
+  final VoidCallback onCompanies;
   final VoidCallback onHistory;
   final VoidCallback onSetPin;
 
@@ -60,6 +62,16 @@ class HomeScreen extends StatelessWidget {
                   textKey: const Key('no-pin'), icon: Icons.lock_outline, action: 'Set points PIN', onAction: onSetPin),
             _tiles(),
             const SizedBox(height: 14),
+            // The club's main purpose, so it has its own row and not a fifth small tile.
+            if (access.hasCompanies)
+              SoftCard.list(
+                child: MenuRow(
+                    key: const Key('companies'),
+                    icon: Icons.business_center_outlined,
+                    title: 'Member companies',
+                    subtitle: 'Find a member by profession or service',
+                    onTap: onCompanies),
+              ),
             CardHeading('Recent activity',
                 action: TextButton(key: const Key('see-all'), onPressed: onHistory, child: const Text('See all'))),
             _activity(),

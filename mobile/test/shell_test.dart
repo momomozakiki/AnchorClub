@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_api.dart';
 import 'fake_club_api.dart';
+import 'fake_companies_api.dart';
 import 'harness.dart';
 
 const code = 'ACPT1.abcdefghijklmnopqrstuvwxyz012345';
@@ -129,7 +130,8 @@ void main() {
       }
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-      await tester.pumpWidget(AnchorClubApp(api: FakePointsApi(), club: FakeClubApi(), auth: FakeAuth(signedIn: true)));
+      await tester.pumpWidget(AnchorClubApp(
+          api: FakePointsApi(), club: FakeClubApi(), companies: FakeCompaniesApi(), auth: FakeAuth(signedIn: true)));
       await tester.pumpAndSettle();
       expect(asked, isEmpty);
       await tester.tap(find.byKey(const Key('bar-scan')));

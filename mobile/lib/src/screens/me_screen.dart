@@ -21,6 +21,8 @@ class MeScreen extends StatelessWidget {
     required this.onPin,
     required this.onNews,
     required this.onOffers,
+    required this.onCompanies,
+    required this.onMyCompanies,
     required this.onAdmin,
     required this.signOut,
   });
@@ -33,6 +35,8 @@ class MeScreen extends StatelessWidget {
   final VoidCallback onPin;
   final VoidCallback onNews;
   final VoidCallback onOffers;
+  final VoidCallback onCompanies;
+  final VoidCallback onMyCompanies;
   final VoidCallback onAdmin;
   final Future<void> Function() signOut;
 
@@ -79,8 +83,17 @@ class MeScreen extends StatelessWidget {
               blocked: access.pinBlocked,
               onTap: onPin),
         ]),
-        if (access.hasNews || access.hasOffers)
+        if (access.hasNews || access.hasOffers || access.hasCompanies)
           ..._section('Club', [
+            if (access.hasCompanies) ...[
+              MenuRow(
+                  key: const Key('me-companies'),
+                  icon: Icons.business_center_outlined,
+                  title: 'Member companies',
+                  onTap: onCompanies),
+              MenuRow(
+                  key: const Key('me-my-companies'), icon: Icons.storefront_outlined, title: 'My companies', onTap: onMyCompanies),
+            ],
             if (access.hasNews) MenuRow(key: const Key('me-news'), icon: Icons.newspaper, title: 'News', onTap: onNews),
             if (access.hasOffers)
               MenuRow(
