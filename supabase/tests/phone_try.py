@@ -35,7 +35,7 @@ def seen():
         for n in ET.fromstring(adb("exec-out", "cat", "/sdcard/w.xml")).iter("node"):
             x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds")))
             words = " | ".join(w for w in (n.get("text"), n.get("content-desc"), n.get("hint")) if w)
-            out.append((words, n.get("class", "").endswith("EditText"), ((x1 + x2) // 2, (y1 + y2) // 2), n.get("enabled") == "true"))
+            if words or n.get("class", "").endswith("EditText"): out.append((words, n.get("class", "").endswith("EditText"), ((x1 + x2) // 2, (y1 + y2) // 2), n.get("enabled") == "true"))
     except ET.ParseError:
         if said != trouble:
             print("    the screen can't be read:", said.strip()[:200], flush=True)
@@ -134,6 +134,7 @@ def receive():
 
 def rules():
     press(r"\bChat$|^Chat\b", 30)
+    check("chat says first that it never asks for a password", press(r"^I understand$", 30), seen())
     check("chat opens on Android: its locked store works", press(r"Tea circle", 40), seen())
     if press(r"Read the chat rules to write", 20):
         time.sleep(2)
