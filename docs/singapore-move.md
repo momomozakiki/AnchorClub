@@ -4,8 +4,8 @@ Supabase can't change a project's region, so the accounts are copied into a new 
 
 | | Project | Region |
 |---|---|---|
-| Old, live today | `eeqctpkymuyeldxgiedi` | Ireland |
-| New | `andtpmncxiasfsxetgwi` (anchorclub-sg) | Singapore |
+| Old, kept as the way back | `eeqctpkymuyeldxgiedi` | Ireland |
+| New, used by the website since 26 December 2026 | `andtpmncxiasfsxetgwi` (anchorclub-sg) | Singapore |
 
 **Never part of this move:** anything in `supabase/go-live/`. Step 1 there **deletes every account but two**.
 
@@ -64,7 +64,25 @@ new project, tests included. It stops if somebody has registered only there.
 | Settings | Confirm email off and minimum password length 8, set by the owner |
 | `admin-reset-password` | Deployed to the new project with Verify JWT on (version 1). Not tried yet |
 
-Not done yet: a real login, a real password reset, the last copy, the switch.
+| Switch of the website | On the owner's word, 26 December 2026, without a separate test first: pull request 35, commit `2d97860`. No second copy was needed, as nothing had changed in Ireland since the first. The version before it is `42f716d` |
+
+Not done yet: a real login, a real password reset, a phone app that uses Singapore, step 8. `feat/app-redesign` still names Ireland in
+`.env.production` until `main` is merged into it (tried: no conflict).
+
+### The phone app
+
+App 0.3.1+4 on the branch `claude/singapore-database-move-0zwudt` uses Singapore. Build it on the computer that built the earlier versions, so that
+it has the same signature and installs over the app on the phone. In Windows PowerShell, in the repository's folder:
+
+```powershell
+git fetch origin
+git worktree add ..\anchorclub-singapore origin/claude/singapore-database-move-0zwudt
+cd ..\anchorclub-singapore\mobile
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_apk.ps1
+```
+
+This makes a second folder, so work in the first one isn't touched. The file to install is `dist\anchorclub-android.apk`. If the phone refuses it because of
+another signature, remove the old app first: that only logs you out, as the app keeps nothing else on the phone.
 
 ## Set by hand in the new project
 

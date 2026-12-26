@@ -2,6 +2,12 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.3.1+4] - 2026-12-26
+Test build, signed with the debug key. Not for giving to members.
+
+### Changed
+- The app uses the club's database in Singapore. Log in again once, with the same password. Versions before this one still use the old database in Ireland, so remove them.
+
 ## [0.3.0+3] - 2026-12-25
 Test build, signed with the debug key. Not for giving to members.
 
