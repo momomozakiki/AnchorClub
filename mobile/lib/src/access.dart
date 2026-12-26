@@ -39,6 +39,10 @@ class Access {
   /// Something to swap points for: club rewards, partner offers, or both.
   bool get hasRewards => perms.can('rewards.use') || perms.can('partner_offers.use');
 
+  /// Only from a server that sends its list: one from before that has no chat.
+  bool get hasChat => me['permissions'] is List && perms.can('chat.use');
+  bool get canOpenGroups => hasChat && perms.can('chat.open_groups');
+
   static const notOpen = 'This is turned off by the club for now.';
   static const sendOff = 'Sending points to other members is turned off by the club for now.';
 

@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Opens your chats when you turn on the chat lock.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>AnchorClub uses the camera to scan points codes from other members.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

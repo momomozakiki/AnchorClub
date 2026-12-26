@@ -40,7 +40,7 @@ create table chats(id text primary key, name text not null default '', colour in
   stay text, state text not null default 'open', after_no integer not null default 0, gone_after integer not null default 0,
   last_no integer not null default 0, read_no integer not null default 0, read_told integer not null default 0, rev integer, undo_until integer) without rowid;
 create table people(id text primary key, name text not null, registered text, card integer, element text, staff integer not null default 0, former integer not null default 0) without rowid;
-create table chat_people(chat_id text not null, person_id text not null, place integer not null, primary key(chat_id, person_id)) without rowid;
+create table chat_people(chat_id text not null, person_id text not null, place integer not null, shown text not null, primary key(chat_id, person_id)) without rowid;
 create table messages(id text primary key, chat_id text not null, no integer, pos real not null, sender text, kind text not null, body text, data text, salt text,
   reply_to text, at integer not null, state text not null check(state in ('waiting', 'sent', 'got', 'refused')), why text,
   gone_at integer, gone_by text, hidden_at integer, unique(chat_id, no)) without rowid;
@@ -273,7 +273,7 @@ create table to_delete(id text primary key) without rowid;
         _db.execute("insert or ignore into messages(id, chat_id, pos, kind, at, state) values(?, ?, ?, 'gap', ?, 'got')", ['gap:$id:$from', id, from + .5, now]);
       }
       final info = c['info'] as Map<String, dynamic>?;
-      if (info != null) _info(id, info);
+      if (info != null) _info(id, info, now, from);
       _step('one group saved');
     }
     if (page['open'] == true) {
@@ -299,7 +299,9 @@ create table to_delete(id text primary key) without rowid;
     }
   }
 
-  void _info(String id, Map<String, dynamic> info) {
+  void _info(String id, Map<String, dynamic> info, int now, int last) {
+    // Each group has its own list, so each one gets the line, also when the first group has saved the new name already.
+    final before = {for (final r in _db.select('select person_id, shown from chat_people where chat_id = ?', [id])) r['person_id']: r['shown']};
     _db.execute('update chats set name = ?, colour = ?, who = ?, owner = ?, rev = ? where id = ?', [info['name'], info['colour'], info['who'], info['owner'], info['rev'], id]);
     _db.execute('delete from chat_people where chat_id = ?', [id]);
     var place = 0;
@@ -308,7 +310,12 @@ create table to_delete(id text primary key) without rowid;
           'insert into people(id, name, registered, card, element, staff) values(?, ?, ?, ?, ?, ?) on conflict(id) do update set '
           'name = excluded.name, registered = excluded.registered, card = excluded.card, element = excluded.element, staff = excluded.staff, former = 0',
           [p['id'], p['name'], p['registered'], p['card'], p['element'], p['staff'] == true ? 1 : 0]);
-      _db.execute('insert into chat_people values(?, ?, ?)', [id, p['id'], place++]);
+      _db.execute('insert into chat_people values(?, ?, ?, ?)', [id, p['id'], place++, p['name']]);
+      // A new name gets a line in the group, or somebody could turn into another person overnight (section 11, posing).
+      if (before[p['id']] case final String was when was != p['name']) {
+        _db.execute("insert or ignore into messages(id, chat_id, pos, kind, body, at, state) select ?, ?, max(ifnull(max(pos), 0), ?) + .001, 'system', ?, ?, 'got' from messages where chat_id = ? and pos < ?",
+            ['name:$id:${p['id']}:${info['rev']}', id, last, '$was is called ${p['name']} now', now, id, _lastPlace]);
+      }
     }
   }
 
@@ -579,12 +586,16 @@ class ChatMessage {
         replyTo = r['reply_to'],
         at = r['at'],
         why = r['why'],
+        hidden = r['hidden_at'] != null,
         goneBy = r['gone_at'] == null ? null : (r['gone_by'] ?? 'sender'),
         state = r['state'] == 'waiting' && now - (r['at'] as int) > ChatStore.askAfter.inMilliseconds ? 'old' : r['state'];
 
   final String id, chat, kind;
   final int? no;
   final double pos;
+
+  /// Deleted on this phone only.
+  final bool hidden;
   final String? sender, body, replyTo, why;
   final Object? data;
 

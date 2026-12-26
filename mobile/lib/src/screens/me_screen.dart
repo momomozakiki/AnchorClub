@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../access.dart';
+import '../app_scope.dart';
 import '../cards/card_designs.dart';
+import '../chat/chat_hub.dart';
 import '../display_name.dart';
 import '../element.dart';
 import '../format.dart';
 import '../member_data.dart';
+import '../server_message.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'chat_parts.dart';
 
 /// The Me tab: who is signed in, and their settings in sections.
 class MeScreen extends StatelessWidget {
@@ -29,6 +33,8 @@ class MeScreen extends StatelessWidget {
     required this.onAdmin,
     required this.onTypeCode,
     required this.signOut,
+    required this.signOutEverywhere,
+    this.chat,
   });
 
   final Access access;
@@ -49,8 +55,13 @@ class MeScreen extends StatelessWidget {
   /// Asks for the code of two-step login again, after "Not now".
   final VoidCallback onTypeCode;
   final Future<void> Function() signOut;
+  final Future<void> Function() signOutEverywhere;
+
+  /// Null while there is no chat in the app.
+  final ChatHub? chat;
 
   Future<void> _logOut(BuildContext context) async {
+    if (chat?.sync != null) return _logOutWithChats(context);
     final sure = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -63,6 +74,42 @@ class MeScreen extends StatelessWidget {
       ),
     );
     if (sure == true) await signOut();
+  }
+
+  /// This phone may hold the only copy, so it asks (docs/chat.md, F13).
+  Future<void> _logOutWithChats(BuildContext context) async {
+    final what = await askWhat(
+      context,
+      'Log out',
+      const [
+        (key: 'keep', icon: Icons.lock_outline, label: 'Keep chats on this phone, locked'),
+        (key: 'remove', icon: Icons.delete_outline, label: 'Remove them'),
+      ],
+      top: const Text('This phone may hold the only copy of your chats. Kept chats open only when you log in here again.'),
+    );
+    if (what == null || !context.mounted) return;
+    if (what == 'remove') {
+      if (!await askFirst(context,
+          title: 'Remove your chats?', text: 'All your chats go from this phone. Nobody can bring them back, also not the club.', yes: 'Remove and log out')) {
+        return;
+      }
+      await chat!.removeAll();
+    }
+    await signOut();
+  }
+
+  Future<void> _everywhere(BuildContext context) async {
+    if (!await askFirst(context,
+        title: 'Log out everywhere?',
+        text: 'Every phone and browser that uses your account is logged out, this one too. For example, when you lost a phone. Chats stay on the phones, and open only for you.',
+        yes: 'Log out everywhere')) {
+      return;
+    }
+    try {
+      await signOutEverywhere();
+    } catch (_) {
+      if (context.mounted) showMessage(context, noConnection);
+    }
   }
 
   @override
@@ -148,6 +195,12 @@ class MeScreen extends StatelessWidget {
               title: 'Registered name',
               subtitle: registeredNameNote,
               value: data.registeredName),
+          MenuRow(
+              key: const Key('log-out-all'),
+              icon: Icons.phonelink_erase_outlined,
+              title: 'Log out everywhere',
+              subtitle: 'For a lost phone',
+              onTap: () => _everywhere(context)),
         ]),
         const SizedBox(height: 10),
         SoftCard.list(

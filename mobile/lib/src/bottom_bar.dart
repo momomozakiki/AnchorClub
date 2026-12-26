@@ -3,13 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The five places in the bottom bar, in order.
+/// The places of the app. The bottom bar shows five of them: [plain], or [withChat].
 enum BarItem {
   topUp('Top up', Icons.add_circle_outline),
   scan('Scan', Icons.qr_code_scanner),
   home('Home', null),
   offers('Offers', Icons.confirmation_number_outlined),
-  me('Me', Icons.person_outline);
+  me('Me', Icons.person_outline),
+  chat('Chat', Icons.chat_bubble_outline);
+
+  static const plain = [topUp, scan, home, offers, me];
+
+  /// With chat, Top up is a tile on Home (docs/chat.md, D14).
+  static const withChat = [chat, scan, home, offers, me];
 
   const BarItem(this.label, this.icon);
   final String label;
@@ -18,13 +24,17 @@ enum BarItem {
 
 /// The bottom bar, with Home raised in the middle.
 class BottomBar extends StatelessWidget {
-  const BottomBar({super.key, required this.current, required this.onTap, this.historyForOffers = false});
+  const BottomBar({super.key, required this.current, required this.onTap, this.historyForOffers = false, this.chat = false, this.unread = 0});
 
   final BarItem current;
   final ValueChanged<BarItem> onTap;
 
   /// While offers are turned off, their place shows History, so the bar keeps five places with Home in the middle.
   final bool historyForOffers;
+
+  /// Chat stands in the first place, with the number of unread messages.
+  final bool chat;
+  final int unread;
 
   static const _raised = 24.0;
 
@@ -41,7 +51,7 @@ class BottomBar extends StatelessWidget {
               child: SafeArea(
                 top: false,
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  for (final item in BarItem.values) Expanded(child: _slot(item)),
+                  for (final item in chat ? BarItem.withChat : BarItem.plain) Expanded(child: _slot(item)),
                 ]),
               ),
             ),
@@ -60,6 +70,9 @@ class BottomBar extends StatelessWidget {
         ),
       ]);
 
+  Widget _icon(BarItem item, Widget icon) =>
+      item == BarItem.chat && unread > 0 ? Badge(label: Text(unread > 99 ? '99+' : '$unread', semanticsLabel: '$unread unread'), backgroundColor: AppColors.red, child: icon) : icon;
+
   Widget _slot(BarItem item) {
     final on = item == current;
     final history = item == BarItem.offers && historyForOffers;
@@ -74,7 +87,7 @@ class BottomBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(height: 32, child: icon == null ? null : Icon(icon, size: 24, color: color)),
+            SizedBox(height: 32, child: icon == null ? null : _icon(item, Icon(icon, size: 24, color: color))),
             Text(history ? 'History' : item.label,
                 maxLines: 1,
                 style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: color)),

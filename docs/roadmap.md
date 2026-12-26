@@ -27,7 +27,7 @@ page links to them. If another file gives a different order, this one wins.
 | [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | Not started |
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Built and tested,** not live |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
-| [14. Chat screens](#stage-14-chat-screens) | 13 | Not started |
+| [14. Chat screens](#stage-14-chat-screens) | 13 | **Built and tested,** not on a real phone |
 | [15. Care and control](#stage-15-care-and-control) | 14 | Not started |
 | [16. Alerts](#stage-16-alerts) | 14 | Not started |
 | [17. Chat opens to Android members](#stage-17-chat-opens-to-android-members) | 10 to 16 | Not started |
@@ -176,7 +176,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
 
 #### Stage 14: Chat screens
 - **Goal:** testers can chat as in the mockup. **In it:** 38 to 40, 67, first drawing the person page. **First:** 13.
-- **You:** try it; decide on "helper".
+- **Built** on `claude/stage-14-chat-screens`, on top of stage 13: [chat-screens.md](chat-screens.md). "Helper" (40) is left out, as suggested.
+- **You:** try it on a phone, with the next APK.
 - **Proof:** the mockup's first-version screens work, except report, pause and reports; a tap on a person shows the registered
   name; R6's notice, R10 and R11; the speed goals on a mid-range phone.
 - **Why here:** screens on a proven store. For testers only.
@@ -194,7 +195,7 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Why here:** without alerts chat looks silent, and words are dropped after 30 days. Useful to testers only.
 
 #### Stage 17: Chat opens to Android members
-- **Goal:** the first real chat. **In it:** 69, and the new bar and Top up tile together (39).
+- **Goal:** the first real chat. **In it:** 69. The new bar and Top up tile (39) come by themselves with chat's switch.
 - **First:** 10 to 16. The adviser's answer to item 4 decides when its switch is turned on for members.
 - **You:** approve the live database steps; one trial group for 2 weeks, then everyone.
 - **Proof:** a backup exists before the live steps; all six weak points closed; every guard in section 11 passes for words;
@@ -400,9 +401,9 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 35 | Server tables and passing on, R rules | `chat.md:141-185` | **built** in 023 | 32, 33 | 12 |
 | 36 | Phone's store for words, P rules | `chat.md:64-139` | **built** | - | 13 |
 | 37 | An older app that receives a photo or voice message must not lose it | new: the table in `chat.md:84` refuses kinds added later, and files and voice have no screen yet | **built**: kept whole for a newer app | 36 | 13 |
-| 38 | D15: display name in chat, registered name on tap | `chat.md:39` | **decided** 25 Dec 2026 | 19 | 14 |
-| 39 | Bar: Chat for Top up. Home tile: Top up for Offers | `chat.md:38` | decided | - | 14, out in 17 |
-| 40 | "Helper" is named, but no flow or screen uses it | `chat.md:46` | open | you | 14. Suggest: leave out |
+| 38 | D15: display name in chat, registered name on tap | `chat.md:39` | **built** | 19 | 14 |
+| 39 | Bar: Chat for Top up. Home tile: Top up for Offers | `chat.md:38` | **built**: changes by itself with chat's switch | - | 14 |
+| 40 | "Helper" is named, but no flow or screen uses it | `chat.md:46` | left out, as suggested | - | 14 |
 | 41 | Reports, stop, pause, log, staff web pages | `chat.md:258-262,239` | decided | 35 | 15 |
 | 42 | Member blocks a member; terms before the first message | `chat.md:328`, no flow for either | open | - | 15 |
 | 43 | Alerts | `chat.md:325,328` | decided | 1 | 16 |
@@ -429,7 +430,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 64 | Each Super Admin sets a points PIN | `topups.md:79` | open | 8 | 1 |
 | 65 | Old copy of removed logins (`backup_2026_12_19`), if it exists | go-live 1, lines 9-12 | open | you | 9 |
 | 66 | Section 11 guards on the server, with a test listing every chat function; live channels not public | `chat.md:294-307` | **built** in 023. "Allow public access" off: you or the go-live | 35 | 12 |
-| 67 | App lock, "Log out everywhere" in the app, speed goals | `chat.md:301,315-318` | decided | 36 | 14 |
+| 67 | App lock, "Log out everywhere" in the app, speed goals | `chat.md:301,315-318` | **built**. Speed measured on a computer, not on a phone | 36 | 14 |
 | 68 | Published contact, asked for by the stores | `chat.md:328-329` | open | you | 15 |
 | 69 | Put chat's database steps, functions and staff pages live | new: no stage had it | open | 32 to 35, 41 | 17 |
 | 70 | How iPhone members install the app | `chat.md:361` | open | 44 | 23 |

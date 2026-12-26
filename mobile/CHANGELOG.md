@@ -2,6 +2,21 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.10.0+11] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat in groups. Staff open a group and choose who is in it and who may write. Send, reply, copy, delete for me or for everyone, and see who has read a message.
+- The chats are kept only on the phone, encrypted. They open without a connection, and what is written then goes out later.
+- Chat settings: a lock with the phone's fingerprint, face or PIN, and the second phone.
+- Me > Log out everywhere, for a lost phone. Log out asks whether the chats stay on the phone.
+
+### Changed
+- With chat, the bar at the bottom shows Chat, Scan, Home, Offers and Me. Top up is a tile on Home. While chat is off, both are as before.
+
+### Needs
+- Works after database step `023_chat.sql`, for members who have the permission "Use chat". Until then nothing of it shows.
+
 ## [0.9.0+10] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

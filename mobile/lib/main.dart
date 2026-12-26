@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'src/app_scope.dart';
+import 'src/chat/chat_api.dart';
+import 'src/chat/chat_hub.dart';
 import 'src/club_api.dart';
 import 'src/companies_api.dart';
 import 'src/introductions_api.dart';
@@ -37,15 +39,17 @@ Future<void> main() async {
     postgrestOptions: const PostgrestClientOptions(requestTimeout: Duration(seconds: 30)),
   );
   final client = Supabase.instance.client;
+  final auth = SupabaseAuthGate(client,
+      // A login of its own that is never stored, only to check a password.
+      checker: () => SupabaseClient(_url, _key, authOptions: const AuthClientOptions(autoRefreshToken: false)));
   runApp(AnchorClubApp(
       api: SupabasePointsApi(client),
       club: SupabaseClubApi(client),
       companies: SupabaseCompaniesApi(client),
       rewards: SupabaseRewardsApi(client),
       introductions: SupabaseIntroductionsApi(client),
-      auth: SupabaseAuthGate(client,
-          // A login of its own that is never stored, only to check a password.
-          checker: () => SupabaseClient(_url, _key, authOptions: const AuthClientOptions(autoRefreshToken: false)))));
+      chat: ChatHub(SupabaseChatApi(client), member: () => auth.memberId),
+      auth: auth));
 }
 
 /// Login state, kept behind a small interface so tests can fake it.
@@ -54,6 +58,12 @@ abstract class AuthGate {
   Stream<bool> get changes;
   Future<String?> signIn(String email, String password);
   Future<void> signOut();
+
+  /// Ends the member's other logins, then this one. Throws when the server can't be reached: then nothing has ended.
+  Future<void> signOutEverywhere();
+
+  /// The account's id, or null when nobody is logged in.
+  String? get memberId;
 
   /// Replaces the temporary password an admin gave. Returns what went wrong, or null.
   Future<String?> changePassword(String current, String next);
@@ -87,6 +97,16 @@ class SupabaseAuthGate implements AuthGate {
 
   @override
   Future<void> signOut() => client.auth.signOut();
+
+  @override
+  Future<void> signOutEverywhere() async {
+    // The others first: the other way round a lost connection would end this login and leave the lost phone's open.
+    await client.auth.signOut(scope: SignOutScope.others);
+    await signOut();
+  }
+
+  @override
+  String? get memberId => client.auth.currentUser?.id;
 
   @override
   Future<String?> changePassword(String current, String next) async {
@@ -157,7 +177,7 @@ class SupabaseAuthGate implements AuthGate {
 
 class AnchorClubApp extends StatefulWidget {
   const AnchorClubApp(
-      {super.key, required this.api, required this.club, required this.companies, required this.rewards, required this.introductions, required this.auth, this.scanner});
+      {super.key, required this.api, required this.club, required this.companies, required this.rewards, required this.introductions, required this.auth, this.chat, this.scanner});
 
   final PointsApi api;
   final ClubApi club;
@@ -165,6 +185,9 @@ class AnchorClubApp extends StatefulWidget {
   final RewardsApi rewards;
   final IntroductionsApi introductions;
   final AuthGate auth;
+
+  /// Null: this app has no chat.
+  final ChatHub? chat;
 
   /// Tests pass their own stand-in for the camera.
   final ScannerBuilder? scanner;
@@ -203,7 +226,10 @@ class _AnchorClubAppState extends State<AnchorClubApp> {
       if (!mounted || v == _signedIn) return;
       _balanceHidden.value = false; // the next person starts with their own choice
       // Signed out while a screen was open above (the login ran out): close it, it shows their points.
-      if (!v) _routes.navigator?.popUntil((r) => r.isFirst);
+      if (!v) {
+        _routes.navigator?.popUntil((r) => r.isFirst);
+        widget.chat?.stop();
+      }
       setState(() => _signedIn = v);
     });
   }
@@ -223,6 +249,7 @@ class _AnchorClubAppState extends State<AnchorClubApp> {
       companies: widget.companies,
       rewards: widget.rewards,
       introductions: widget.introductions,
+      chat: widget.chat,
       balanceHidden: _balanceHidden,
       child: MaterialApp(
         title: 'AnchorClub',
@@ -231,6 +258,7 @@ class _AnchorClubAppState extends State<AnchorClubApp> {
         home: _signedIn
             ? ShellScreen(
                 signOut: widget.auth.signOut,
+                signOutEverywhere: widget.auth.signOutEverywhere,
                 changePassword: widget.auth.changePassword,
                 verifyCode: widget.auth.verifyCode,
                 takeTypedPassword: _takeTyped,

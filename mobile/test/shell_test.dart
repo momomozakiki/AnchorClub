@@ -25,14 +25,14 @@ void main() {
   group('bottom bar', () {
     testWidgets('has five places in order and stays on all of them', (tester) async {
       await start(tester, FakePointsApi());
-      expect([for (final i in BarItem.values) i.label], ['Top up', 'Scan', 'Home', 'Offers', 'Me']);
+      expect([for (final i in BarItem.plain) i.label], ['Top up', 'Scan', 'Home', 'Offers', 'Me']);
       var x = 0.0;
-      for (final item in BarItem.values) {
+      for (final item in BarItem.plain) {
         final at = tester.getCenter(find.byKey(Key('bar-${item.name}'))).dx;
         expect(at, greaterThan(x));
         x = at;
       }
-      for (final item in BarItem.values) {
+      for (final item in BarItem.plain) {
         await tapKey(tester, 'bar-${item.name}');
         expect(tester.widget<BottomBar>(find.byType(BottomBar)).current, item);
         expect(find.byType(BackButton), findsNothing);

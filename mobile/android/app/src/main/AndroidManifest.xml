@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- No automatic backup, to Google or straight to another phone: the login's key stays in the old phone, so a copy
          couldn't be opened there, and nobody should find it in a backup. test/login_store_test.dart looks at these three lines. -->
     <application

@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../access.dart';
 import '../app_scope.dart';
 import '../bottom_bar.dart';
+import '../chat/chat_hub.dart';
 import '../format.dart';
 import '../member_data.dart';
 import '../qr_payload.dart';
 import '../widgets.dart';
 import 'admin_screen.dart';
 import 'business_screen.dart';
+import 'chat_list_screen.dart';
 import 'card_design_screen.dart';
 import 'companies_screen.dart';
 import 'confirm_screen.dart';
@@ -38,6 +40,7 @@ class ShellScreen extends StatefulWidget {
   const ShellScreen({
     super.key,
     required this.signOut,
+    required this.signOutEverywhere,
     required this.changePassword,
     required this.verifyCode,
     required this.takeTypedPassword,
@@ -46,6 +49,9 @@ class ShellScreen extends StatefulWidget {
   });
 
   final Future<void> Function() signOut;
+
+  /// Ends the member's other logins too. Throws when the server can't be reached.
+  final Future<void> Function() signOutEverywhere;
   final Future<String?> Function(String current, String next) changePassword;
 
   /// Checks the 6 digits of two-step login. Returns what went wrong, or null.
@@ -88,7 +94,9 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     super.didChangeDependencies();
     _data ??= MemberData(AppScope.apiOf(context), AppScope.clubOf(context), AppScope.rewardsOf(context), AppScope.introductionsOf(context))
       ..addListener(_checkPassword)
+      ..addListener(_checkChat)
       ..refresh();
+    _chat?.startOld();
     widget.routes.subscribe(this, ModalRoute.of(context)! as PageRoute<dynamic>);
   }
 
@@ -107,6 +115,23 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     final typed = widget.takeTypedPassword();
     _temporary = _data!.mustChangePassword ? typed ?? _temporary : null;
   }
+
+  ChatHub? get _chat => context.getInheritedWidgetOfExactType<AppScope>()!.chat;
+
+  /// Opens chat as soon as the server says that this member has it, and closes it when the club turns it off.
+  void _checkChat() {
+    final a = _data!.access;
+    if (a == null || _chat == null) return;
+    if (a.hasChat && !_data!.mustChangePassword) {
+      _chat!.start();
+    } else {
+      _chat!.stop();
+      if (_tab == BarItem.chat) _show(BarItem.home);
+    }
+  }
+
+  /// Without an answer from the server: when there are chats on this phone to read.
+  bool get _showsChat => _chat != null && (_data!.access?.hasChat ?? _chat!.sync != null);
 
   void _show(BarItem tab) => setState(() => _tab = tab);
 
@@ -224,9 +249,10 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
         child: Scaffold(
           extendBody: true,
           body: ListenableBuilder(
-            listenable: data,
+            listenable: Listenable.merge([data, _chat]),
             builder: (context, _) => LoadView(
-              ready: data.access != null && data.profileAsked,
+              // Chats are on the phone, so they open without a connection too.
+              ready: _tab == BarItem.chat && _showsChat || data.access != null && data.profileAsked,
               problem: data.problem,
               onRetry: data.refresh,
               extra: TextButton(onPressed: widget.signOut, child: const Text('Log out')),
@@ -234,17 +260,19 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
               builder: (_) => SafeArea(
                 top: _tab != BarItem.scan,
                 bottom: false,
-                child: _body(data, data.access!),
+                child: _tab == BarItem.chat ? _chatTab(data.access) : _body(data, data.access!),
               ),
             ),
           ),
           bottomNavigationBar: ListenableBuilder(
-            listenable: data,
+            listenable: Listenable.merge([data, _chat]),
             builder: (context, _) {
               final noOffers = data.access?.hasOffers == false && !data.showsRewards;
               return BottomBar(
                 current: _tab,
                 historyForOffers: noOffers,
+                chat: _showsChat,
+                unread: _chat?.unread ?? 0,
                 onTap: (item) => noOffers && item == BarItem.offers ? _history() : _show(item),
               );
             },
@@ -273,7 +301,10 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onBusiness: () => _business(data, a),
             onHistory: _history,
             onSetPin: () => _pin(a),
+            onTopUp: _showsChat ? () => _show(BarItem.topUp) : null,
           ),
+        // Drawn by _chatTab, which needs no answer from the server.
+        BarItem.chat => const SizedBox(),
         BarItem.offers when data.showsRewards && !(_codes && a.hasOffers) => RewardsScreen(
             title: _offersTitle(a, 'Use points'), keys: _swapKeys, pinSet: a.pinSet, onSetPin: () => _pin(a)),
         BarItem.offers when a.offersBlocked != null => BlockedTab('My offers', a.offersBlocked!),
@@ -294,9 +325,13 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onMyCompanies: () => _open(const MyCompaniesScreen()),
             onAdmin: () => _admin(a),
             onTypeCode: () => setState(() => _codeLater = false),
+            chat: _chat,
             signOut: widget.signOut,
+            signOutEverywhere: widget.signOutEverywhere,
           ),
       };
+
+  Widget _chatTab(Access? a) => ChatListScreen(staff: a?.isAdmin ?? false, canOpenGroups: a?.canOpenGroups ?? false);
 
   /// The title of the Offers tab. With both kinds of offers there, it lets the member choose.
   Widget _offersTitle(Access a, String only, {bool rewards = true}) => !rewards || !a.hasOffers
