@@ -16,14 +16,14 @@ export const groupLabel: Record<PermGroup, string> = {
   points: 'Points',
   news: 'News',
   companies: 'Member companies',
-  promos: 'Promo codes',
+  promos: 'Offers and rewards',
   settings: 'Settings',
 }
 
 type Defaults = { super_admin: boolean; admin: boolean; member: boolean }
 const d = (super_admin: boolean, admin: boolean, member: boolean): Defaults => ({ super_admin, admin, member })
 
-/** The 31 permissions, in the order the Permissions page shows them. A key is never renamed. */
+/** The 36 permissions, in the order the Permissions page shows them. A key is never renamed. */
 export const PERMISSIONS = [
   { key: 'clients.view', group: 'members', label: 'See the Clients list and member details', defaults: d(true, true, false) },
   { key: 'clients.export', group: 'members', label: 'Export the Clients list as a CSV file', defaults: d(true, true, false) },
@@ -45,6 +45,7 @@ export const PERMISSIONS = [
   { key: 'points.sweep', group: 'points', label: 'Clear expired QR codes for everyone', defaults: d(true, true, false) },
   { key: 'points.limits', group: 'points', label: 'Change points limits (per transfer, per day, code minutes, PIN tries)', defaults: d(true, false, false) },
   { key: 'points.pause', group: 'points', label: 'Pause all transfers (emergency stop)', defaults: d(true, true, false) },
+  { key: 'points.reasons', group: 'points', label: 'Change the list of reasons for giving points', defaults: d(true, true, false) },
   { key: 'points.send', group: 'points', label: 'Send and gift points by QR', defaults: d(true, true, true) },
   { key: 'news.read', group: 'news', label: 'Read News', defaults: d(true, true, true) },
   { key: 'news.post', group: 'news', label: 'Post news', defaults: d(true, true, false) },
@@ -53,6 +54,10 @@ export const PERMISSIONS = [
   { key: 'companies.check', group: 'companies', label: 'Check member companies: approve, send back or take down', defaults: d(true, true, false) },
   { key: 'promos.manage', group: 'promos', label: 'See, add and turn promo codes on or off, and choose their elements', defaults: d(true, true, false) },
   { key: 'offers.use', group: 'promos', label: 'Use promo codes for their element on My offers', defaults: d(true, true, true) },
+  { key: 'rewards.use', group: 'promos', label: 'Swap points for club rewards', defaults: d(true, true, true) },
+  { key: 'partner_offers.use', group: 'promos', label: 'Swap points for partner offers', defaults: d(true, true, true) },
+  { key: 'rewards.manage', group: 'promos', label: 'Add and change rewards, partners and their offers', defaults: d(true, true, false) },
+  { key: 'rewards.confirm', group: 'promos', label: 'Confirm rewards at the counter, or cancel one and give its points back', defaults: d(true, true, false) },
   { key: 'settings.whatsapp', group: 'settings', label: 'Business WhatsApp number', defaults: d(true, true, false) },
   { key: 'features.manage', group: 'settings', label: 'Turn features on or off', defaults: d(true, false, false) },
   { key: 'permissions.manage', group: 'settings', label: 'Permissions page', defaults: d(true, false, false) },
@@ -61,13 +66,16 @@ export const PERMISSIONS = [
 export type PermissionKey = (typeof PERMISSIONS)[number]['key']
 export const PERMISSION_KEYS: PermissionKey[] = PERMISSIONS.map((p) => p.key)
 
+/** What a member may hold: the permissions they have at first. The rest is for staff. */
+const forMembers = (key: PermissionKey) => PERMISSIONS.some((p) => p.key === key && p.defaults.member)
+
 /** A locked cell's value, or null when the cell is free (same as public._perm_lock). */
 export function lockOf(role: Role, key: PermissionKey): boolean | null {
   if (role === 'developer') return true
   if (key === 'news.read' || key === 'offers.use') return true
   if (key === 'points.create' || key === 'permissions.manage') return role === 'super_admin'
   if (key === 'points.request_stock' && (role === 'super_admin' || role === 'member')) return false
-  if (role === 'member' && key !== 'points.send' && key !== 'companies.use') return false
+  if (role === 'member' && !forMembers(key)) return false
   return null
 }
 
@@ -79,7 +87,7 @@ export function lockReason(role: Role, key: PermissionKey): string | null {
   if (key === 'permissions.manage') return 'Only the Developer and Super Admins open the Permissions page.'
   if (key === 'points.request_stock' && role === 'super_admin') return 'Super Admins create points instead.'
   if (role === 'member' && key === 'points.request_stock') return 'Only admins hold top-up stock.'
-  if (role === 'member' && key !== 'points.send' && key !== 'companies.use') return 'Members never get admin features.'
+  if (role === 'member' && !forMembers(key)) return 'Members never get admin features.'
   return null
 }
 
@@ -120,7 +128,7 @@ export const can = (me: { permissions?: readonly string[] } | null | undefined, 
 export const isStaff = (me: { permissions?: readonly string[] } | null | undefined) =>
   can(me, 'clients.view') || can(me, 'promos.manage') || settingsKeys.some((k) => can(me, k))
 
-export const settingsKeys: PermissionKey[] = ['settings.whatsapp', 'features.manage', 'permissions.manage']
+export const settingsKeys: PermissionKey[] = ['settings.whatsapp', 'points.reasons', 'features.manage', 'permissions.manage']
 
 export interface PermissionCell {
   on: boolean

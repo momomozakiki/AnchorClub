@@ -1,5 +1,6 @@
 import type { MembershipType } from '../domain/membership'
 import type { CompaniesBackend } from '../domain/companies'
+import type { RewardsBackend } from '../domain/rewards'
 import type { FeatureSwitch } from '../domain/features'
 import type { PermissionChange, PermissionGrid, PermissionKey } from '../domain/permissions'
 import type { NewsDraft } from '../domain/news'
@@ -113,7 +114,7 @@ export const MSG = {
 export const loginRefusal = (status: MemberStatus) => (status === 'rejected' ? MSG.rejected : MSG.stillWaiting)
 
 /** The boundary between UI and storage. Two implementations: demo (localStorage) and Supabase. */
-export interface Backend extends CompaniesBackend {
+export interface Backend extends CompaniesBackend, RewardsBackend {
   mode: 'demo' | 'supabase'
   currentProfile(): Promise<Profile | null>
   /** Public settings, readable without logging in. */
@@ -145,11 +146,12 @@ export interface Backend extends CompaniesBackend {
   setAdmin(userId: string, makeAdmin: boolean): Promise<void>
   /** Approve, reject or set back to waiting. Approving also lets them log in. */
   setStatus(userId: string, status: MemberStatus): Promise<void>
-  /** Admins: top up (positive) or take back (negative) a member's points, with a reason and the admin's 6-digit points PIN.
+  /** Admins: top up (positive) or take back (negative) a member's points, with the admin's 6-digit points PIN. A top-up needs a
+   *  reason from pointReasons(); taking back needs a few words. The same key again never moves points twice.
    *  An admin uses their top-up stock and can take back only what they topped up; the Super Admin creates and deletes points. */
-  topUpPoints(userId: string, amount: number, reason: string, pin: string): Promise<{ balance: number; stock: number | null }>
+  topUpPoints(userId: string, amount: number, reason: string, pin: string, key: string): Promise<{ balance: number; stock: number | null }>
   /** Super Admin only: give (positive) or take back (negative) an admin's top-up stock. */
-  setAdminStock(userId: string, amount: number, reason: string, pin: string): Promise<{ stock: number }>
+  setAdminStock(userId: string, amount: number, reason: string, pin: string, key: string): Promise<{ stock: number }>
   /** Gives a member who isn't an admin a temporary password and returns it (shown once, never stored).
    *  They must choose a new password at their next login, and are logged out everywhere. Refuses yourself and other admins.
    *  loggedOut is false when the log-out step failed (database step 007 not run), null when the function didn't say. */

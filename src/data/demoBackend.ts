@@ -10,6 +10,7 @@ import { makeTempPassword } from '../domain/tempPassword'
 import { sortNews, validateNews } from '../domain/news'
 import { stockError, topUpError } from '../domain/topups'
 import { demoCompanies, demoCompanyList, type DemoCompany } from './demoCompanies'
+import { demoRewards, demoRewardsData, type DemoRewards } from './demoRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
@@ -34,6 +35,8 @@ interface Db {
   features?: Record<string, { on: boolean; at: string; by: string; reason: string }>
   /** Member companies (database step 018). Optional: older demo data may not have it. */
   companies?: DemoCompany[]
+  /** Rewards, partner offers and the reasons for giving points (database step 019). Optional for the same reason. */
+  rewardsDesk?: DemoRewards
 }
 
 // v3: the element is the membership tier and promo codes list their elements (database step 015).
@@ -60,6 +63,7 @@ async function seed(): Promise<Db> {
     await mk('new@demo.test', 'Nia New', '+84 90 000 0003', false, 'member1234', 'pending', STARTING_TYPE, 'VN'),
     await mk('helper@demo.test', 'Hana Helper', '+60 12 000 0004', true, 'admin1234', 'approved', STARTING_TYPE, 'MY'),
   ]
+  const companies = demoCompanyList({ wood: users[2].id, water: users[3].id })
   // The demo admin is the Developer (and a Super Admin), Gail is a second Super Admin,
   // and Hana is an admin with some top-up stock.
   users[0].isSuperAdmin = true
@@ -79,7 +83,8 @@ async function seed(): Promise<Db> {
     sessionUserId: null,
     lastMemberNo: no,
     news: demoNews(),
-    companies: demoCompanyList({ wood: users[2].id, water: users[3].id }),
+    companies,
+    rewardsDesk: demoRewardsData(companies[0]),
   }
 }
 
@@ -152,12 +157,17 @@ function log(db: Db, by: Db['users'][number] | null, member: Db['users'][number]
   db.changes = [entry, ...(db.changes ?? [])].slice(0, 50)
 }
 
+/** What the parts of the demo in their own files need. */
+const desk = {
+  load, save, need, me,
+  holds: (db: Db, u: { id: string }, key: PermissionKey) => holds(db, db.users.find((x) => x.id === u.id)!, key),
+  owner: (db: Db, id: string) => { const u = db.users.find((x) => x.id === id); return u ? { ...strip(u), approved: statusOf(u) === 'approved' } : null },
+}
+
 // PURE: a call in the middle of this list would otherwise keep the whole demo in the live build (check.yml looks for it).
 export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
-  ...demoCompanies<Db>({
-    load, save, need, me, holds: (db, u, key) => holds(db, db.users.find((x) => x.id === u.id)!, key),
-    owner: (db, id) => { const u = db.users.find((x) => x.id === id); return u ? { ...strip(u), approved: statusOf(u) === 'approved' } : null },
-  }),
+  ...demoCompanies<Db>(desk),
+  ...demoRewards<Db>({ ...desk, async passwordFits(db, id, password) { return db.users.find((x) => x.id === id)?.passwordHash === await hash(password) } }),
   mode: 'demo',
   async currentProfile() {
     const db = await load()
@@ -326,6 +336,8 @@ export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
     const bal = db.pointBalances ??= {}
     const stock = db.pointStock ??= {}
     const given = (db.topupGiven ??= {})[by.id] ??= {}
+    // Mirrors 019: points are given for a reason on the list; taking back needs typed words.
+    if (amount > 0 && !(await this.pointReasons())!.some((r) => r.on && r.label.toLowerCase() === reason.trim().toLowerCase())) throw new Error('Choose a reason from the list.')
     const err = topUpError({ superAdmin: !!by.isSuperAdmin, myStock: stock[by.id] ?? 0, given: given[u.id] ?? 0, balance: bal[u.id] ?? 0, self: u.id === by.id, amount, reason, pin })
     if (err) throw new Error(err)
     bal[u.id] = (bal[u.id] ?? 0) + amount

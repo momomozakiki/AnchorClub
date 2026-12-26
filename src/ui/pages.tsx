@@ -4,7 +4,7 @@ import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
 import { MSG, type MemberChange, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
 import { ALL_ELEMENTS, earthCardLabel, earthCardNo, elementName, formatPoints, MEMBERSHIP_TYPES, membershipLabel, STARTING_TYPE, type MembershipType } from '../domain/membership'
-import { memberStart, seesCompanies, seesOffers } from '../domain/features'
+import { memberStart, opensRewards, seesCompanies, seesOffers, seesRewards } from '../domain/features'
 import { can, isStaff } from '../domain/permissions'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
 import { elementsText, formatDiscount, isForAllElements, isForMember, sortElements } from '../domain/tiers'
@@ -12,6 +12,9 @@ import { validatePasswordChange, validateRegistration, type PasswordChangeInput,
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, ElementCoin, Field, MemberElement, MembershipBadge, PasswordField } from './kit'
 import { ColumnsDialog, HeadCell } from './memberTable'
+import type { MyRewards } from './nav'
+import { pinProblem } from '../domain/rewards'
+import { OfferTabs, RewardsHomeCard } from './rewards'
 import { MemberDetails, StatusTag } from './memberDetails'
 import { cardIdOf, EARTH_CARD_TIP, statusLabel } from '../domain/memberEdit'
 import { CountrySelect } from './country'
@@ -21,7 +24,7 @@ import skyWide from '../assets/sky-wide.webp'
 
 type Go = (path: string) => void
 
-export function Home({ go, me }: { go: Go; me: Profile | null }) {
+export function Home({ go, me, mine }: { go: Go; me: Profile | null; mine?: MyRewards }) {
   return (
     <div className="space-y-10">
       <section className="relative isolate overflow-hidden rounded-3xl bg-[#1b5fbf] text-white shadow-sm">
@@ -55,11 +58,12 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
           <Button onClick={() => go('/companies')}>Find a company</Button>
         </Card>
       )}
+      {me && (seesRewards(me) || !!mine?.open) && <RewardsHomeCard open={mine?.open ?? 0} />}
       <YouTubeChannel />
       {/* The membership tiers are the five elements (database step 015); each has its own offers. */}
       <section>
         <h2 className="text-lg font-semibold">Five elements, five memberships</h2>
-        <p className="mt-1 text-sm text-slate-600">Your element is your membership.{(!me || seesOffers(me)) && ' Each element has its own member offers.'}</p>
+        <p className="mt-1 text-sm text-slate-600">Your element is your membership.{me && seesOffers(me) && ' Each element has its own member offers.'}</p>
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
           {MEMBERSHIP_TYPES.map((t) => (
             <Card key={t} className="flex flex-col items-center !p-4 text-center">
@@ -255,6 +259,7 @@ export function Account({ me }: { me: Profile }) {
 
   return (
     <div className="space-y-6">
+      {opensRewards(me) && <OfferTabs me={me} on="codes" />}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h1 className="text-2xl font-bold">Hi, {me.name.split(' ')[0]}</h1><p className="text-sm text-slate-600">{me.email} · {me.phone}</p></div>
@@ -262,7 +267,8 @@ export function Account({ me }: { me: Profile }) {
         </div>
       </Card>
       <div>
-        <h2 className="mb-3 text-lg font-semibold">Your offers</h2>
+        <h2 className="text-lg font-semibold">Your offers</h2>
+        <p className="mb-3 text-sm text-slate-600">Codes for your element. They use no points.</p>
         {msg && <div className="mb-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
         <div className="grid gap-4 sm:grid-cols-2">
           {visible.map((p) => {
@@ -314,6 +320,7 @@ export function ProfilePage({ me, onLogoutEverywhere }: { me: Profile; onLogoutE
         </dl>
       </Card>
       <ChangePassword />
+      <PointsPin />
       <LogoutEverywhere onLogout={onLogoutEverywhere} />
     </div>
   )
@@ -334,6 +341,38 @@ function LogoutEverywhere({ onLogout }: { onLogout: () => Promise<void> }) {
       <p className="mt-1 text-sm text-slate-600">Lost a phone, or used a shared computer? This ends your login on every phone and computer within an hour.</p>
       {err && <div className="mt-3"><Alert kind="error">{err}</Alert></div>}
       <Button variant="ghost" className="mt-4" disabled={busy} onClick={run}>{busy ? 'Logging out…' : 'Log out everywhere'}</Button>
+    </Card>
+  )
+}
+
+/** The 6-digit PIN for using or giving points, the same one as in the phone app. */
+function PointsPin() {
+  const [f, setF] = useState({ password: '', pin: '', again: '' })
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const digits = (k: 'pin' | 'again') => ({ inputMode: 'numeric' as const, maxLength: 6, autoComplete: 'off', value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(/\D/g, '') }) })
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const problem = !f.password ? 'Enter your login password.' : pinProblem(f.pin) ?? (f.pin !== f.again ? 'The two PINs are not the same.' : null)
+    if (problem) { setMsg({ kind: 'error', text: problem }); return }
+    setBusy(true); setMsg(null)
+    try {
+      await backend.setPointsPin(f.password, f.pin)
+      setF({ password: '', pin: '', again: '' })
+      setMsg({ kind: 'success', text: 'Your points PIN is set. Use it here and in the phone app.' })
+    } catch (err) { setMsg({ kind: 'error', text: (err as Error).message }) } finally { setBusy(false) }
+  }
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold">Points PIN</h2>
+      <p className="mt-1 text-sm text-slate-600">6 digits you enter when you use points, so nobody else can. Set it for the first time here, or choose a new one if you forgot it.</p>
+      <form onSubmit={submit} className="mt-4 max-w-md space-y-4" noValidate>
+        <PasswordField id="pin-password" label="Your login password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="current-password" />
+        <PasswordField id="points-pin" label="New points PIN" hint="6 digits." {...digits('pin')} />
+        <PasswordField id="points-pin-again" label="The same PIN again" {...digits('again')} />
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Set the points PIN'}</Button>
+      </form>
     </Card>
   )
 }
@@ -927,6 +966,13 @@ export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; 
     <div className="space-y-6">
       <AdminHeading title="Settings" sub="Business details used across the site." />
       {can(me, 'settings.whatsapp') && <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />}
+      {can(me, 'points.reasons') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Reasons for giving points</h2>
+          <p className="mt-1 text-sm text-slate-600">The list that staff choose from when they give points.</p>
+          <a href="#admin/reasons" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open the list</a>
+        </Card>
+      )}
       {can(me, 'features.manage') && (
         <Card>
           <h2 className="text-lg font-semibold">Features</h2>

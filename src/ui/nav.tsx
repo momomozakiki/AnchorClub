@@ -1,4 +1,5 @@
-import { opensCompanies, opensNews, seesOffers } from '../domain/features'
+import { opensCompanies, opensNews, opensRewards, seesOffers } from '../domain/features'
+import type { Counter } from '../domain/rewards'
 import { can, settingsKeys } from '../domain/permissions'
 import type { ReactNode } from 'react'
 import { config } from '../config'
@@ -13,20 +14,24 @@ type IconName = 'home' | 'news' | 'companies' | 'offers' | 'clients' | 'promos' 
 type NavItem = { href: string; label: string; short: string; icon: IconName; active: (path: string) => boolean; dot?: string | false }
 /** What the menu marks with a red dot. companies: how many wait for this person's check. */
 export type Dots = { news?: boolean; companies?: number }
+/** What this member still has to use, and whether they confirm other people's codes. */
+export type MyRewards = { open: number; counter: Counter }
 
-function navItems(me: Profile, dots: Dots = {}): { main: NavItem[]; admin: NavItem[] } {
+function navItems(me: Profile, dots: Dots = {}, mine?: MyRewards): { main: NavItem[]; admin: NavItem[] } {
   const main: NavItem[] = [
     { href: '#', label: 'Home', short: 'Home', icon: 'home', active: (p) => p === '/' },
     // Gone while the feature is off (Settings > Features).
     ...(opensNews(me) ? [{ href: '#news', label: 'News & Affairs', short: 'News', icon: 'news', active: (p: string) => p === '/news', dot: dots.news && 'new posts' } as NavItem] : []),
     ...(opensCompanies(me) ? [{ href: '#companies', label: 'Member companies', short: 'Companies', icon: 'companies', active: (p: string) => p.startsWith('/companies'), dot: !!dots.companies && 'waiting for a check' } as NavItem] : []),
-    ...(seesOffers(me) ? [{ href: '#account', label: 'My offers', short: 'Offers', icon: 'offers', active: (p: string) => p === '/account' } as NavItem] : []),
+    // One place for both kinds of offers, with a tab for each: those that take points, and the promo codes.
+    ...(opensRewards(me, mine) ? [{ href: '#rewards', label: seesOffers(me) ? 'Rewards and offers' : 'Rewards', short: 'Rewards', icon: 'offers', active: (p: string) => p.startsWith('/rewards') || p === '/account' } as NavItem]
+      : seesOffers(me) ? [{ href: '#account', label: 'My offers', short: 'Offers', icon: 'offers', active: (p: string) => p === '/account' } as NavItem] : []),
   ]
   // Each admin page shows only for those who may use it (Settings > Permissions).
   const admin: NavItem[] = [
     ...(can(me, 'clients.view') ? [{ href: '#admin/clients', label: 'Clients', short: 'Clients', icon: 'clients', active: (p: string) => p === '/admin' || p === '/admin/clients' } as NavItem] : []),
     ...(can(me, 'promos.manage') ? [{ href: '#admin/promos', label: 'Promo codes', short: 'Promos', icon: 'promos', active: (p: string) => p === '/admin/promos' } as NavItem] : []),
-    ...(settingsKeys.some((k) => can(me, k)) ? [{ href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p: string) => ['/admin/settings', '/admin/features', '/admin/permissions'].includes(p) } as NavItem] : []),
+    ...(settingsKeys.some((k) => can(me, k)) ? [{ href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p: string) => ['/admin/settings', '/admin/features', '/admin/permissions', '/admin/reasons'].includes(p) } as NavItem] : []),
   ]
   return { main, admin }
 }
@@ -69,8 +74,8 @@ function SideLink({ item, path }: { item: NavItem; path: string }) {
 }
 
 /** Left side bar, shown from 768px wide. */
-export function SideNav({ me, path, onLogout, dots }: { me: Profile; path: string; onLogout: () => void; dots?: Dots }) {
-  const { main, admin } = navItems(me, dots)
+export function SideNav({ me, path, onLogout, dots, mine }: { me: Profile; path: string; onLogout: () => void; dots?: Dots; mine?: MyRewards }) {
+  const { main, admin } = navItems(me, dots, mine)
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
       <a href="#" className="px-6 py-5 text-lg font-bold text-brand-900">{config.brandName}</a>
@@ -123,8 +128,8 @@ export function MobileTopBar({ me, path, onLogout }: { me: Profile; path: string
 }
 
 /** Bottom tab bar for phones (under 768px). Leaves room for the iPhone home bar. */
-export function BottomNav({ me, path, dots }: { me: Profile; path: string; dots?: Dots }) {
-  const { main, admin } = navItems(me, dots)
+export function BottomNav({ me, path, dots, mine }: { me: Profile; path: string; dots?: Dots; mine?: MyRewards }) {
+  const { main, admin } = navItems(me, dots, mine)
   const items = [...main, ...admin]
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">

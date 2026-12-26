@@ -23,6 +23,8 @@ export const FEATURES: { key: string; label: string; about: string; permission: 
   { key: 'offers', label: 'My offers', about: "Members can't see or redeem promo codes. Staff can still prepare them.", permission: 'offers.use' },
   { key: 'points_between_members', label: 'Points between members', about: 'Nobody can send points to another member. Top-ups and balances go on.', permission: 'points.send' },
   { key: 'companies', label: 'Member companies', about: "Members can't see or list companies. Staff can still check them.", permission: 'companies.use' },
+  { key: 'club_rewards', label: 'Club rewards', about: 'Nobody can swap points for a club reward. A reward somebody already has can still be used.', permission: 'rewards.use' },
+  { key: 'partner_offers', label: 'Partner offers', about: "Nobody can swap points for a partner's offer. An offer somebody already has can still be used.", permission: 'partner_offers.use' },
 ]
 
 /** The feature a permission belongs to, or null when no switch turns it off. */
@@ -37,6 +39,12 @@ export const opensNews = (me: Holder) => seesNews(me) || can(me, 'news.post') ||
 export const seesCompanies = (me: Holder) => can(me, 'companies.use')
 /** Staff who check companies keep the page while it is off for members. */
 export const opensCompanies = (me: Holder) => seesCompanies(me) || can(me, 'companies.check')
+
+/** Something to swap points for: from the club, from partners, or both. */
+export const seesRewards = (me: Holder) => can(me, 'rewards.use') || can(me, 'partner_offers.use')
+/** The Rewards page also stays for staff, for whoever still has something to use, and for the owner of a partner company. */
+export const opensRewards = (me: Holder, mine?: { open: number; counter: unknown }) =>
+  seesRewards(me) || can(me, 'rewards.manage') || can(me, 'rewards.confirm') || !!mine?.open || !!mine?.counter
 
 /** Where a member lands after logging in. */
 export const memberStart = (me: Holder) => (seesOffers(me) ? '/account' : '/')

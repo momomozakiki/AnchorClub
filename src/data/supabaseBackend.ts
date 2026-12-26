@@ -4,6 +4,7 @@ import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/
 import type { FeatureSwitch } from '../domain/features'
 import { defaultPermissions, PERMISSION_KEYS, roleOf, type PermissionGrid, type PermissionKey } from '../domain/permissions'
 import { supabaseCompanies } from './supabaseCompanies'
+import { askPoints, supabaseRewards } from './supabaseRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
@@ -69,18 +70,16 @@ export function makeSupabaseBackend(): Backend {
     return r
   }
 
-  // The points functions answer { ok, error, message, ... } and never raise, so a refusal comes back as data.
   async function pointsCall(fn: string, args: Record<string, unknown>) {
-    const res = await sb.rpc(fn, args)
+    const r = await askPoints(sb, fn, args)
     // Function missing (or the old 4-argument version): database step 013 hasn't been run yet.
-    if (res.error?.code === 'PGRST202') throw new Error(MSG.topupNotSetUp)
-    const r = check(res) as { ok?: boolean; message?: string; [k: string]: unknown }
-    if (!r?.ok) throw new Error(r?.message ?? 'Something went wrong. Please try again.')
+    if (!r) throw new Error(MSG.topupNotSetUp)
     return r
   }
 
   return {
     ...supabaseCompanies(sb),
+    ...supabaseRewards(sb),
     mode: 'supabase',
     async currentProfile() {
       const { data } = await sb.auth.getUser()
@@ -225,12 +224,12 @@ export function makeSupabaseBackend(): Backend {
       }
       return out
     },
-    async topUpPoints(userId, amount, reason, pin) {
-      const r = await pointsCall('points_admin_adjust', { target: userId, amount, reason, pin, idem_key: crypto.randomUUID() })
+    async topUpPoints(userId, amount, reason, pin, key) {
+      const r = await pointsCall('points_admin_adjust', { target: userId, amount, reason, pin, idem_key: key })
       return { balance: Number(r.balance), stock: r.stock == null ? null : Number(r.stock) }
     },
-    async setAdminStock(userId, amount, reason, pin) {
-      const r = await pointsCall('points_sa_stock', { target: userId, amount, reason, pin, idem_key: crypto.randomUUID() })
+    async setAdminStock(userId, amount, reason, pin, key) {
+      const r = await pointsCall('points_sa_stock', { target: userId, amount, reason, pin, idem_key: key })
       return { stock: Number(r.stock) }
     },
     async listChanges() {

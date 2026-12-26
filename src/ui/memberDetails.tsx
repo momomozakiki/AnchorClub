@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { backend } from '../data/backend'
 import type { MemberStatus, PointAccount, Profile } from '../data/types'
 import { countryName } from '../domain/countries'
 import { formatPoints, MEMBERSHIP_TYPES, membershipLabel, parsePoints, type MembershipType } from '../domain/membership'
 import { can } from '../domain/permissions'
+import { RequestKeys } from '../domain/requestKey'
+import type { PointReason } from '../domain/rewards'
 import { cardIdOf, changedMeanwhile, draftChanges, draftOf, EARTH_CARD_TIP, statusLabel, type Draft } from '../domain/memberEdit'
 import { stockError, topUpError } from '../domain/topups'
 import { CountrySelect } from './country'
@@ -252,6 +254,9 @@ export function MemberDetails({ member, me, account, myAccount, onClose, onChang
   )
 }
 
+// Kept while the site is open, so closing the form after a lost answer and trying again is still the same try.
+const keys = new RequestKeys()
+
 /**
  * Top up a member's points, or (Super Admin) give an admin top-up stock. Shows where the points come from
  * and asks for the admin's points PIN, like the phone app. The database checks everything again.
@@ -272,8 +277,14 @@ function TopUpForm({ kind, member, me, account, myAccount, onCancel, onDone }: {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const sa = me.isSuperAdmin
+  // Giving points needs a reason from the club's list. Null: that database step isn't there yet, so any words will do.
+  const [reasons, setReasons] = useState<PointReason[] | null>([])
+  useEffect(() => {
+    if (kind === 'topUp') backend.pointReasons().then((l) => setReasons(l && l.filter((r) => r.on))).catch((e) => setErr((e as Error).message))
+  }, [kind])
   const myStock = myAccount?.stock ?? 0
   const stockMode = kind === 'stock'
+  const choose = !stockMode && !take && reasons !== null
 
   const source = stockMode
     ? `Top-up stock for ${member.name}. They hold ${formatPoints(account.stock)} now and can only use it to top up members.`
@@ -286,6 +297,7 @@ function TopUpForm({ kind, member, me, account, myAccount, onCancel, onDone }: {
     const n = parsePoints(amountText)
     if (n === null || n < 1) { setErr('Enter the number of points.'); return }
     const amount = take ? -n : n
+    if (choose && !reason) { setErr('Choose a reason.'); return }
     // given isn't known here: the database checks it; 0 would wrongly block taking back.
     const problem = stockMode
       ? stockError({ superAdmin: sa, self: false, targetIsAdmin: true, targetStock: account.stock, amount, reason, pin })
@@ -294,10 +306,10 @@ function TopUpForm({ kind, member, me, account, myAccount, onCancel, onDone }: {
     setBusy(true)
     try {
       if (stockMode) {
-        const r = await backend.setAdminStock(member.id, amount, reason.trim(), pin)
+        const r = await keys.run(['stock', member.id, amount, reason.trim()], (key) => backend.setAdminStock(member.id, amount, reason.trim(), pin, key))
         onDone(`${take ? 'Took back' : 'Gave'} ${formatPoints(n)} points of top-up stock. ${member.name} now holds ${formatPoints(r.stock)}.`)
       } else {
-        const r = await backend.topUpPoints(member.id, amount, reason.trim(), pin)
+        const r = await keys.run(['points', member.id, amount, reason.trim()], (key) => backend.topUpPoints(member.id, amount, reason.trim(), pin, key))
         onDone(`${take ? 'Took back' : 'Topped up'} ${formatPoints(n)} points. ${member.name}'s balance is now ${formatPoints(r.balance)}.`
           + (r.stock === null ? '' : ` Your top-up stock: ${formatPoints(r.stock)}.`))
       }
@@ -312,14 +324,26 @@ function TopUpForm({ kind, member, me, account, myAccount, onCancel, onDone }: {
       <p className="text-slate-700">{source}</p>
       <div role="radiogroup" aria-label="Top up or take back" className="flex gap-2">
         {[false, true].map((t) => (
-          <button key={String(t)} type="button" role="radio" aria-checked={take === t} onClick={() => setTake(t)}
+          <button key={String(t)} type="button" role="radio" aria-checked={take === t} onClick={() => { if (t !== take) setReason(''); setTake(t) }}
             className={`rounded-full border px-3 py-1 text-xs font-semibold ${take === t ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>
             {t ? 'Take back' : stockMode ? 'Give' : 'Top up'}
           </button>
         ))}
       </div>
       <label className="block">Points<input aria-label="Points" inputMode="numeric" value={amountText} onChange={(e) => setAmountText(e.target.value)} className={input} /></label>
-      <label className="block">Reason<input aria-label="Reason" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={input} /></label>
+      {choose ? (
+        <label className="block">Reason
+          <select aria-label="Reason" value={reason} className={`${input} bg-white`} onChange={(e) => {
+            const usual = reasons.find((r) => r.label === e.target.value)?.usual_points
+            // The usual number, unless something else was typed.
+            if (usual && (!amountText.trim() || reasons.some((r) => r.usual_points && String(r.usual_points) === amountText))) setAmountText(String(usual))
+            setReason(e.target.value)
+          }}>
+            <option value="">Choose a reason</option>
+            {reasons.map((r) => <option key={r.id} value={r.label}>{r.label}</option>)}
+          </select>
+        </label>
+      ) : <label className="block">Reason<input aria-label="Reason" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={input} /></label>}
       <label className="block">Your points PIN<input aria-label="Your points PIN" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin}
         onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} className={input} /></label>
       {err && <Alert kind="error">{err}</Alert>}
