@@ -147,10 +147,12 @@ void main() {
     expect(await admin.unpin(club), isNull);
     await until(() => bob.store.pinned(club) == null, 'no pin');
     // Stage 20: the chat with the club, and one to one.
-    final desk = (await amy.openChat('chat_club', const {})).id!;
-    amy.send(desk, 'When do you open?');
+    final desk = (await bob.openChat('chat_club', const {})).id!;
+    final asked = bob.send(desk, 'When do you open?');
+    await until(() => bob.store.message(asked)!.state != 'waiting', 'the question goes out');
+    expect(bob.store.message(asked)!.why, isNull);
     await until(() => words(admin, desk).contains('When do you open?'), 'the question to the club');
-    expect([amy.store.group(desk)!.name, admin.store.group(desk)!.sort, bob.store.group(desk)], ['The club', 'club', null]);
+    expect([bob.store.group(desk)!.name, admin.store.group(desk)!.sort, amy.store.group(desk)], ['The club', 'club', null]);
     final one = (await admin.openChat('chat_direct', {'person': bob.store.me})).id!;
     admin.send(one, 'Your card is ready');
     await until(() => words(bob, one).contains('Your card is ready'), 'one to one');
