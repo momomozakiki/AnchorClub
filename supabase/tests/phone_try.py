@@ -235,12 +235,12 @@ def call():
 def photo():
     to_chat()
     adb("push", "mobile/assets/logo.png", "/sdcard/Pictures/anchor.png")
-    shell("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(3)
+    shell("content call --uri content://media --method scan_volume --arg external_primary")
+    shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/anchor.png")  # Android 10 and older
+    time.sleep(3)
     press(r"Send a photo or a document", 20); press(r"A photo from this phone", 10); time.sleep(4)
     picture("choosing-a-photo")
-    check("the phone's own photo picker shows the photo", press(r"Photo taken|anchor|^Photo", 15), seen())
-    if find(r"^DEVICE FOLDERS$", 2):  # Android 10's older picker: a folder first, and its tiles have no names
-        tap((200, 480)); time.sleep(3); tap((200, 480))
+    check("the phone's own photo picker shows the photo", press(r"Photo taken|anchor|^Photo\b", 15), seen())
     time.sleep(2); press(r"^(Add|Done|Add \(1\))$", 3)
     check("it is shown once more before it goes", press(r"^Send$", 20), seen())
     check("a photo is sent", until(lambda: "file" in kinds(), 30), kinds())

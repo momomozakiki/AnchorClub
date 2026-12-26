@@ -78,11 +78,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # On newer made-up phones the newer way of drawing crashes the made-up phone itself (its own RenderThread), not the app;
-        # on Android 10 it can still happen towards the end.
+        # Flutter's newer way of drawing crashes the made-up phone itself (its own RenderThread), not the app. On Android 10 everything up to
+        # the photo passed with it too, on 26 December 2026.
         include:
           - { android: 35, apk: older-drawing }
-          - { android: 29, apk: as-it-is }
+          - { android: 29, apk: older-drawing }
     defaults:
       run:
         shell: bash

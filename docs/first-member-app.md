@@ -63,8 +63,8 @@ password, all 52 tables have the same rows, every balance is the sum of its move
 - `test-apk.yml`: the test APK of 0.19.0. It opens, logged out, on made-up phones with Android 10 and 15.
 - `try-app.yml` (`supabase/tests/run_phone_try.sh`): the same code against a throwaway project, used like a member would. **Android 15: 25 of 25**: log in,
   chat rules, write and get an answer, closed right after Send, written without a connection, a voice message, a call during a recording, a photo,
-  Receive, the camera page. Android 10: the same up to the photo. For Android 15 Flutter's older way of drawing was used, because the newer one crashes
-  the made-up phone's own graphics.
+  Receive, the camera page. With Flutter's older way of drawing, because the newer one crashes the made-up phone's own graphics.
+  The app as it is passed on Android 10 up to the photo.
 
 **Not tested:** a real phone, a real camera and microphone, points between two phones, and an install over an older version with chats in it.
 
