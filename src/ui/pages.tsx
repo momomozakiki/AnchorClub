@@ -4,6 +4,7 @@ import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
 import { MSG, type MemberChange, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
 import { ALL_ELEMENTS, earthCardLabel, earthCardNo, elementName, formatPoints, MEMBERSHIP_TYPES, membershipLabel, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import { memberStart, opensRewards, seesCompanies, seesOffers, seesRewards } from '../domain/features'
 import { can, isStaff } from '../domain/permissions'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
 import { elementsText, formatDiscount, isForAllElements, isForMember, sortElements } from '../domain/tiers'
@@ -11,6 +12,11 @@ import { validatePasswordChange, validateRegistration, type PasswordChangeInput,
 import { normalizeWhatsappNumber, registrationMessage, resetRequestMessage, whatsappLink } from '../domain/whatsapp'
 import { Alert, Button, Card, ElementCoin, Field, MemberElement, MembershipBadge, PasswordField } from './kit'
 import { ColumnsDialog, HeadCell } from './memberTable'
+import type { Business } from '../domain/introductions'
+import type { MyRewards } from './nav'
+import { waitingText } from '../domain/introductions'
+import { pinProblem } from '../domain/rewards'
+import { OfferTabs, RewardsHomeCard } from './rewards'
 import { MemberDetails, StatusTag } from './memberDetails'
 import { cardIdOf, EARTH_CARD_TIP, statusLabel } from '../domain/memberEdit'
 import { CountrySelect } from './country'
@@ -20,7 +26,7 @@ import skyWide from '../assets/sky-wide.webp'
 
 type Go = (path: string) => void
 
-export function Home({ go, me }: { go: Go; me: Profile | null }) {
+export function Home({ go, me, mine, business }: { go: Go; me: Profile | null; mine?: MyRewards; business?: Business }) {
   return (
     <div className="space-y-10">
       <section className="relative isolate overflow-hidden rounded-3xl bg-[#1b5fbf] text-white shadow-sm">
@@ -39,17 +45,36 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
           <p className="mt-1 text-3xl font-extrabold sm:text-4xl">Earth Card</p>
           <p className="mt-4 max-w-sm text-xl font-semibold text-sky-50">{config.tagline}</p>
           <div className="mt-5 flex gap-3 [text-shadow:none]">
-            {me ? <Button onClick={() => go('/account')} className="!bg-white !text-brand-900">Go to my offers</Button>
+            {me ? <Button onClick={() => go(seesOffers(me) ? '/account' : '/profile')} className="!bg-white !text-brand-900">{seesOffers(me) ? 'Go to my offers' : 'Go to my profile'}</Button>
               : <><Button onClick={() => go('/register')} className="!bg-white !text-brand-900">Join free</Button>
                 <Button variant="ghost" onClick={() => go('/login')} className="!border-white/60 !bg-transparent !text-white hover:!bg-white/10">Log in</Button></>}
           </div>
         </div>
       </section>
+      {me && seesCompanies(me) && (
+        <Card className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold">Member companies</h2>
+            <p className="mt-1 text-sm text-slate-600">Need a lawyer, a builder or a caterer? Ask a member first.</p>
+          </div>
+          <Button onClick={() => go('/companies')}>Find a company</Button>
+        </Card>
+      )}
+      {me && (can(me, 'introductions.use') || !!business?.introductions || !!business?.deals) && (
+        <Card className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold">Introductions</h2>
+            <p className="mt-1 text-sm text-slate-600">{business?.introductions || business?.deals ? waitingText(business) : 'Know two members who should meet? Introduce them.'}</p>
+          </div>
+          <Button onClick={() => go(!business?.introductions && business?.deals ? '/deals' : '/introductions')}>{business?.introductions || business?.deals ? 'Have a look' : 'Open'}</Button>
+        </Card>
+      )}
+      {me && (seesRewards(me) || !!mine?.open) && <RewardsHomeCard open={mine?.open ?? 0} />}
       <YouTubeChannel />
       {/* The membership tiers are the five elements (database step 015); each has its own offers. */}
       <section>
         <h2 className="text-lg font-semibold">Five elements, five memberships</h2>
-        <p className="mt-1 text-sm text-slate-600">Your element is your membership. Each element has its own member offers.</p>
+        <p className="mt-1 text-sm text-slate-600">Your element is your membership.{me && seesOffers(me) && ' Each element has its own member offers.'}</p>
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
           {MEMBERSHIP_TYPES.map((t) => (
             <Card key={t} className="flex flex-col items-center !p-4 text-center">
@@ -199,7 +224,7 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
   const [busy, setBusy] = useState(false)
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('')
-    try { const p = await backend.login(email, password); onAuth(p, password); go(isStaff(p) ? '/admin' : '/account') }
+    try { const p = await backend.login(email, password); onAuth(p, password); go(isStaff(p) ? '/admin' : memberStart(p)) }
     catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
@@ -245,6 +270,7 @@ export function Account({ me }: { me: Profile }) {
 
   return (
     <div className="space-y-6">
+      {opensRewards(me) && <OfferTabs me={me} on="codes" />}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h1 className="text-2xl font-bold">Hi, {me.name.split(' ')[0]}</h1><p className="text-sm text-slate-600">{me.email} · {me.phone}</p></div>
@@ -252,7 +278,8 @@ export function Account({ me }: { me: Profile }) {
         </div>
       </Card>
       <div>
-        <h2 className="mb-3 text-lg font-semibold">Your offers</h2>
+        <h2 className="text-lg font-semibold">Your offers</h2>
+        <p className="mb-3 text-sm text-slate-600">Codes for your element. They use no points.</p>
         {msg && <div className="mb-3"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
         <div className="grid gap-4 sm:grid-cols-2">
           {visible.map((p) => {
@@ -274,7 +301,7 @@ export function Account({ me }: { me: Profile }) {
 }
 
 /** #profile: the member's details and Change password. */
-export function ProfilePage({ me }: { me: Profile }) {
+export function ProfilePage({ me, onLogoutEverywhere }: { me: Profile; onLogoutEverywhere: () => Promise<void> }) {
   // The member's one points balance (points come from top-ups). Undefined while loading, null if not available.
   const [points, setPoints] = useState<number | null | undefined>(undefined)
   useEffect(() => { backend.myPointsBalance().then(setPoints).catch(() => setPoints(null)) }, [])
@@ -304,7 +331,60 @@ export function ProfilePage({ me }: { me: Profile }) {
         </dl>
       </Card>
       <ChangePassword />
+      <PointsPin />
+      <LogoutEverywhere onLogout={onLogoutEverywhere} />
     </div>
+  )
+}
+
+/** Log out in the menu ends only this browser's login. This is for a lost phone or a shared computer. */
+function LogoutEverywhere({ onLogout }: { onLogout: () => Promise<void> }) {
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function run() {
+    if (!window.confirm('Log out everywhere? You will need your password to log in again on every phone and computer, this one too.')) return
+    setBusy(true); setErr('')
+    try { await onLogout() } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold">Log out everywhere</h2>
+      <p className="mt-1 text-sm text-slate-600">Lost a phone, or used a shared computer? This ends your login on every phone and computer within an hour.</p>
+      {err && <div className="mt-3"><Alert kind="error">{err}</Alert></div>}
+      <Button variant="ghost" className="mt-4" disabled={busy} onClick={run}>{busy ? 'Logging out…' : 'Log out everywhere'}</Button>
+    </Card>
+  )
+}
+
+/** The 6-digit PIN for using or giving points, the same one as in the phone app. */
+function PointsPin() {
+  const [f, setF] = useState({ password: '', pin: '', again: '' })
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const digits = (k: 'pin' | 'again') => ({ inputMode: 'numeric' as const, maxLength: 6, autoComplete: 'off', value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(/\D/g, '') }) })
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const problem = !f.password ? 'Enter your login password.' : pinProblem(f.pin) ?? (f.pin !== f.again ? 'The two PINs are not the same.' : null)
+    if (problem) { setMsg({ kind: 'error', text: problem }); return }
+    setBusy(true); setMsg(null)
+    try {
+      await backend.setPointsPin(f.password, f.pin)
+      setF({ password: '', pin: '', again: '' })
+      setMsg({ kind: 'success', text: 'Your points PIN is set. Use it here and in the phone app.' })
+    } catch (err) { setMsg({ kind: 'error', text: (err as Error).message }) } finally { setBusy(false) }
+  }
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold">Points PIN</h2>
+      <p className="mt-1 text-sm text-slate-600">6 digits you enter when you use points, so nobody else can. Set it for the first time here, or choose a new one if you forgot it.</p>
+      <form onSubmit={submit} className="mt-4 max-w-md space-y-4" noValidate>
+        <PasswordField id="pin-password" label="Your login password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="current-password" />
+        <PasswordField id="points-pin" label="New points PIN" hint="6 digits." {...digits('pin')} />
+        <PasswordField id="points-pin-again" label="The same PIN again" {...digits('again')} />
+        {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Set the points PIN'}</Button>
+      </form>
+    </Card>
   )
 }
 
@@ -824,6 +904,7 @@ export function AdminPromos({ me }: { me: Profile }) {
   return (
     <div className="space-y-6">
       <AdminHeading title="Promo codes" sub="Turn offers on or off, add new ones and choose which elements each code is for." />
+      {!seesOffers(me) && <Alert kind="info">My offers is off, so members can't see or redeem these codes. You can still get them ready.</Alert>}
       {err && <Alert kind="error">{err}</Alert>}
 
       {/* Phone: one card per code */}
@@ -896,6 +977,20 @@ export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; 
     <div className="space-y-6">
       <AdminHeading title="Settings" sub="Business details used across the site." />
       {can(me, 'settings.whatsapp') && <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />}
+      {can(me, 'points.reasons') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Reasons for giving points</h2>
+          <p className="mt-1 text-sm text-slate-600">The list that staff choose from when they give points.</p>
+          <a href="#admin/reasons" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open the list</a>
+        </Card>
+      )}
+      {can(me, 'features.manage') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Features</h2>
+          <p className="mt-1 text-sm text-slate-600">Turn a feature on or off for everybody, on the website and in the phone app.</p>
+          <a href="#admin/features" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Features</a>
+        </Card>
+      )}
       {can(me, 'permissions.manage') && (
         <Card>
           <h2 className="text-lg font-semibold">Permissions</h2>
@@ -960,9 +1055,9 @@ export function Privacy() {
       <h1 className="text-2xl font-bold">Privacy notice</h1>
       <p className="rounded bg-amber-50 p-3 text-amber-800">Template for a demo — have it reviewed before using it with real customers.</p>
       <p><b>Who we are.</b> {config.brandName} (“we”) runs this membership site.</p>
-      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, and the time you gave consent.</p>
+      <p><b>What we collect.</b> Your name, email address, phone number, nationality, Earth Card ID number, membership element, the promotions you redeem, the companies you choose to list, the introductions and deals you take part in, and the time you gave consent.</p>
       <p><b>Why.</b> To create and manage your membership, show you the offers for your element, and contact you about your membership. We use nationality only to count members by country (membership statistics). Our lawful basis is your consent, given when you register.</p>
-      <p><b>Who sees it.</b> Our staff; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
+      <p><b>Who sees it.</b> Our staff; for a company you list, every approved member, who sees only what you typed about that company; for an introduction, the other member, who sees the contact details you typed for it only after both of you said yes; for a deal you record, the other member in it and our staff who handle deals; our database host (Supabase); and our notification provider (Formspree), which forwards new-registration details to our WhatsApp so we can welcome you. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. Your password is never sent to anyone and is stored only as a hash. The home page shows videos from our YouTube channel using YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google), which handles that under its own privacy policy.</p>
       <p><b>How long.</b> While your membership is active, and up to 12 months after you ask us to close it.</p>
       <p><b>Your rights.</b> You can ask to see, correct, export or delete your data, or withdraw consent, at any time by contacting us.</p>
     </Card>

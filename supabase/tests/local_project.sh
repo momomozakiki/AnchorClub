@@ -1,0 +1,37 @@
+# Sourced by run_feature_tests.sh, run_company_tests.sh, run_reward_tests.sh and run_introduction_tests.sh: one throwaway project on this computer, built from
+# Supabase's own programs: its Postgres, its login service and the API program it uses. Never touches a real project.
+#   start_project <name> <database port> <login port> <API port> <first line of schema.sql to leave out, or nothing>
+# The password and the key below are for these throwaway containers only.
+export PGPASSWORD=localtest JWT_KEY=throwaway-key-for-local-tests-only-32-chars PGOPTIONS="-c client_min_messages=warning"
+stop_project() { docker rm -f "$1_db" "$1_auth" "$1_rest" > /dev/null 2>&1 || true; docker network rm "$1" > /dev/null 2>&1 || true; }
+sql() { psql -h 127.0.0.1 -p "$DB_PORT" -d "${DB:-postgres}" -q -X -v ON_ERROR_STOP=1 "$@"; }
+wait_for() { for _ in $(seq 60); do if "$@" > /dev/null 2>&1; then return; fi; sleep 1; done; echo "Not ready: $*"; exit 1; }
+
+start_project() {
+  local n=$1 schema; export DB_PORT=$2 AUTH_PORT=$3 REST_PORT=$4
+  schema="$(mktemp)"
+  stop_project "$n"
+  docker network create "$n" > /dev/null
+  docker run -d --name "${n}_db" --network "$n" -p "127.0.0.1:$DB_PORT:5432" -e POSTGRES_PASSWORD=$PGPASSWORD supabase/postgres:17.6.1.054 > /dev/null
+  wait_for sql -U postgres -c 'select 1'
+  sql -U supabase_admin -c "alter role authenticator password 'localtest'" -c "alter role supabase_auth_admin password 'localtest'"
+  docker run -d --name "${n}_auth" --network "$n" -p "127.0.0.1:$AUTH_PORT:9999" -e GOTRUE_API_HOST=0.0.0.0 -e GOTRUE_API_PORT=9999 \
+    -e API_EXTERNAL_URL=http://localhost -e GOTRUE_SITE_URL=http://localhost -e GOTRUE_DB_DRIVER=postgres \
+    -e GOTRUE_DB_DATABASE_URL="postgres://supabase_auth_admin:localtest@${n}_db:5432/postgres" -e GOTRUE_JWT_SECRET=$JWT_KEY \
+    -e GOTRUE_JWT_AUD=authenticated -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated -e GOTRUE_JWT_ADMIN_ROLES=service_role \
+    -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true -e GOTRUE_MAILER_AUTOCONFIRM=true -e GOTRUE_PASSWORD_MIN_LENGTH=8 supabase/gotrue:v2.200.0 > /dev/null
+  wait_for curl -fsS "http://127.0.0.1:$AUTH_PORT/health"
+
+  # New tables are closed to the API until a step opens them, as in a new Supabase project: this finds a missing grant.
+  # The live project gives them open (read on 26 December 2026): OPEN_DEFAULTS=1 does the same and finds a missing revoke.
+  if [ -z "${OPEN_DEFAULTS:-}" ]; then
+    sql -U postgres -c "alter default privileges for role postgres in schema public revoke select, insert, update, delete on tables from anon, authenticated, service_role" \
+      -c "alter default privileges for role postgres in schema public revoke usage, select on sequences from anon, authenticated, service_role"
+  fi
+  if [ -n "${5:-}" ]; then sed "/^$5/,\$d" supabase/schema.sql > "$schema"; else cp supabase/schema.sql "$schema"; fi
+  sql -U postgres -1 -f "$schema" > /dev/null
+  rm -f "$schema"
+  docker run -d --name "${n}_rest" --network "$n" -p "127.0.0.1:$REST_PORT:3000" -e PGRST_DB_URI="postgres://authenticator:localtest@${n}_db:5432/postgres" \
+    -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon -e PGRST_JWT_SECRET=$JWT_KEY postgrest/postgrest:v16.8 > /dev/null
+  wait_for curl -fsS "http://127.0.0.1:$REST_PORT/site_settings"
+}

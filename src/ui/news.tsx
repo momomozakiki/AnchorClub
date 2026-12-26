@@ -1,3 +1,4 @@
+import { seesNews } from '../domain/features'
 import { can } from '../domain/permissions'
 import { useEffect, useState, type FormEvent } from 'react'
 import { backend } from '../data/backend'
@@ -39,6 +40,7 @@ export function NewsPage({ me, onSeen }: { me: Profile; onSeen: (latest: string 
   return (
     <div className="space-y-6">
       <NewsBanner />
+      {!seesNews(me) && <Alert kind="info">News is off, so members can't see this page. You can still get posts ready.</Alert>}
       {can(me, 'news.post') && !editing && (
         <div className="flex justify-end"><Button onClick={() => { setMsg(null); setEditing('new') }}>+ New post</Button></div>
       )}

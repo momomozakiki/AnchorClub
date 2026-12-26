@@ -1,6 +1,8 @@
 -- =====================================================================
 -- AnchorClub — Supabase schema
--- Paste this whole file into Supabase -> SQL Editor -> Run. Safe to re-run.
+-- For a NEW, EMPTY project: paste this whole file into Supabase -> SQL Editor -> Run, once.
+-- (A second run stops at the first functions with "column tier does not exist" and changes nothing.)
+-- It holds every database step up to 016. Steps for a new project: docs/singapore-move.md
 --
 -- Security model: the browser talks to the database directly with the
 -- public "anon" key, so EVERY rule lives here, enforced by Postgres
@@ -4609,3 +4611,2803 @@ where key = 'promos.manage';
 delete from public.promo_redemptions
 where promo_id in (select id from public.promo_codes where code in ('WELCOME10', 'SILVER5', 'GOLD25'));
 delete from public.promo_codes where code in ('WELCOME10', 'SILVER5', 'GOLD25');
+
+-- =====================================================================
+-- Member card: display name and card design (same as migrations/016_member_card.sql).
+-- =====================================================================
+-- =====================================================================
+-- AnchorClub — member card: display name and card design
+-- (run once in Supabase -> SQL Editor, AFTER 015). Safe to re-run.
+--
+-- A member may choose the name shown to themselves on their card and in the
+-- app. It is optional: empty means the registered name (profiles.name).
+--
+-- A member also chooses a card design. It is stored here, not on the phone, so it
+-- follows them to a new phone and to a printed card later.
+--
+-- Points screens, history, _pt_label and the admin lists deliberately keep the
+-- REGISTERED name. A name anyone can change at any moment must never be what a
+-- payer reads before confirming, or a member could pose as someone else.
+--
+-- From this step a member can no longer change their REGISTERED name after
+-- joining: it is the name a payer reads before sending points (M2 in
+-- docs/reviews/security-check-2026-12.md). Sign-up still stores it; only the
+-- database owner (SQL Editor) or the service role changes it. Phone stays
+-- editable.
+--
+-- The only way to set either from the website or app is set_display_name() and
+-- set_card_design(). There is no column right for a direct update, so trimming
+-- and the element rule can't be skipped. Pending, rejected and frozen members
+-- may use them too: they move nothing and grant nothing.
+--
+-- RUN THIS FILE AGAIN after re-running any of 003-015, schema.sql or any part of
+-- them. They can give back the column right on name (003-011, schema.sql) or
+-- replace guard_profile_columns() with a version that allows it (011-015).
+-- =====================================================================
+
+alter table public.profiles add column if not exists display_name text;
+-- The default also fills in the members who already exist.
+alter table public.profiles add column if not exists card_design text not null default 'deep_sky';
+alter table public.profiles drop constraint if exists profiles_card_design_known;
+alter table public.profiles add constraint profiles_card_design_known check (
+  card_design in ('deep_sky', 'open_sky', 'my_element', 'clean_white', 'earth_night'));
+
+-- The same rule as the registered name (011), plus trimmed and 1-30 characters.
+-- NFKC so that full-width letters or unusual spaces can't spell "Earth Card".
+-- The list of invisible characters is longer than 011's because this name is new
+-- and has no existing rows to keep valid.
+alter table public.profiles drop constraint if exists profiles_display_name_plain;
+alter table public.profiles add constraint profiles_display_name_plain check (
+  display_name is null or (
+    char_length(display_name) between 1 and 30
+    and display_name !~ '^[ \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]|[ \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]$'
+    and display_name !~ '[\u0001-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]'
+    and normalize(display_name, NFKC) !~* 'earth\s*card'
+  )
+);
+
+-- Security definer because members have no update right on this column. It only
+-- ever writes the caller's own row (auth.uid()) and only this column.
+-- The checks repeat the constraint above to give a readable message.
+create or replace function public.set_display_name(new_name text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  n  text;
+begin
+  if me is null then
+    return public._pt_err('not_signed_in', 'Please sign in first.');
+  end if;
+  n := nullif(btrim(regexp_replace(coalesce(new_name, ''),
+         '[\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+', ' ', 'g'), ' '), '');
+  if char_length(n) > 30 then
+    return public._pt_err('too_long', 'Keep your display name to 30 characters.');
+  end if;
+  if n ~ '[\u0001-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]' then
+    return public._pt_err('hidden_characters', 'Please remove the hidden characters from your display name.');
+  end if;
+  if normalize(n, NFKC) ~* 'earth\s*card' then
+    return public._pt_err('reserved_words', 'Your display name can''t contain "Earth Card".');
+  end if;
+  update public.profiles set display_name = n where id = me;
+  if not found then
+    return public._pt_err('no_profile', 'We couldn''t find your member account.');
+  end if;
+  return jsonb_build_object('ok', true, 'display_name', n);
+end;
+$$;
+-- Supabase gives new functions to every API role by default; keep signed-in members only.
+revoke execute on function public.set_display_name(text) from public, anon, service_role;
+grant  execute on function public.set_display_name(text) to authenticated;
+
+-- Same shape as set_display_name(): only the caller's own row, only this column.
+create or replace function public.set_card_design(new_design text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  p  public.profiles;
+begin
+  if me is null then
+    return public._pt_err('not_signed_in', 'Please sign in first.');
+  end if;
+  if new_design is null
+     or new_design not in ('deep_sky', 'open_sky', 'my_element', 'clean_white', 'earth_night') then
+    return public._pt_err('bad_design', 'Please choose one of the card designs.');
+  end if;
+  select * into p from public.profiles where id = me;
+  if not found then
+    return public._pt_err('no_profile', 'We couldn''t find your member account.');
+  end if;
+  -- Super Admins have all five elements, so no single one to colour the card (015).
+  -- Only checked when choosing: the app shows deep_sky if the element goes away later.
+  if new_design = 'my_element' and (p.is_super_admin or p.membership_type is null) then
+    return public._pt_err('bad_design', 'Your account has no single element, so please choose another design.');
+  end if;
+  update public.profiles set card_design = new_design where id = me;
+  return jsonb_build_object('ok', true, 'card_design', new_design);
+end;
+$$;
+revoke execute on function public.set_card_design(text) from public, anon, service_role;
+grant  execute on function public.set_card_design(text) to authenticated;
+
+-- From the website or app a signed-in member (admins and Super Admins too) may
+-- now update only their phone. The table-wide revoke also drops any column right.
+revoke update on public.profiles from anon, authenticated;
+grant update (phone) on public.profiles to authenticated;
+
+-- Second lock (from 011): even if a column right is granted by mistake later, a
+-- direct website request still changes only the phone. The two functions above
+-- run as the table owner, so they pass.
+create or replace function public.guard_profile_columns() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if current_user in ('authenticated', 'anon')
+     and (new.id, new.name, new.email, new.status, new.is_admin, new.membership_type,
+          new.must_change_password, new.registered_at, new.consent_at, new.nationality,
+          new.is_super_admin, new.is_developer, new.display_name,
+          new.card_design)
+         is distinct from
+         (old.id, old.name, old.email, old.status, old.is_admin, old.membership_type,
+          old.must_change_password, old.registered_at, old.consent_at, old.nationality,
+          old.is_super_admin, old.is_developer, old.display_name,
+          old.card_design) then
+    raise exception 'You can only change your phone here.';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.guard_profile_columns() from public, anon, authenticated;
+
+-- =====================================================================
+-- Rights that older Supabase projects gave by themselves.
+-- Projects made since 2026 no longer open new tables to the website and app
+-- (https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically),
+-- so the ones we rely on are written down here. The row rules above still decide
+-- which rows each person sees. A project that already works has these: no migration needed.
+-- =====================================================================
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.profiles, public.promo_redemptions to authenticated;
+grant select, insert, update, delete on public.promo_codes to authenticated;
+-- Only what the admin-reset-password Edge Function does with the secret key.
+grant select on public.profiles to service_role;
+grant update (must_change_password) on public.profiles to service_role;
+grant insert on public.member_changes to service_role;
+
+-- =====================================================================
+-- Feature switches (same as migrations/017_feature_switches.sql).
+-- =====================================================================
+-- =====================================================================
+-- AnchorClub — an on/off switch for each feature
+-- (run once in Supabase -> SQL Editor, AFTER 016). Safe to re-run: a switch
+-- somebody already changed keeps its position.
+--
+-- How it works: a permission may belong to a feature (permission_keys.feature).
+-- While the feature is off, has_perm() says no for that permission to everybody,
+-- the Developer included. So the row rules and functions refuse it, and
+-- my_permissions() leaves it out, which is how the website and the phone app
+-- (0.3.0 and later) know to hide it. Nothing is deleted.
+--
+-- Adding a feature later: one row in features, and set permission_keys.feature on
+-- the permission a MEMBER needs to use it. Don't link the permission staff use to
+-- prepare it (such as news.post), so they can get it ready while it is off.
+--
+-- Every switch starts ON (the owner's choice for testing, 26 Dec 2026).
+--
+-- Points between members: turning it off stops new Send codes and paying another
+-- member at once. A Send code made before may still be collected until it expires
+-- (30 minutes unless changed), or its maker cancels it. Top-ups go on. To stop ALL
+-- points by QR, use "Pause all transfers" (point_settings.transfers_enabled).
+--
+-- RUN THIS FILE AGAIN after re-running any earlier step: 010 and 015 put back rules
+-- that don't know the switches. The check at the end of the migration says so.
+-- =====================================================================
+
+create table if not exists public.features (
+  key              text primary key check (key ~ '^[a-z_]+$'),
+  label            text not null,
+  about            text not null,             -- what members lose while it is off
+  sort             integer not null,
+  is_on            boolean not null default true,
+  updated_at       timestamptz,               -- null: never changed
+  updated_by_email text
+);
+alter table public.features enable row level security;
+-- No policies and no rights: read and changed only through the functions below.
+revoke all on public.features from anon, authenticated;
+
+insert into public.features (key, label, about, sort) values
+  ('news',   'News',      'Members can''t see News. Staff can still write posts.',            10),
+  ('offers', 'My offers', 'Members can''t see or redeem promo codes. Staff can still prepare them.', 20),
+  ('points_between_members', 'Points between members',
+   'Nobody can send points to another member. Top-ups and balances go on.',                     30)
+on conflict (key) do update set label = excluded.label, about = excluded.about, sort = excluded.sort;
+
+alter table public.permission_keys add column if not exists feature text references public.features (key);
+update public.permission_keys k set feature = v.feature
+from (values ('news.read', 'news'), ('offers.use', 'offers'), ('points.send', 'points_between_members')) v(key, feature)
+where k.key = v.key;
+
+-- Who may use the switches: the Developer and Super Admins at first (Settings > Permissions).
+insert into public.permission_keys (key, grp, label, sort, default_super_admin, default_admin, default_member) values
+  ('features.manage', 'settings', 'Turn features on or off', 525, true, false, false)
+on conflict (key) do update set grp = excluded.grp, label = excluded.label, sort = excluded.sort,
+  default_super_admin = excluded.default_super_admin, default_admin = excluded.default_admin,
+  default_member = excluded.default_member;
+insert into public.role_permissions (role, perm, granted) values
+  ('super_admin', 'features.manage', true), ('admin', 'features.manage', false), ('member', 'features.manage', false)
+on conflict (role, perm) do nothing;
+
+-- As in 014, plus the switch, which comes before the locks: off is off for the Developer too.
+create or replace function public._has_perm_as(member uuid, k text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  r text := public._role_of(member);
+  switched_on boolean;
+  lk boolean;
+begin
+  if r is null then
+    return false;
+  end if;
+  select coalesce(f.is_on, true) into switched_on
+  from public.permission_keys p left join public.features f on f.key = p.feature
+  where p.key = k;
+  if not found or not switched_on then
+    return false;
+  end if;
+  lk := public._perm_lock(r, k);
+  if lk is not null then
+    return lk;
+  end if;
+  return coalesce((select granted from public.role_permissions where role = r and perm = k), false);
+end;
+$$;
+
+-- The row rules that let members read without asking for the permission until now.
+-- (select ...) makes Postgres ask once for the whole list instead of once for each row.
+drop policy if exists "members read news" on public.news_posts;
+create policy "members read news" on public.news_posts
+  for select to authenticated using (
+    (select public.has_perm('news.read')) or (select public.has_perm('news.post')) or (select public.has_perm('news.edit')));
+
+drop policy if exists "see eligible promos" on public.promo_codes;
+create policy "see eligible promos" on public.promo_codes
+  for select to authenticated using (
+    (select public.has_perm('promos.manage'))
+    or ((select public.has_perm('offers.use')) and is_active and public._promo_for_me(elements)));
+
+-- The switches, for Settings > Features. reason: why it was changed the last time.
+create or replace function public.features_list() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not public.has_perm('features.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to turn features on or off.');
+  end if;
+  return jsonb_build_object('ok', true, 'features', (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'key', f.key, 'label', f.label, 'about', f.about, 'on', f.is_on,
+      'changed_at', f.updated_at, 'changed_by', f.updated_by_email,
+      'reason', (select c.reason from public.permission_changes c
+                 where c.role = 'feature' and c.perm = f.key order by c.id desc limit 1))
+      order by f.sort, f.key), '[]'::jsonb)
+    from public.features f));
+end;
+$$;
+
+-- Turns one feature on or off. Written to permission_changes, with 'feature' as the role.
+create or replace function public.feature_set(feature_key text, turn_on boolean, reason text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  mail text := (select email from public.profiles where id = me);
+  was boolean;
+begin
+  if not public.has_perm('features.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to turn features on or off.');
+  end if;
+  if reason is null or char_length(trim(reason)) < 3 or char_length(reason) > 200 then
+    return public._pt_err('bad_reason', 'Give a reason (3 to 200 characters).');
+  end if;
+  select is_on into was from public.features where key = feature_key for update;
+  if not found or turn_on is null then
+    return public._pt_err('not_found', 'Unknown feature.');
+  end if;
+  if was <> turn_on then
+    update public.features set is_on = turn_on, updated_at = now(), updated_by_email = mail where key = feature_key;
+    insert into public.permission_changes (changed_by, changed_by_email, role, perm, old_value, new_value, reason)
+    values (me, mail, 'feature', feature_key, was, turn_on, trim(reason));
+  end if;
+  return jsonb_build_object('ok', true, 'on', turn_on, 'changed', was <> turn_on);
+end;
+$$;
+
+revoke all on function public._has_perm_as(uuid, text) from public, anon, authenticated;
+revoke all on function public.features_list() from public, anon, service_role;
+revoke all on function public.feature_set(text, boolean, text) from public, anon, service_role;
+grant execute on function public.features_list() to authenticated;
+grant execute on function public.feature_set(text, boolean, text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Member companies and their services (same as migrations/018_member_companies.sql).
+-- ---------------------------------------------------------------------
+-- =====================================================================
+-- AnchorClub — member companies and their services
+-- (run once in Supabase -> SQL Editor, AFTER 017). Safe to re-run: companies,
+-- the switch and the permissions somebody set are kept.
+--
+-- A member lists a company, staff check it, and other members find it by
+-- profession or service and contact it. No points and no payment: a customer
+-- pays the company outside the app. docs/member-companies.md has the choices.
+--
+-- * companies.live   what other members see: the last version staff approved.
+-- * companies.draft  what the owner sent and staff haven't approved. The approved
+--                    version stays on view meanwhile, so an edit never makes a
+--                    company disappear and an unchecked word is never shown.
+-- * Contact details are only what the owner typed for this company. Nothing is
+--   taken from their member account (profiles.phone, profiles.email).
+--   A phone, WhatsApp or email they change, and any contact detail they remove,
+--   works at once, without a check.
+-- * A company shows only while its owner is an approved member. It is hidden, not
+--   deleted, when they are set back or rejected, and deleted with their account.
+-- * The tables are closed. Everything goes through the functions below, so the
+--   database decides what each person gets, not the screen.
+--
+-- RUN THIS FILE AGAIN after re-running 014: it puts back a lock that doesn't know
+-- companies.use. The check at the end of the file says so.
+-- =====================================================================
+
+-- What a company does. words: what else people type when they look for it.
+create table if not exists public.company_fields (
+  key   text primary key check (key ~ '^[a-z_]+$'),
+  label text not null,
+  words text not null default '',
+  sort  integer not null
+);
+alter table public.company_fields enable row level security;
+revoke all on public.company_fields from anon, authenticated;
+insert into public.company_fields (key, label, words, sort) values
+  ('accounting',    'Accounting and tax',            'accountant auditor audit bookkeeping bookkeeper gst payroll corporate secretary', 10),
+  ('legal',         'Legal',                         'lawyer law firm solicitor advocate contract notary conveyancing', 20),
+  ('finance',       'Finance and insurance',         'financial adviser advisor banker bank loan mortgage investment insurance agent', 30),
+  ('property',      'Property',                      'real estate agent realtor housing rental landlord valuation facility management', 40),
+  ('construction',  'Construction and renovation',   'contractor builder architect interior design designer electrician plumber plumbing aircon', 50),
+  ('engineering',   'Engineering and manufacturing', 'engineer factory machine machinery metal parts weighing scale calibration automation', 60),
+  ('trading',       'Commodities and trading',       'commodity trader oil fuel diesel metals sugar wholesale buyer seller', 70),
+  ('logistics',     'Import, export and logistics',  'shipping freight forwarder forwarding customs warehouse delivery courier transport', 80),
+  ('it',            'IT and software',               'computer website web app developer programmer software cyber security cloud ai', 90),
+  ('marketing',     'Marketing and media',           'advertising branding social media photographer photography video printing design designer', 100),
+  ('consulting',    'Business consulting',           'consultant adviser advisor strategy coach coaching grant company setup incorporation', 110),
+  ('hr',            'Staffing and HR',               'recruitment recruiter headhunter manpower maid employment agency payroll', 120),
+  ('education',     'Education and training',        'teacher tutor tuition school trainer course translation translator', 130),
+  ('health',        'Health and wellness',           'doctor clinic dentist dental physiotherapy tcm medical nurse fitness gym massage', 140),
+  ('beauty',        'Beauty and fashion',            'hair hairdresser salon spa nails makeup clothes tailor jewellery', 150),
+  ('food',          'Food and drink',                'restaurant catering caterer cafe bakery chef f&b beverage', 160),
+  ('retail',        'Shops and online shops',        'retail ecommerce e-commerce gifts supermarket store', 170),
+  ('travel',        'Travel and hospitality',        'hotel tour tours travel agent agency flight homestay', 180),
+  ('events',        'Events and entertainment',      'event planner wedding music band venue emcee', 190),
+  ('automotive',    'Cars and vehicles',             'car motor workshop mechanic garage rental driver', 200),
+  ('energy',        'Energy and environment',        'solar electricity recycling waste cleaning cleaner green', 210),
+  ('agriculture',   'Farming and fishery',           'farm farmer agriculture plantation fish seafood', 220),
+  ('community',     'Charity and community',         'charity church temple social service volunteer ngo', 230),
+  ('other',         'Other',                         '', 900)
+on conflict (key) do update set label = excluded.label, words = excluded.words, sort = excluded.sort;
+
+create table if not exists public.companies (
+  id         uuid primary key default gen_random_uuid(),
+  owner_id   uuid not null references public.profiles (id) on delete cascade,
+  live       jsonb,
+  draft      jsonb,
+  -- Of the version the owner sent last: waiting for a check, approved, or returned with a note.
+  state      text not null default 'waiting' check (state in ('waiting', 'approved', 'returned')),
+  note       text,
+  hidden     boolean not null default false,   -- the owner's own choice
+  rev        integer not null default 1,       -- goes up with every change, so staff can't approve what they haven't seen
+  created_at timestamptz not null default now(),
+  sent_at    timestamptz not null default now(),
+  checked_at timestamptz,
+  checked_by_email text,
+  -- Approved means there is something to show and nothing waiting. Otherwise there is a version to check or mend.
+  constraint companies_state_fits check ((state = 'approved') = (draft is null) and (state <> 'approved' or live is not null)),
+  constraint companies_note_fits  check ((state = 'returned') = (note is not null))
+);
+create index if not exists companies_owner on public.companies (owner_id);
+alter table public.companies enable row level security;
+revoke all on public.companies from anon, authenticated;
+
+-- Who did what to a company, for staff. Never the contact details themselves.
+create table if not exists public.company_changes (
+  id         bigint generated always as identity primary key,
+  company_id uuid not null references public.companies (id) on delete cascade,
+  changed_at timestamptz not null default now(),
+  by_email   text,
+  action     text not null check (action in ('sent', 'contact', 'approved', 'returned', 'taken_down', 'hidden', 'shown')),
+  note       text
+);
+create index if not exists company_changes_company on public.company_changes (company_id, id desc);
+alter table public.company_changes enable row level security;
+revoke all on public.company_changes from anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- The switch and the two permissions
+-- ---------------------------------------------------------------------------
+insert into public.features (key, label, about, sort) values
+  ('companies', 'Member companies', 'Members can''t see or list companies. Staff can still check them.', 40)
+on conflict (key) do update set label = excluded.label, about = excluded.about, sort = excluded.sort;
+
+alter table public.permission_keys drop constraint if exists permission_keys_grp_check;
+alter table public.permission_keys add constraint permission_keys_grp_check
+  check (grp in ('members', 'points', 'news', 'companies', 'promos', 'settings'));
+insert into public.permission_keys (key, grp, label, sort, default_super_admin, default_admin, default_member) values
+  ('companies.use',   'companies', 'See member companies and list their own',                   350, true, true, true),
+  ('companies.check', 'companies', 'Check member companies: approve, send back or take down',   360, true, true, false)
+on conflict (key) do update set grp = excluded.grp, label = excluded.label, sort = excluded.sort,
+  default_super_admin = excluded.default_super_admin, default_admin = excluded.default_admin,
+  default_member = excluded.default_member;
+update public.permission_keys set feature = 'companies' where key = 'companies.use';
+insert into public.role_permissions (role, perm, granted) values
+  ('super_admin', 'companies.use', true),   ('admin', 'companies.use', true),   ('member', 'companies.use', true),
+  ('super_admin', 'companies.check', true), ('admin', 'companies.check', true), ('member', 'companies.check', false)
+on conflict (role, perm) do nothing;
+
+-- As in 014, but members may also hold companies.use.
+create or replace function public._perm_lock(r text, k text) returns boolean
+language sql immutable set search_path = public as $$
+  select case
+    when r = 'developer' then true                                       -- the Developer has everything
+    when k in ('news.read', 'offers.use') then true                      -- what members join for
+    when k in ('points.create', 'permissions.manage') then r = 'super_admin'
+    when k = 'points.request_stock' and r in ('super_admin', 'member') then false
+    when r = 'member' and k not in ('points.send', 'companies.use') then false  -- members never get admin features
+    else null
+  end;
+$$;
+
+create or replace function public._perm_lock_reason(r text, k text) returns text
+language sql immutable set search_path = public as $$
+  select case
+    when r = 'developer' then 'The Developer always has every permission.'
+    when k in ('news.read', 'offers.use') then 'Everyone can read News and use My offers.'
+    when k = 'points.create' then 'Only the Developer and Super Admins create points.'
+    when k = 'permissions.manage' then 'Only the Developer and Super Admins open the Permissions page.'
+    when k = 'points.request_stock' and r = 'super_admin' then 'Super Admins create points instead.'
+    when r = 'member' and k = 'points.request_stock' then 'Only admins hold top-up stock.'
+    when r = 'member' and k not in ('points.send', 'companies.use') then 'Members never get admin features.'
+    else null
+  end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- What an owner typed, made safe to show
+-- ---------------------------------------------------------------------------
+-- One line: no invisible or text-direction characters (a pasted number often brings some), single spaces, null when empty.
+create or replace function public._co_line(t text) returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select nullif(btrim(regexp_replace(regexp_replace(coalesce(t, ''),
+    '[\u0001-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]', '', 'g'),
+    '[\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+', ' ', 'g')), '');
+$$;
+
+-- The same for a longer text, which keeps its lines (never more than one empty line in a row).
+create or replace function public._co_text(t text) returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select nullif(btrim(regexp_replace(string_agg(coalesce(public._co_line(line), ''), E'\n' order by n), '\n{3,}', E'\n\n', 'g'), E'\n'), '')
+  from regexp_split_to_table(replace(coalesce(t, ''), E'\r\n', E'\n'), '[\n\r\u2028\u2029]') with ordinality as x(line, n);
+$$;
+
+-- "+65 (8123) 4567" -> "+65 8123 4567". Null when it isn't a full number with its country code.
+create or replace function public._co_phone(t text) returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select case when t ~ '^\+[0-9 ().-]+$' and regexp_replace(t, '[^0-9]', '', 'g') ~ '^[1-9][0-9]{7,14}$'
+    then '+' || btrim(regexp_replace(t, '[^0-9]+', ' ', 'g')) end;
+$$;
+
+-- The company as it is saved, or the first problem in words for the owner. Anything not listed here is dropped.
+create or replace function public._co_clean(c jsonb, out clean jsonb, out problem text)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_name text; v_about text; v_area text; v_person text; v_phone text; v_whatsapp text; v_email text; v_website text;
+  v_fields jsonb; v_services jsonb := '[]'::jsonb;
+  s jsonb; s_name text; s_about text;
+begin
+  if c is null or jsonb_typeof(c) <> 'object' or octet_length(c::text) > 40000 then
+    problem := 'This can''t be saved. Please check what you typed.'; return;
+  end if;
+
+  v_name := public._co_line(c ->> 'name');
+  if v_name is null or char_length(v_name) not between 2 and 80 then
+    problem := 'Give the company''s name (2 to 80 characters).'; return;
+  end if;
+
+  if jsonb_typeof(c -> 'fields') = 'array' then
+    select jsonb_agg(f.key order by f.sort) into v_fields from public.company_fields f where c -> 'fields' ? f.key;
+  end if;
+  if v_fields is null or jsonb_array_length(v_fields) > 3 then
+    problem := 'Choose 1 to 3 types of business.'; return;
+  end if;
+
+  v_about := public._co_text(c ->> 'about');
+  if v_about is null or char_length(v_about) not between 10 and 1000 then
+    problem := 'Say in a few words what the company does (10 to 1,000 characters).'; return;
+  end if;
+
+  if jsonb_typeof(c -> 'services') = 'array' then
+    for s in select * from jsonb_array_elements(c -> 'services') loop
+      continue when jsonb_typeof(s) <> 'object';
+      s_name := public._co_line(s ->> 'name');
+      s_about := public._co_line(s ->> 'about');
+      continue when s_name is null and s_about is null;  -- a row left empty
+      if s_name is null or char_length(s_name) not between 2 and 80 then
+        problem := 'Give each service a name (2 to 80 characters).'; return;
+      end if;
+      if char_length(s_about) > 200 then
+        problem := 'Keep the words about each service to 200 characters.'; return;
+      end if;
+      v_services := v_services || jsonb_build_object('name', s_name, 'about', s_about);
+    end loop;
+  end if;
+  if jsonb_array_length(v_services) not between 1 and 10 then
+    problem := 'List 1 to 10 services.'; return;
+  end if;
+
+  v_area := public._co_line(c ->> 'area');
+  if char_length(v_area) > 80 then
+    problem := 'Keep "Where you work" to 80 characters.'; return;
+  end if;
+  v_person := public._co_line(c ->> 'contact_name');
+  if char_length(v_person) > 60 then
+    problem := 'Keep the contact person''s name to 60 characters.'; return;
+  end if;
+
+  if public._co_line(c ->> 'phone') is not null then
+    v_phone := public._co_phone(public._co_line(c ->> 'phone'));
+    if v_phone is null then problem := 'Check the phone number. Start with + and the country code, like +65 8123 4567.'; return; end if;
+  end if;
+  if public._co_line(c ->> 'whatsapp') is not null then
+    v_whatsapp := public._co_phone(public._co_line(c ->> 'whatsapp'));
+    if v_whatsapp is null then problem := 'Check the WhatsApp number. Start with + and the country code, like +65 8123 4567.'; return; end if;
+  end if;
+
+  -- Plain characters only, so an address can't carry extra receivers or words into the email app.
+  v_email := public._co_line(c ->> 'email');
+  if v_email is not null and (char_length(v_email) > 254
+     or v_email !~* '^[a-z0-9._+''-]+@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$') then
+    problem := 'Check the email address.'; return;
+  end if;
+
+  -- Only web pages, never javascript: or the like, and no user name before the real address.
+  v_website := public._co_line(c ->> 'website');
+  if v_website is not null then
+    if v_website !~* '^https?://' then v_website := 'https://' || v_website; end if;
+    if char_length(v_website) > 200
+       or v_website !~* '^https?://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+([a-z]{2,}|xn--[a-z0-9-]+)(:[0-9]{1,5})?([/?#][^\s<>"''\\]*)?$' then
+      problem := 'Check the website address, like www.example.com.'; return;
+    end if;
+  end if;
+
+  if coalesce(v_phone, v_whatsapp, v_email, v_website) is null then
+    problem := 'Give at least one way to contact the company: phone, WhatsApp, email or website.'; return;
+  end if;
+
+  clean := jsonb_strip_nulls(jsonb_build_object(
+    'name', v_name, 'fields', v_fields, 'about', v_about, 'services', v_services, 'area', v_area,
+    'contact_name', v_person, 'phone', v_phone, 'whatsapp', v_whatsapp, 'email', v_email, 'website', v_website));
+end;
+$$;
+
+create or replace function public._co_log(company uuid, what text, why text default null) returns void
+language sql security definer set search_path = public, pg_temp as $$
+  insert into public.company_changes (company_id, by_email, action, note)
+  values (company, (select email from public.profiles where id = auth.uid()), what, why);
+$$;
+
+create or replace function public._co_fields() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('key', key, 'label', label, 'words', words) order by sort, key), '[]'::jsonb)
+  from public.company_fields;
+$$;
+
+create or replace function public._co_off() returns jsonb
+language sql immutable set search_path = public, pg_temp as $$
+  select jsonb_build_object('ok', false, 'error', 'not_allowed', 'message', 'Member companies aren''t open to you right now.');
+$$;
+
+-- ---------------------------------------------------------------------------
+-- For members
+-- ---------------------------------------------------------------------------
+-- Every company on view, without its contact details: those come one company at a time, from company_open().
+create or replace function public.companies_list() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not public.has_perm('companies.use') then
+    return public._co_off();
+  end if;
+  return jsonb_build_object('ok', true, 'fields', public._co_fields(), 'companies', (
+    select coalesce(jsonb_agg(
+      (co.live - array['contact_name', 'phone', 'whatsapp', 'email', 'website'])
+        || jsonb_build_object('id', co.id, 'mine', co.owner_id = auth.uid())
+      order by lower(co.live ->> 'name'), co.id), '[]'::jsonb)
+    from public.companies co join public.profiles p on p.id = co.owner_id
+    where co.live is not null and not co.hidden and p.status = 'approved'));
+end;
+$$;
+
+-- One company on view, with the contact details its owner chose to show.
+create or replace function public.company_open(target uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  found_one jsonb;
+begin
+  if not public.has_perm('companies.use') then
+    return public._co_off();
+  end if;
+  select co.live || jsonb_build_object('id', co.id, 'mine', co.owner_id = auth.uid()) into found_one
+  from public.companies co join public.profiles p on p.id = co.owner_id
+  where co.id = target and co.live is not null and not co.hidden and p.status = 'approved';
+  if not found then
+    return public._pt_err('not_found', 'This company isn''t listed any more.');
+  end if;
+  return jsonb_build_object('ok', true, 'fields', public._co_fields(), 'company', found_one);
+end;
+$$;
+
+-- The caller's own companies, on view or not.
+create or replace function public.my_companies() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not public.has_perm('companies.use') then
+    return public._co_off();
+  end if;
+  return jsonb_build_object('ok', true, 'fields', public._co_fields(), 'limit', 5, 'companies', (
+    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'live', live, 'draft', draft, 'state', state, 'note', note, 'hidden', hidden)
+      order by created_at, id), '[]'::jsonb)
+    from public.companies where owner_id = auth.uid()));
+end;
+$$;
+
+-- Adds a company (target null) or changes one of the caller's own. The whole company is sent each time.
+create or replace function public.company_save(target uuid, content jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  clean jsonb;
+  problem text;
+  co public.companies;
+  shown jsonb;
+  -- What works at once: nothing in it can carry words that staff should have checked.
+  quick constant text[] := array['phone', 'whatsapp', 'email'];
+begin
+  if not public.has_perm('companies.use') then
+    return public._co_off();
+  end if;
+  select x.clean, x.problem into clean, problem from public._co_clean(content) x;
+  if problem is not null then
+    return public._pt_err('not_valid', problem);
+  end if;
+
+  -- One save at a time for each member, so two quick taps can't pass the limit or add a company twice.
+  perform 1 from public.profiles where id = me for no key update;
+  if exists (select 1 from public.companies where owner_id = me and id is distinct from target
+             and lower(coalesce(draft, live) ->> 'name') = lower(clean ->> 'name')) then
+    return public._pt_err('same_name', 'You have already listed a company with this name.');
+  end if;
+
+  if target is null then
+    if (select count(*) from public.companies where owner_id = me) >= 5 then
+      return public._pt_err('too_many', 'You can list up to 5 companies.');
+    end if;
+    insert into public.companies (owner_id, draft) values (me, clean) returning * into co;
+    perform public._co_log(co.id, 'sent');
+    return jsonb_build_object('ok', true, 'id', co.id, 'state', co.state);
+  end if;
+
+  select * into co from public.companies where id = target and owner_id = me for update;
+  if not found then
+    return public._pt_err('not_found', 'This company isn''t there any more.');
+  end if;
+  if (select count(*) from public.company_changes where company_id = co.id and changed_at > now() - interval '1 day') >= 60 then
+    return public._pt_err('too_fast', 'That''s a lot of changes for one day. Please try again tomorrow.');
+  end if;
+
+  shown := co.live;
+  if shown is not null then
+    shown := (shown - quick) || (select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) from jsonb_each(clean) where key = any (quick));
+    -- A person's name they no longer want shown goes at once; a new one waits for the check. So does a website they remove.
+    if shown -> 'contact_name' is distinct from clean -> 'contact_name' then shown := shown - 'contact_name'; end if;
+    if not clean ? 'website' then shown := shown - 'website'; end if;
+    if shown <> co.live then
+      perform public._co_log(co.id, 'contact');
+    end if;
+  end if;
+
+  if shown = clean then  -- everything in it is approved already
+    update public.companies set live = shown, draft = null, state = 'approved', note = null, rev = rev + 1
+    where id = co.id returning * into co;
+  elsif co.state = 'waiting' and clean = co.draft then  -- the same again, for example after a lost answer
+    update public.companies set live = shown where id = co.id returning * into co;
+  else
+    update public.companies set live = shown, draft = clean, state = 'waiting', note = null, rev = rev + 1, sent_at = now()
+    where id = co.id returning * into co;
+    perform public._co_log(co.id, 'sent');
+  end if;
+  return jsonb_build_object('ok', true, 'id', co.id, 'state', co.state);
+end;
+$$;
+
+-- The owner hides their company or shows it again. Needs no check, because the approved words don't change.
+create or replace function public.company_show(target uuid, show boolean) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  was boolean;
+begin
+  if not public.has_perm('companies.use') then
+    return public._co_off();
+  end if;
+  select hidden into was from public.companies where id = target and owner_id = auth.uid() for update;
+  if not found or show is null then
+    return public._pt_err('not_found', 'This company isn''t there any more.');
+  end if;
+  if was = show then
+    update public.companies set hidden = not show where id = target;
+    perform public._co_log(target, case when show then 'shown' else 'hidden' end);
+  end if;
+  return jsonb_build_object('ok', true, 'hidden', not show);
+end;
+$$;
+
+create or replace function public.company_delete(target uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not public.has_perm('companies.use') then
+    return public._co_off();
+  end if;
+  delete from public.companies where id = target and owner_id = auth.uid();
+  if not found then
+    return public._pt_err('not_found', 'This company isn''t there any more.');
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- For staff. These work while the switch is off, so companies can be ready before members see them.
+-- ---------------------------------------------------------------------------
+create or replace function public.companies_waiting() returns integer
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case when public.has_perm('companies.check') then
+    (select count(*)::integer from public.companies co join public.profiles p on p.id = co.owner_id
+     where co.state = 'waiting' and p.status = 'approved') else 0 end;
+$$;
+
+-- Every company, those waiting first (longest wait on top). The owner's own email and phone only for those who may see the Clients list.
+create or replace function public.companies_to_check() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  clients boolean := public.has_perm('clients.view');
+begin
+  if not public.has_perm('companies.check') then
+    return public._pt_err('not_admin', 'You don''t have permission to check companies.');
+  end if;
+  return jsonb_build_object('ok', true, 'fields', public._co_fields(), 'companies', (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', co.id, 'live', co.live, 'draft', co.draft, 'state', co.state, 'note', co.note, 'hidden', co.hidden, 'rev', co.rev,
+      'sent_at', co.sent_at, 'checked_at', co.checked_at, 'checked_by', co.checked_by_email,
+      'owner', jsonb_build_object('name', p.name, 'member_no', p.member_no, 'status', p.status, 'me', p.id = auth.uid(),
+        'email', case when clients then p.email end, 'phone', case when clients then p.phone end),
+      'history', (select coalesce(jsonb_agg(jsonb_build_object('at', h.changed_at, 'by', h.by_email, 'action', h.action, 'note', h.note) order by h.id desc), '[]'::jsonb)
+                  from (select * from public.company_changes where company_id = co.id order by id desc limit 10) h))
+      order by co.state <> 'waiting', case when co.state = 'waiting' then co.sent_at end, lower(coalesce(co.draft, co.live) ->> 'name'), co.id), '[]'::jsonb)
+    from public.companies co join public.profiles p on p.id = co.owner_id));
+end;
+$$;
+
+-- decision: approve (show the version that was sent), return (don't, and say why) or take_down (stop showing the
+-- approved version, and say why). The owner reads the reason. seen_rev: the version the person had on screen.
+create or replace function public.company_check(target uuid, seen_rev integer, decision text, reason text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  co public.companies;
+  why text := public._co_line(reason);
+  mail text := (select email from public.profiles where id = auth.uid());
+begin
+  if not public.has_perm('companies.check') then
+    return public._pt_err('not_admin', 'You don''t have permission to check companies.');
+  end if;
+  select * into co from public.companies where id = target for update;
+  if not found then
+    return public._pt_err('not_found', 'This company isn''t there any more.');
+  end if;
+  if co.rev is distinct from seen_rev then
+    return public._pt_err('changed', 'This company changed while you were looking. Check the new version.');
+  end if;
+  if co.owner_id = auth.uid() and public.my_role() not in ('developer', 'super_admin') then
+    return public._pt_err('own_company', 'Someone else on the staff must check your own company.');
+  end if;
+
+  if decision = 'approve' and co.draft is not null then
+    update public.companies set live = draft, draft = null, state = 'approved', note = null,
+      rev = rev + 1, checked_at = now(), checked_by_email = mail where id = co.id;
+    perform public._co_log(co.id, 'approved');
+    return jsonb_build_object('ok', true, 'state', 'approved');
+  end if;
+  if not coalesce((decision = 'return' and co.draft is not null) or (decision = 'take_down' and co.live is not null), false) then
+    return public._pt_err('nothing', 'There is nothing to do for this company now.');
+  end if;
+  if why is null or char_length(why) not between 3 and 300 then
+    return public._pt_err('bad_reason', 'Say why, so the member knows what to change (3 to 300 characters).');
+  end if;
+  update public.companies set
+    live = case when decision = 'take_down' then null else live end,
+    draft = coalesce(draft, live), state = 'returned', note = why,
+    rev = rev + 1, checked_at = now(), checked_by_email = mail where id = co.id;
+  perform public._co_log(co.id, case when decision = 'take_down' then 'taken_down' else 'returned' end, why);
+  return jsonb_build_object('ok', true, 'state', 'returned');
+end;
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public._co_line(text)', 'public._co_text(text)', 'public._co_phone(text)', 'public._co_clean(jsonb)',
+    'public._co_log(uuid, text, text)', 'public._co_fields()', 'public._co_off()',
+    'public._perm_lock(text, text)', 'public._perm_lock_reason(text, text)'] loop
+    execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
+  end loop;
+  foreach f in array array[
+    'public.companies_list()', 'public.company_open(uuid)', 'public.my_companies()', 'public.company_save(uuid, jsonb)',
+    'public.company_show(uuid, boolean)', 'public.company_delete(uuid)', 'public.companies_waiting()',
+    'public.companies_to_check()', 'public.company_check(uuid, integer, text, text)'] loop
+    execute format('revoke all on function %s from public, anon, service_role', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+
+-- Make the Supabase API see the new functions at once.
+notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------
+-- Club rewards, partner offers and the reasons for giving points (same as migrations/019_club_rewards.sql).
+-- ---------------------------------------------------------------------
+-- =====================================================================
+-- AnchorClub — club rewards, partner offers and the reasons for giving points
+-- (run once in Supabase -> SQL Editor, AFTER 018). Safe to re-run: rewards, partners,
+-- reasons, swaps, the switches and the permissions somebody set are kept.
+--
+-- A member swaps points for a reward from the club, or for an offer from a partner the
+-- club approved. The points are used up: nobody receives them, a partner included. No
+-- money moves here. docs/club-rewards.md has the choices and the reasons.
+--
+-- * reward_claims  one row for each swap, with a short code to show at the counter. It keeps
+--                  its own copy of the words and the points, so an offer that staff change or
+--                  stop later never changes what a member already has.
+-- * point_ledger   gets one line for the points used (reward_spend) and one if they are given
+--                  back (reward_return). points_admin_audit() counts them.
+-- * Two switches, club_rewards and partner_offers. Off stops new swaps only: what a member
+--   already has can still be used.
+-- * point_reasons  the only reasons for giving points. Staff edit the list. Taking points back
+--                  still asks for a reason in words.
+-- * The tables are closed. Everything goes through the functions below.
+--
+-- RUN THIS FILE AGAIN after re-running 014 or 018: they put back a lock that doesn't know the new
+-- permissions, and 014 puts back the old top-up functions. The check at the end says so.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------------
+-- Tables
+-- ---------------------------------------------------------------------------
+create table if not exists public.point_reasons (
+  id           bigint generated always as identity primary key,
+  label        text not null check (char_length(label) between 3 and 60),
+  usual_points bigint check (usual_points between 1 and 999999999999),  -- filled in for staff, who can change it
+  is_active    boolean not null default true,
+  created_at   timestamptz not null default now()
+);
+create unique index if not exists point_reasons_label on public.point_reasons (lower(label));
+-- The first list, once. No usual amounts: those are the club's to set.
+insert into public.point_reasons (label)
+select v.label from (values (1, 'Helped the club'), (2, 'Came to a club event'), (3, 'Used a club service'),
+                            (4, 'Bought from a partner or member company')) v(n, label)
+where not exists (select 1 from public.point_reasons) order by v.n;
+
+create table if not exists public.partners (
+  id             uuid primary key default gen_random_uuid(),
+  name           text not null check (char_length(name) between 2 and 80),
+  about          text check (char_length(about) <= 300),              -- where to find them
+  member_company boolean not null default false,
+  company_id     uuid unique references public.companies (id) on delete set null,
+  is_active      boolean not null default true,
+  created_at     timestamptz not null default now()
+);
+
+create table if not exists public.rewards (
+  id         uuid primary key default gen_random_uuid(),
+  partner_id uuid references public.partners (id),                    -- null: a reward from the club itself
+  title      text not null check (char_length(title) between 2 and 80),
+  about      text check (char_length(about) <= 1000),
+  how_to_use text check (char_length(how_to_use) <= 300),
+  points     bigint not null check (points between 1 and 999999999),
+  stock      integer check (stock between 0 and 1000000),             -- how many in all; null: no limit
+  per_member integer check (per_member between 1 and 1000),           -- null: no limit
+  valid_days integer not null default 30 check (valid_days between 1 and 365),
+  last_day   date,                                                    -- the last day to swap AND to use it
+  is_active  boolean not null default true,
+  rev        integer not null default 1,                              -- goes up with every change, so nobody swaps for what they didn't see
+  created_at timestamptz not null default now()
+);
+create index if not exists rewards_partner on public.rewards (partner_id);
+
+create table if not exists public.reward_claims (
+  id         uuid primary key default gen_random_uuid(),
+  code       text not null unique check (code ~ '^[2-9A-HJKMNP-Z]{8}$'),
+  reward_id  uuid not null references public.rewards (id),
+  member_id  uuid references public.profiles (id) on delete set null,
+  partner_id uuid references public.partners (id),
+  words      jsonb not null,                                          -- as it was at the swap
+  points     bigint not null check (points > 0),
+  state      text not null default 'open' check (state in ('open', 'used', 'cancelled')),
+  swapped_at timestamptz not null default now(),
+  use_by     date not null,
+  used_at    timestamptz,
+  used_by_email      text,
+  cancelled_at       timestamptz,
+  cancelled_by_email text,
+  note       text check (char_length(note) <= 200),                   -- why it was cancelled
+  constraint reward_claims_used      check (state <> 'used' or used_at is not null),
+  constraint reward_claims_cancelled check ((state = 'cancelled') = (cancelled_at is not null))
+);
+create index if not exists reward_claims_reward on public.reward_claims (reward_id);
+create index if not exists reward_claims_member on public.reward_claims (member_id, swapped_at desc);
+create index if not exists reward_claims_newest on public.reward_claims (swapped_at desc);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['point_reasons', 'partners', 'rewards', 'reward_claims'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+alter table public.point_ledger drop constraint if exists point_ledger_kind_check;
+alter table public.point_ledger add constraint point_ledger_kind_check check (kind in (
+  'admin_issue', 'admin_remove', 'transfer_out', 'transfer_in', 'gift_hold', 'gift_claim', 'gift_refund',
+  'stock_issue', 'stock_remove', 'topup_out', 'topup_in', 'topup_reverse', 'topup_return', 'type_issue', 'type_in',
+  'reward_spend', 'reward_return'));           -- points used up in a swap / given back
+
+-- ---------------------------------------------------------------------------
+-- The switches and the permissions
+-- ---------------------------------------------------------------------------
+insert into public.features (key, label, about, sort) values
+  ('club_rewards',   'Club rewards',   'Nobody can swap points for a club reward. A reward somebody already has can still be used.', 50),
+  ('partner_offers', 'Partner offers', 'Nobody can swap points for a partner''s offer. An offer somebody already has can still be used.', 60)
+on conflict (key) do update set label = excluded.label, about = excluded.about, sort = excluded.sort;
+
+insert into public.permission_keys (key, grp, label, sort, default_super_admin, default_admin, default_member) values
+  ('points.reasons',     'points', 'Change the list of reasons for giving points',                               225, true, true, false),
+  ('rewards.use',        'promos', 'Swap points for club rewards',                                               430, true, true, true),
+  ('partner_offers.use', 'promos', 'Swap points for partner offers',                                             440, true, true, true),
+  ('rewards.manage',     'promos', 'Add and change rewards, partners and their offers',                          450, true, true, false),
+  ('rewards.confirm',    'promos', 'Confirm rewards at the counter, or cancel one and give its points back',     460, true, true, false)
+on conflict (key) do update set grp = excluded.grp, label = excluded.label, sort = excluded.sort,
+  default_super_admin = excluded.default_super_admin, default_admin = excluded.default_admin,
+  default_member = excluded.default_member;
+update public.permission_keys k set feature = v.feature
+from (values ('rewards.use', 'club_rewards'), ('partner_offers.use', 'partner_offers')) v(key, feature)
+where k.key = v.key;
+insert into public.role_permissions (role, perm, granted)
+select r.role, k.key, case r.role when 'super_admin' then k.default_super_admin when 'admin' then k.default_admin else k.default_member end
+from public.permission_keys k cross join (values ('super_admin'), ('admin'), ('member')) r(role)
+where k.key in ('points.reasons', 'rewards.use', 'partner_offers.use', 'rewards.manage', 'rewards.confirm')
+on conflict (role, perm) do nothing;
+
+-- As in 018, but what a member may hold comes from the list itself (default_member), so a later step needs no new lock.
+create or replace function public._perm_lock(r text, k text) returns boolean
+language sql stable set search_path = public as $$
+  select case
+    when r = 'developer' then true                                       -- the Developer has everything
+    when k in ('news.read', 'offers.use') then true                      -- what members join for
+    when k in ('points.create', 'permissions.manage') then r = 'super_admin'
+    when k = 'points.request_stock' and r in ('super_admin', 'member') then false
+    when r = 'member' and not exists (select 1 from public.permission_keys p where p.key = k and p.default_member) then false  -- members never get admin features
+    else null
+  end;
+$$;
+
+create or replace function public._perm_lock_reason(r text, k text) returns text
+language sql stable set search_path = public as $$
+  select case
+    when r = 'developer' then 'The Developer always has every permission.'
+    when k in ('news.read', 'offers.use') then 'Everyone can read News and use My offers.'
+    when k = 'points.create' then 'Only the Developer and Super Admins create points.'
+    when k = 'permissions.manage' then 'Only the Developer and Super Admins open the Permissions page.'
+    when k = 'points.request_stock' and r = 'super_admin' then 'Super Admins create points instead.'
+    when r = 'member' and k = 'points.request_stock' then 'Only admins hold top-up stock.'
+    when r = 'member' and not exists (select 1 from public.permission_keys p where p.key = k and p.default_member) then 'Members never get admin features.'
+    else null
+  end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Reasons for giving points
+-- ---------------------------------------------------------------------------
+-- The reason as the list has it, or null when it isn't on the list.
+create or replace function public._pt_reason(t text) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select label from public.point_reasons where is_active and lower(label) = lower(public._co_line(t));
+$$;
+
+create or replace function public._pt_bad_reason() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select public._pt_err('bad_reason', 'Choose a reason from the list: '
+    || (select string_agg(label, ', ' order by id) from public.point_reasons where is_active) || '.');
+$$;
+
+-- For whoever gives points or edits the list. Those that are off are only for the second.
+create or replace function public.point_reasons_list() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  edits boolean := public.has_perm('points.reasons');
+begin
+  if not (edits or public.is_super_admin() or public.has_perm('points.topup')) then
+    return public._pt_err('not_admin', 'You don''t have permission to see the reasons.');
+  end if;
+  return jsonb_build_object('ok', true, 'reasons', (
+    select coalesce(jsonb_agg(jsonb_build_object('id', id, 'label', label, 'usual_points', usual_points, 'on', is_active) order by id), '[]'::jsonb)
+    from public.point_reasons where is_active or edits));
+end;
+$$;
+
+-- Adds a reason (target null) or changes one. The history keeps the words that were used at the time.
+create or replace function public.point_reason_save(target bigint, reason_label text, usual_points bigint, turn_on boolean) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  clean text := public._co_line(reason_label);
+  saved public.point_reasons;
+begin
+  if not public.has_perm('points.reasons') then
+    return public._pt_err('not_admin', 'You don''t have permission to change the reasons.');
+  end if;
+  lock table public.point_reasons in share row exclusive mode;  -- one change at a time, so the last one can't be turned off by two people
+  if clean is null or char_length(clean) not between 3 and 60 then
+    return public._pt_err('not_valid', 'Give the reason in 3 to 60 characters.');
+  elsif usual_points is not null and usual_points not between 1 and 999999999999 then
+    return public._pt_err('not_valid', 'The usual points must be at least 1, or empty.');
+  elsif turn_on is null then
+    return public._pt_err('not_valid', 'Say whether the reason is on or off.');
+  elsif exists (select 1 from public.point_reasons r where lower(r.label) = lower(clean) and r.id is distinct from target) then
+    return public._pt_err('same_name', 'This reason is on the list already.');
+  elsif not turn_on and not exists (select 1 from public.point_reasons r where r.is_active and r.id is distinct from target) then
+    return public._pt_err('last_one', 'Keep at least one reason on, or nobody can give points.');
+  end if;
+  if target is null then
+    if (select count(*) from public.point_reasons) >= 50 then
+      return public._pt_err('too_many', 'The list can hold 50 reasons. Change an old one instead.');
+    end if;
+    insert into public.point_reasons (label, usual_points, is_active) values (clean, point_reason_save.usual_points, turn_on) returning * into saved;
+  else
+    update public.point_reasons r set label = clean, usual_points = point_reason_save.usual_points, is_active = turn_on
+    where r.id = target returning * into saved;
+    if not found then
+      return public._pt_err('not_found', 'This reason isn''t there any more.');
+    end if;
+  end if;
+  perform public._rw_log('reason', to_jsonb(saved) - 'created_at');
+  return jsonb_build_object('ok', true, 'id', saved.id);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Rewards: helpers
+-- ---------------------------------------------------------------------------
+-- Who changed a reward, a partner or a reason, for whoever may read the points log.
+create or replace function public._rw_log(what text, detail jsonb) returns void
+language sql security definer set search_path = public, pg_temp as $$
+  insert into public.point_admin_log (admin_id, admin_email, action, detail)
+  values (auth.uid(), (select email from public.profiles where id = auth.uid()), what, jsonb_strip_nulls(detail)::text);
+$$;
+
+-- Days are the club's: Singapore time, which is also Malaysia's.
+create or replace function public._rw_today() returns date
+language sql stable set search_path = public, pg_temp as $$
+  select (now() at time zone 'Asia/Singapore')::date;
+$$;
+
+-- A member company is a partner only while members can see that company (the rule of companies_list()).
+create or replace function public._rw_partner_ok(target uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select p.is_active and (not p.member_company or (co.live is not null and not co.hidden and o.status = 'approved'))
+                   from public.partners p left join public.companies co on co.id = p.company_id left join public.profiles o on o.id = co.owner_id
+                   where p.id = target), false);
+$$;
+
+create or replace function public._rw_partner_name(target uuid) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(co.live ->> 'name', p.name) from public.partners p left join public.companies co on co.id = p.company_id where p.id = target;
+$$;
+
+-- How many of a reward are gone, for everybody or for one member. One that ran out unused, or was cancelled, is free again.
+create or replace function public._rw_taken(target uuid, who uuid default null) returns integer
+language sql stable security definer set search_path = public, pg_temp as $$
+  select count(*)::integer from public.reward_claims
+  where reward_id = target and (who is null or member_id = who)
+    and (state = 'used' or (state = 'open' and use_by >= public._rw_today()));
+$$;
+
+-- The last day of something swapped today.
+create or replace function public._rw_use_by(r public.rewards) returns date
+language sql stable set search_path = public, pg_temp as $$
+  select least(public._rw_today() + r.valid_days, r.last_day);
+$$;
+
+-- 8 characters without 0, O, 1, I and L, so it can be read out.
+create or replace function public._rw_new_code() returns text
+language sql volatile set search_path = public, pg_temp as $$
+  select string_agg(substr('23456789ABCDEFGHJKMNPQRSTUVWXYZ', 1 + (get_byte(b, i) % 31), 1), '')
+  from (select extensions.gen_random_bytes(8) b) x, generate_series(0, 7) i;
+$$;
+
+-- What was typed or scanned ("abcd-efgh", "ACRW1.ABCDEFGH") as a code, or null.
+create or replace function public._rw_code(t text) returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select case when c ~ '^[2-9A-HJKMNP-Z]{8}$' then c end
+  from (select regexp_replace(regexp_replace(upper(coalesce(t, '')), '^\s*ACRW1\.', ''), '[\s-]', '', 'g') c) x;
+$$;
+
+-- One swap, for the member who made it. 'ended': its last day has passed.
+create or replace function public._rw_view(c public.reward_claims) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select c.words || jsonb_build_object('id', c.id, 'code', c.code, 'points', c.points, 'swapped_at', c.swapped_at, 'use_by', c.use_by,
+    'used_at', c.used_at, 'cancelled_at', c.cancelled_at, 'note', c.note,
+    'state', case when c.state = 'open' and c.use_by < public._rw_today() then 'ended' else c.state end,
+    'own_cancel', c.state = 'open' and c.use_by >= public._rw_today() and c.partner_id is null,
+    'use_now', c.state = 'open' and c.use_by >= public._rw_today() and c.partner_id is not null);
+$$;
+
+-- 'staff' for everything, 'partner' for the owner of a member company that is a partner, else null.
+create or replace function public._rw_counter() returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case when public.has_perm('rewards.confirm') then 'staff'
+    when public.my_role() is not null and exists (select 1 from public.partners p join public.companies co on co.id = p.company_id
+                                                 where co.owner_id = auth.uid()) then 'partner' end;
+$$;
+
+create or replace function public._rw_is_mine(partner uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from public.partners p join public.companies co on co.id = p.company_id where p.id = partner and co.owner_id = auth.uid());
+$$;
+
+-- ---------------------------------------------------------------------------
+-- For members
+-- ---------------------------------------------------------------------------
+-- What can be swapped for now, and what the caller has. The second part doesn't depend on the switches.
+create or replace function public.rewards_list() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  club boolean := public.has_perm('rewards.use');
+  offers boolean := public.has_perm('partner_offers.use');
+begin
+  if public.my_role() is null then
+    return public._pt_err('not_allowed', 'Rewards aren''t open to you right now.');
+  end if;
+  return jsonb_build_object('ok', true, 'club', club, 'partners', offers, 'counter', public._rw_counter(),
+    'balance', coalesce((select balance from public.point_accounts where member_id = me), 0),
+    'pin_set', exists (select 1 from public.point_pins where member_id = me and pin_hash is not null),
+    'rewards', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+        'id', r.id, 'rev', r.rev, 'title', r.title, 'about', r.about, 'how_to_use', r.how_to_use, 'points', r.points,
+        'partner', public._rw_partner_name(r.partner_id), 'partner_about', p.about, 'company_id', p.company_id,
+        -- greatest() skips null, which would turn "no limit" into "none left".
+        'left', case when r.stock is not null then greatest(0, r.stock - public._rw_taken(r.id)) end,
+        'per_member', r.per_member, 'mine_left', case when r.per_member is not null then greatest(0, r.per_member - public._rw_taken(r.id, me)) end,
+        'last_day', r.last_day, 'use_by', public._rw_use_by(r)) order by r.points, lower(r.title), r.id), '[]'::jsonb)
+      from public.rewards r left join public.partners p on p.id = r.partner_id
+      where r.is_active and (r.last_day is null or r.last_day >= public._rw_today())
+        and case when r.partner_id is null then club else offers and public._rw_partner_ok(r.partner_id) end),
+    'mine', (
+      select coalesce(jsonb_agg(public._rw_view(c) order by c.state = 'open' and c.use_by >= public._rw_today() desc, c.swapped_at desc, c.id), '[]'::jsonb)
+      from (select * from public.reward_claims where member_id = me
+            order by state = 'open' and use_by >= public._rw_today() desc, swapped_at desc limit 50) c));
+end;
+$$;
+
+-- For the menu: how many the caller can still use, and whether they confirm other people's.
+create or replace function public.rewards_me() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object('ok', true, 'counter', public._rw_counter(), 'open', case when public.my_role() is null then 0 else
+    (select count(*) from public.reward_claims where member_id = auth.uid() and state = 'open' and use_by >= public._rw_today()) end);
+$$;
+
+-- Swaps points for one reward. seen_rev: the version on the member's screen, so nobody pays a price they didn't see.
+create or replace function public.reward_swap(target uuid, seen_rev integer, pin text, idem_key uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  res jsonb;
+  pin_err text;
+  r public.rewards;
+  c public.reward_claims;
+  bal bigint;
+begin
+  res := public._pt_actor_check(me);  -- also takes one request of a member at a time
+  if res is not null then return res; end if;
+  res := public._pt_idem_begin(me, idem_key, 'reward_swap', jsonb_build_object('reward', target, 'rev', seen_rev));
+  if res is not null then return res; end if;
+  perform public._pt_sweep_own(me);  -- points of Send codes that ran out count again
+
+  -- Lock order: the reward (so the last one can't go twice), then the balance.
+  select * into r from public.rewards where id = target for update;
+  if not found or not public.has_perm(case when r.partner_id is null then 'rewards.use' else 'partner_offers.use' end) then
+    res := public._pt_err('not_open', 'This isn''t open right now.');
+  elsif not r.is_active or r.last_day < public._rw_today() or (r.partner_id is not null and not public._rw_partner_ok(r.partner_id)) then
+    res := public._pt_err('gone', 'This isn''t offered any more.');
+  elsif r.rev is distinct from seen_rev then
+    res := public._pt_err('changed', 'This changed while you were looking. Check it again first.');
+  elsif public._rw_taken(r.id) >= r.stock then
+    res := public._pt_err('none_left', 'There are none left.');
+  elsif public._rw_taken(r.id, me) >= r.per_member then
+    res := public._pt_err('limit', case when r.per_member = 1 then 'You''ve already had this one. It''s one for each member.'
+                                        else 'You''ve already had this ' || r.per_member || ' times, the most for each member.' end);
+  else
+    select balance into bal from public.point_accounts where member_id = me for update;
+    if bal < r.points then
+      res := public._pt_err('not_enough', 'You need ' || r.points || ' points and have ' || bal || '.');
+    else
+      pin_err := public._pt_check_pin(me, pin);
+      if pin_err is not null then
+        res := public._pt_err(pin_err, public._pt_pin_message(pin_err));
+      else
+        loop
+          insert into public.reward_claims (code, reward_id, member_id, partner_id, words, points, use_by)
+          values (public._rw_new_code(), r.id, me, r.partner_id, jsonb_strip_nulls(jsonb_build_object(
+                    'title', r.title, 'about', r.about, 'how_to_use', r.how_to_use, 'partner', public._rw_partner_name(r.partner_id),
+                    'partner_about', (select about from public.partners where id = r.partner_id))),
+                  r.points, public._rw_use_by(r))
+          on conflict (code) do nothing returning * into c;
+          exit when found;
+        end loop;
+        bal := public._pt_post(me, -r.points, 'reward_spend', null, c.id,
+                               left(r.title || coalesce(' (' || (c.words ->> 'partner') || ')', ''), 200));
+        res := jsonb_build_object('ok', true, 'balance', bal, 'claim', public._rw_view(c));
+      end if;
+    end if;
+  end if;
+  return public._pt_idem_end(me, idem_key, res);
+end;
+$$;
+
+-- "Use now": the member marks a partner's offer as used, in front of the partner, who may have no login.
+-- A club reward is only ever confirmed by staff.
+create or replace function public.reward_use_now(target uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  c public.reward_claims;
+begin
+  if not public._pt_member_ok(auth.uid()) then
+    return public._pt_err('not_allowed', 'Your points and rewards can''t be used right now. Please contact the club.');
+  end if;
+  select * into c from public.reward_claims where id = target and member_id = auth.uid() for update;
+  if not found then
+    return public._pt_err('not_found', 'This isn''t there any more.');
+  elsif c.partner_id is null then
+    return public._pt_err('staff_only', 'Club staff confirm this one. Show them the code.');
+  end if;
+  return public._rw_use(c);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- At the counter: staff, or the owner of the partner's member company for its own offers
+-- ---------------------------------------------------------------------------
+-- Why this code can't be used, or null. The caller holds the row.
+create or replace function public._rw_why_not(c public.reward_claims) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case
+    when c.state = 'used' then public._pt_err('used', 'Already used on ' || to_char(c.used_at at time zone 'Asia/Singapore', 'DD Mon YYYY, HH24:MI') || '.')
+    when c.state = 'cancelled' then public._pt_err('cancelled', 'This was cancelled and the points were given back.')
+    when c.use_by < public._rw_today() then public._pt_err('ended', 'The last day to use this was ' || to_char(c.use_by, 'DD Mon YYYY') || '.')
+    when not public._pt_member_ok(c.member_id) then public._pt_err('member_blocked', 'This member can''t use rewards right now. Please ask the club.')
+  end;
+$$;
+
+create or replace function public._rw_use(c public.reward_claims) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  res jsonb := public._rw_why_not(c);
+begin
+  if res is not null then return res; end if;
+  update public.reward_claims set state = 'used', used_at = now(), used_by_email = (select email from public.profiles where id = auth.uid())
+  where id = c.id returning * into c;
+  return jsonb_build_object('ok', true, 'claim', public._rw_view(c));
+end;
+$$;
+
+-- What a code is, before anything happens. Staff also see whose it is; a partner doesn't.
+create or replace function public.reward_code_look(code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  c public.reward_claims;
+  staff boolean := public.has_perm('rewards.confirm');
+  why jsonb;
+begin
+  if public._rw_counter() is null then
+    return public._pt_err('not_admin', 'You don''t have permission to confirm rewards.');
+  elsif not public._pt_rate_hit(me) then
+    return public._pt_err('too_fast', 'Too many tries. Please wait a minute.');
+  end if;
+  select * into c from public.reward_claims x where x.code = public._rw_code(reward_code_look.code);
+  if not found or not (staff or public._rw_is_mine(c.partner_id)) then
+    return public._pt_err('not_found', case when staff then 'No reward has this code. Check the 8 characters.' else 'This code isn''t for one of your offers.' end);
+  end if;
+  why := coalesce(public._rw_why_not(c), public._rw_not_your_own(c));
+  return jsonb_build_object('ok', true, 'claim', public._rw_view(c) || jsonb_build_object('why_not', why ->> 'message',
+    'who', case when staff then public._pt_label(c.member_id) end, 'used_by', case when staff then c.used_by_email end));
+end;
+$$;
+
+-- Nobody confirms or cancels their own, except a Super Admin, or a club with one person in charge would be stuck.
+create or replace function public._rw_not_your_own(c public.reward_claims) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case when c.member_id = auth.uid() and not public.is_super_admin()
+    then public._pt_err('own_reward', 'This one is yours, so someone else must confirm it.') end;
+$$;
+
+create or replace function public.reward_code_use(code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  c public.reward_claims;
+  staff boolean := public.has_perm('rewards.confirm');
+begin
+  if public._rw_counter() is null then
+    return public._pt_err('not_admin', 'You don''t have permission to confirm rewards.');
+  elsif not public._pt_rate_hit(auth.uid()) then
+    return public._pt_err('too_fast', 'Too many tries. Please wait a minute.');
+  end if;
+  select * into c from public.reward_claims x where x.code = public._rw_code(reward_code_use.code) for update;
+  if not found or not (staff or public._rw_is_mine(c.partner_id)) then
+    return public._pt_err('not_found', 'This code isn''t one you can confirm.');
+  end if;
+  return coalesce(public._rw_not_your_own(c), public._rw_use(c));
+end;
+$$;
+
+-- Gives the points back. A member: their own club reward, while it can be used. Staff: any, also one that ran out
+-- or was marked as used by mistake, and they say why. A partner's offer isn't the member's to cancel, because the
+-- partner may have given the discount already.
+create or replace function public.reward_cancel(target uuid, reason text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  c public.reward_claims;
+  staff boolean := public.has_perm('rewards.confirm');
+  why text := public._co_line(reason);
+  res jsonb;
+  bal bigint;
+begin
+  select * into c from public.reward_claims where id = target for update;
+  if not found or c.member_id is null or not (staff or c.member_id = me) then
+    return public._pt_err('not_found', 'This isn''t there any more.');
+  elsif c.state = 'cancelled' then
+    return public._rw_why_not(c);
+  end if;
+  if c.member_id = me and c.partner_id is null and c.state = 'open' and c.use_by >= public._rw_today() then
+    res := public._pt_actor_check(me);
+    if res is not null then return res; end if;
+  elsif not staff then
+    return public._pt_err('staff_only', 'Please ask the club to cancel this one.');
+  else
+    res := public._rw_not_your_own(c);
+    if res is not null then return res; end if;
+    if why is null or char_length(why) not between 3 and 100 then
+      return public._pt_err('bad_reason', 'Say why, so the member can read it (3 to 100 characters).');
+    end if;
+  end if;
+  perform 1 from public.point_accounts where member_id = c.member_id for update;
+  update public.reward_claims set state = 'cancelled', cancelled_at = now(), note = why,
+    cancelled_by_email = (select email from public.profiles where id = me) where id = c.id returning * into c;
+  bal := public._pt_post(c.member_id, c.points, 'reward_return', null, c.id, left((c.words ->> 'title') || coalesce(': ' || why, ''), 200));
+  return jsonb_build_object('ok', true, 'claim', public._rw_view(c)) || case when c.member_id = me then jsonb_build_object('balance', bal) else '{}' end;
+end;
+$$;
+
+-- The newest swaps. Staff: all, or those that fit a code, a title, a name or a Card ID. A partner: only what was used with
+-- them, without names or codes.
+create or replace function public.reward_claims_recent(find text default null) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  part text := lower(public._co_line(find));
+  as_who text := public._rw_counter();
+begin
+  if as_who is null then
+    return public._pt_err('not_admin', 'You don''t have permission to see this.');
+  elsif as_who = 'partner' then
+    return jsonb_build_object('ok', true, 'claims', (
+      select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'title', c.words ->> 'title', 'points', c.points, 'state', c.state, 'used_at', c.used_at) order by c.used_at desc), '[]'::jsonb)
+      from (select * from public.reward_claims where state = 'used' and public._rw_is_mine(partner_id) order by used_at desc limit 50) c));
+  end if;
+  return jsonb_build_object('ok', true, 'claims', (
+    select coalesce(jsonb_agg(public._rw_view(c) || jsonb_build_object('who', coalesce(public._pt_label(c.member_id), 'Deleted account'),
+      'me', c.member_id = auth.uid(), 'used_by', c.used_by_email, 'cancelled_by', c.cancelled_by_email) order by c.swapped_at desc, c.id), '[]'::jsonb)
+    from (select x.* from public.reward_claims x left join public.profiles p on p.id = x.member_id
+          where part is null or x.code = public._rw_code(part) or strpos(lower(p.name), part) > 0 or strpos(lower(x.words ->> 'title'), part) > 0
+             or lpad(p.member_no::text, 8, '0') = lpad(part, 8, '0')
+          order by x.swapped_at desc limit 50) c));
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- For staff who set the rewards. These work while the switches are off.
+-- ---------------------------------------------------------------------------
+create or replace function public.rewards_manage() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not public.has_perm('rewards.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to change rewards.');
+  end if;
+  return jsonb_build_object('ok', true, 'today', public._rw_today(),
+    'rewards', (
+      select coalesce(jsonb_agg(to_jsonb(r) - 'created_at' || jsonb_build_object(
+        'used', (select count(*) from public.reward_claims c where c.reward_id = r.id and c.state = 'used'),
+        'open', (select count(*) from public.reward_claims c where c.reward_id = r.id and c.state = 'open' and c.use_by >= public._rw_today()))
+        order by not r.is_active, lower(r.title), r.id), '[]'::jsonb) from public.rewards r),
+    'partners', (
+      select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', public._rw_partner_name(p.id), 'about', p.about, 'company_id', p.company_id,
+        'member_company', p.member_company, 'is_active', p.is_active, 'on_view', public._rw_partner_ok(p.id)) order by not p.is_active, lower(p.name), p.id), '[]'::jsonb)
+      from public.partners p),
+    -- Member companies that aren't partners yet.
+    'companies', (
+      select coalesce(jsonb_agg(jsonb_build_object('id', co.id, 'name', co.live ->> 'name') order by lower(co.live ->> 'name'), co.id), '[]'::jsonb)
+      from public.companies co join public.profiles o on o.id = co.owner_id
+      where co.live is not null and not co.hidden and o.status = 'approved' and not exists (select 1 from public.partners p where p.company_id = co.id)));
+end;
+$$;
+
+-- Adding a partner is the club's approval. content: name, about, company_id (only when adding), is_active.
+create or replace function public.partner_save(target uuid, content jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  p public.partners;
+  v_name text := public._co_line(content ->> 'name');
+  v_about text := public._co_text(content ->> 'about');
+  v_company uuid;
+begin
+  if not public.has_perm('rewards.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to change partners.');
+  end if;
+  lock table public.partners in share row exclusive mode;  -- one change at a time, so a double tap can't add a partner twice
+  if target is not null then
+    select * into p from public.partners where id = target;
+    if not found then return public._pt_err('not_found', 'This partner isn''t there any more.'); end if;
+    v_company := p.company_id;
+    if p.member_company then v_name := public._rw_partner_name(p.id); end if;
+  elsif coalesce(content ->> 'company_id', '') <> '' then
+    select co.id, co.live ->> 'name' into v_company, v_name from public.companies co join public.profiles o on o.id = co.owner_id
+    where co.id::text = content ->> 'company_id' and co.live is not null and not co.hidden and o.status = 'approved';
+    if not found then return public._pt_err('not_found', 'This company isn''t on the list of member companies.'); end if;
+  end if;
+  if v_name is null or char_length(v_name) not between 2 and 80 then
+    return public._pt_err('not_valid', 'Give the partner''s name (2 to 80 characters).');
+  elsif char_length(v_about) > 300 then
+    return public._pt_err('not_valid', 'Keep where to find the partner to 300 characters.');
+  elsif jsonb_typeof(content -> 'is_active') is distinct from 'boolean' then
+    return public._pt_err('not_valid', 'Say whether the partner is on or off.');
+  elsif exists (select 1 from public.partners x where x.id is distinct from target and (lower(public._rw_partner_name(x.id)) = lower(v_name) or x.company_id = v_company)) then
+    return public._pt_err('same_name', 'This partner is on the list already.');
+  end if;
+  if target is null then
+    insert into public.partners (name, about, member_company, company_id, is_active)
+    values (v_name, v_about, v_company is not null, v_company, (content -> 'is_active')::boolean) returning * into p;
+  else
+    update public.partners set name = v_name, about = v_about, is_active = (content -> 'is_active')::boolean where id = target returning * into p;
+  end if;
+  perform public._rw_log('partner', to_jsonb(p) - 'created_at');
+  return jsonb_build_object('ok', true, 'id', p.id);
+end;
+$$;
+
+-- A whole number inside a range; empty is null. ok says whether it was one of the two.
+create or replace function public._rw_int(t text, low integer, high integer, out n integer, out ok boolean)
+language plpgsql immutable set search_path = public, pg_temp as $$
+begin
+  ok := true;
+  if coalesce(btrim(t), '') = '' then return; end if;
+  if btrim(t) !~ '^[0-9]{1,9}$' then ok := false; return; end if;
+  n := btrim(t)::integer;
+  ok := n between low and high;
+end;
+$$;
+
+-- Adds a reward (target null) or changes one. partner_id counts only when adding. What members already have stays as it was.
+create or replace function public.reward_save(target uuid, seen_rev integer, content jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  r public.rewards;
+  v public.rewards;
+  problem text;
+  x record;
+begin
+  if not public.has_perm('rewards.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to change rewards.');
+  end if;
+  if target is not null then
+    select * into r from public.rewards where id = target for update;
+    if not found then
+      return public._pt_err('not_found', 'This reward isn''t there any more.');
+    elsif r.rev is distinct from seen_rev then
+      return public._pt_err('changed', 'Somebody else changed this meanwhile. Check the new version first.');
+    end if;
+    v.partner_id := r.partner_id;
+  else
+    lock table public.rewards in share row exclusive mode;  -- a double tap can't add it twice
+    if coalesce(content ->> 'partner_id', '') <> '' then
+      select id into v.partner_id from public.partners where id::text = content ->> 'partner_id';
+      if not found then return public._pt_err('not_found', 'Choose a partner from the list.'); end if;
+    end if;
+  end if;
+
+  v.title := public._co_line(content ->> 'title');
+  v.about := public._co_text(content ->> 'about');
+  v.how_to_use := public._co_text(content ->> 'how_to_use');
+  if v.title is null or char_length(v.title) not between 2 and 80 then problem := 'Give it a name (2 to 80 characters).';
+  elsif char_length(v.about) > 1000 then problem := 'Keep the description to 1,000 characters.';
+  elsif char_length(v.how_to_use) > 300 then problem := 'Keep "How to use it" to 300 characters.';
+  elsif jsonb_typeof(content -> 'is_active') is distinct from 'boolean' then problem := 'Say whether it is on or off.';
+  end if;
+  if problem is not null then return public._pt_err('not_valid', problem); end if;
+  v.is_active := (content -> 'is_active')::boolean;
+
+  select * into x from public._rw_int(content ->> 'points', 1, 999999999);
+  if not x.ok or x.n is null then return public._pt_err('not_valid', 'Give the points it takes, a whole number from 1.'); end if;
+  v.points := x.n;
+  select * into x from public._rw_int(content ->> 'stock', 0, 1000000);
+  if not x.ok then return public._pt_err('not_valid', 'How many there are: a whole number, or empty for no limit.'); end if;
+  v.stock := x.n;
+  select * into x from public._rw_int(content ->> 'per_member', 1, 1000);
+  if not x.ok then return public._pt_err('not_valid', 'How many for each member: from 1, or empty for no limit.'); end if;
+  v.per_member := x.n;
+  select * into x from public._rw_int(content ->> 'valid_days', 1, 365);
+  if not x.ok or x.n is null then return public._pt_err('not_valid', 'Give the days to use it, from 1 to 365.'); end if;
+  v.valid_days := x.n;
+  begin
+    v.last_day := nullif(btrim(content ->> 'last_day'), '')::date;
+  exception when others then
+    return public._pt_err('not_valid', 'Check the last day.');
+  end;
+  if v.is_active and v.last_day < public._rw_today() then
+    return public._pt_err('not_valid', 'The last day has passed. Choose a later one, or turn it off.');
+  elsif exists (select 1 from public.rewards o where o.is_active and v.is_active and o.id is distinct from target
+                and o.partner_id is not distinct from v.partner_id and lower(o.title) = lower(v.title)) then
+    return public._pt_err('same_name', 'There is one with this name already.');
+  end if;
+
+  if target is null then
+    insert into public.rewards (partner_id, title, about, how_to_use, points, stock, per_member, valid_days, last_day, is_active)
+    values (v.partner_id, v.title, v.about, v.how_to_use, v.points, v.stock, v.per_member, v.valid_days, v.last_day, v.is_active) returning * into r;
+  else
+    update public.rewards set title = v.title, about = v.about, how_to_use = v.how_to_use, points = v.points, stock = v.stock,
+      per_member = v.per_member, valid_days = v.valid_days, last_day = v.last_day, is_active = v.is_active, rev = rev + 1
+    where id = target returning * into r;
+  end if;
+  perform public._rw_log('reward', to_jsonb(r) - 'created_at');
+  return jsonb_build_object('ok', true, 'id', r.id);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- The points functions of 014, changed: a reason from the list when points are given, and points used up in the check
+-- ---------------------------------------------------------------------------
+-- points_topup_pay gets one more argument, so the version without it goes.
+drop function if exists public.points_topup_pay(text, text, uuid);
+create or replace function public.points_topup_pay(code text, pin text, idem_key uuid, reason text default null)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  me uuid := auth.uid();
+  sa boolean := public.is_super_admin();
+  res jsonb;
+  pin_err text;
+  cid uuid;
+  c public.point_codes;
+  bal bigint;
+  left_stock bigint;
+  why text;
+begin
+  if not (sa or public.has_perm('points.topup')) then
+    return public._pt_err('not_admin', 'You don''t have permission to top up.');
+  end if;
+  res := public._pt_actor_check(me);
+  if res is not null then return res; end if;
+  cid := public._pt_find_code(code);
+  res := public._pt_idem_begin(me, idem_key, 'topup',
+           jsonb_build_object('code', cid) || case when reason is null then '{}'::jsonb else jsonb_build_object('reason', reason) end);
+  if res is not null then return res; end if;
+
+  if cid is null then
+    res := public._pt_err('not_found', 'This isn''t a valid AnchorClub points code.');
+  else
+    -- Lock order: the code, then both accounts in id order (as in points_pay).
+    select * into c from public.point_codes where id = cid for update;
+    if c.kind not in ('request', 'stock_request') then
+      res := public._pt_err('wrong_kind', 'This is a Send code. Use Collect instead.');
+    elsif c.creator_id = me then
+      res := public._pt_err('self', 'You can''t top up yourself.');
+    elsif c.status <> 'open' then
+      res := public._pt_err(c.status, 'This code has already been ' || c.status || '.');
+    elsif c.expires_at <= now() then
+      res := public._pt_err('expired', 'This code has expired.');
+    elsif c.kind = 'stock_request' and not sa then
+      res := public._pt_err('super_admin_only', 'Only the Super Admin can give top-up stock.');
+    elsif c.kind = 'request' and reason is not null and public._pt_reason(reason) is null then
+      res := public._pt_bad_reason();
+    else
+      perform 1 from public.point_accounts where member_id in (me, c.creator_id)
+      order by member_id for update;
+      pin_err := public._pt_check_pin(me, pin);
+      if pin_err is not null then
+        res := public._pt_err(pin_err, public._pt_pin_message(pin_err));
+      elsif c.kind = 'stock_request' and not public._pt_stock_holder_ok(c.creator_id) then
+        res := public._pt_err('receiver_blocked', 'This member can''t hold top-up stock.');
+      elsif c.kind = 'request' and not public._pt_member_ok(c.creator_id) then
+        res := public._pt_err('receiver_blocked', 'This member can''t receive points right now.');
+      elsif c.kind = 'request' and not sa
+            and (select stock from public.point_accounts where member_id = me) < c.amount then
+        res := public._pt_err('not_enough_stock',
+                 'Your top-up stock is ' || (select stock from public.point_accounts where member_id = me)
+                 || ' points. Ask the Super Admin for more.');
+      else
+        -- An app from before 0.6.0 can't send a reason. That is saved as such, so top-ups go on until everybody has the new one.
+        why := coalesce(public._pt_reason(reason), 'No reason chosen (older app)') || coalesce(' · ' || c.note, '');
+        if c.kind = 'stock_request' then
+          bal := public._pt_post_stock(c.creator_id, c.amount, 'stock_issue', me, c.id, c.note);
+        elsif sa then
+          bal := public._pt_post(c.creator_id, c.amount, 'admin_issue', me, c.id, why);
+        else
+          left_stock := public._pt_post_stock(me, -c.amount, 'topup_out', c.creator_id, c.id, why);
+          bal := public._pt_post(c.creator_id, c.amount, 'topup_in', me, c.id, why);
+        end if;
+        update public.point_codes
+        set status = 'used', used_by = me, used_by_label = public._pt_label(me),
+            used_at = now(), closed_at = now()
+        where id = c.id;
+        res := jsonb_build_object('ok', true, 'amount', c.amount,
+                                  'other', public._pt_label(c.creator_id),
+                                  'created', sa,
+                                  'stock', (select stock from public.point_accounts where member_id = me));
+      end if;
+    end if;
+  end if;
+  perform public._pt_sweep_own(me);
+  return public._pt_idem_end(me, idem_key, res);
+end;
+$function$;
+
+create or replace function public.points_admin_adjust(target uuid, amount bigint, reason text, pin text, idem_key uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  me uuid := auth.uid();
+  sa boolean := public.is_super_admin();
+  res jsonb;
+  pin_err text;
+  bal bigint;
+  my_stock bigint;
+  given bigint;
+  -- Given points carry the reason as the list has it; points taken back carry the words typed.
+  why text := case when amount > 0 then public._pt_reason(reason) else trim(reason) end;
+begin
+  if not (sa or public.has_perm('points.topup') or public.has_perm('points.take_back')) then
+    return public._pt_err('not_admin', 'You don''t have permission to add or remove points.');
+  end if;
+  if not public._pt_rate_hit(me) then
+    return public._pt_err('too_fast', 'Too many tries. Please wait a minute.');
+  end if;
+  res := public._pt_idem_begin(me, idem_key, 'admin_adjust',
+           jsonb_build_object('target', target, 'amount', amount, 'reason', reason));
+  if res is not null then return res; end if;
+
+  if target is null or not exists (select 1 from public.point_accounts where member_id = target) then
+    res := public._pt_err('not_found', 'Member not found.');
+  elsif target = me then
+    res := public._pt_err('self', 'Another admin must change your own points.');
+  elsif amount is null or amount = 0 or abs(amount) > 999999999999 then
+    res := public._pt_err('bad_amount', 'Enter an amount other than 0.');
+  elsif amount > 0 and not sa and not public.has_perm('points.topup') then
+    res := public._pt_err('not_admin', 'You don''t have permission to top up.');
+  elsif amount < 0 and not sa and not public.has_perm('points.take_back') then
+    res := public._pt_err('not_admin', 'You don''t have permission to take points back.');
+  elsif amount > 0 and public._pt_reason(reason) is null then
+    res := public._pt_bad_reason();
+  elsif reason is null or char_length(trim(reason)) < 3 or char_length(reason) > 200 then
+    res := public._pt_err('bad_reason', 'Give a reason (3 to 200 characters).');
+  else
+    perform 1 from public.point_accounts where member_id in (me, target) order by member_id for update;
+    pin_err := public._pt_check_pin(me, pin);
+    select balance into bal from public.point_accounts where member_id = target;
+    select stock into my_stock from public.point_accounts where member_id = me;
+    select coalesce(sum(l.amount), 0) into given from public.point_ledger l
+    where l.member_id = target and l.account = 'points' and l.counterparty_id = me
+      and l.kind in ('topup_in', 'topup_reverse');
+    if pin_err is not null then
+      res := public._pt_err(pin_err, public._pt_pin_message(pin_err));
+    elsif amount < 0 and bal < -amount then
+      res := public._pt_err('not_enough', 'This member only has ' || bal || ' points.');
+    elsif amount < 0 and not sa and given < -amount then
+      -- An admin can only take back what they themselves topped up to this member,
+      -- so removing points can't be used to fill their stock from other members.
+      res := public._pt_err('not_yours', 'You can take back at most the ' || given
+               || ' points you topped up to this member. The Super Admin can remove more.');
+    elsif amount > 0 and not sa and my_stock < amount then
+      res := public._pt_err('not_enough_stock',
+               'Your top-up stock is ' || my_stock || ' points. Ask the Super Admin for more.');
+    elsif sa then
+      bal := public._pt_post(target, amount,
+               case when amount > 0 then 'admin_issue' else 'admin_remove' end,
+               null, null, why);
+      res := jsonb_build_object('ok', true, 'balance', bal, 'created', amount > 0);
+    elsif amount > 0 then
+      my_stock := public._pt_post_stock(me, -amount, 'topup_out', target, null, why);
+      bal := public._pt_post(target, amount, 'topup_in', me, null, why);
+      res := jsonb_build_object('ok', true, 'balance', bal, 'stock', my_stock);
+    else
+      bal := public._pt_post(target, amount, 'topup_reverse', me, null, why);
+      my_stock := public._pt_post_stock(me, -amount, 'topup_return', target, null, why);
+      res := jsonb_build_object('ok', true, 'balance', bal, 'stock', my_stock);
+    end if;
+  end if;
+  return public._pt_idem_end(me, idem_key, res);
+end;
+$function$;
+
+create or replace function public.points_admin_audit()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  issued bigint;
+  by_sa bigint;
+  by_each jsonb;
+  balances bigint;
+  stocks bigint;
+  held bigint;
+  spent bigint;      -- used up in swaps, less what was given back
+  in_swaps bigint;   -- the same, from the swaps themselves
+  bad jsonb;
+begin
+  if not public.has_perm('points.audit') then
+    return public._pt_err('not_admin', 'You don''t have permission to run the balance check.');
+  end if;
+  select coalesce(sum(amount), 0) into issued from public.point_ledger
+  where kind in ('admin_issue', 'admin_remove', 'stock_issue', 'stock_remove', 'type_issue');
+  select coalesce(sum(l.amount), 0) into by_sa from public.point_ledger l
+  join public.profiles p on p.id = l.actor_id and p.is_super_admin
+  where l.kind in ('admin_issue', 'admin_remove', 'stock_issue', 'stock_remove', 'type_issue');
+  -- Who created how much (each Super Admin, and points made with no one logged in).
+  select coalesce(jsonb_agg(jsonb_build_object('who', x.who, 'amount', x.amt) order by x.amt desc), '[]'::jsonb)
+  into by_each
+  from (select case when l.actor_id is null then 'Set up in Supabase' else public._pt_label(l.actor_id) end as who,
+               sum(l.amount) as amt
+        from public.point_ledger l
+        where l.kind in ('admin_issue', 'admin_remove', 'stock_issue', 'stock_remove', 'type_issue')
+        group by 1) x;
+  select coalesce(sum(balance), 0), coalesce(sum(stock), 0) into balances, stocks from public.point_accounts;
+  select coalesce(sum(amount), 0) into held from public.point_codes where kind = 'gift' and status = 'open';
+  select coalesce(-sum(amount), 0) into spent from public.point_ledger where kind in ('reward_spend', 'reward_return');
+  select coalesce(sum(points), 0) into in_swaps from public.reward_claims where state <> 'cancelled';
+  select coalesce(jsonb_agg(jsonb_build_object('member', public._pt_label(x.member_id),
+                                               'balance', x.balance, 'history', x.hist,
+                                               'stock', x.stock, 'stock_history', x.shist)), '[]'::jsonb)
+  into bad
+  from (select a.member_id, a.balance, a.stock,
+               coalesce(sum(l.amount) filter (where l.account = 'points'), 0) as hist,
+               coalesce(sum(l.amount) filter (where l.account = 'stock'), 0) as shist
+        from public.point_accounts a
+        left join public.point_ledger l on l.member_id = a.member_id
+        group by a.member_id, a.balance, a.stock
+        having a.balance <> coalesce(sum(l.amount) filter (where l.account = 'points'), 0)
+            or a.stock <> coalesce(sum(l.amount) filter (where l.account = 'stock'), 0)) x;
+  return jsonb_build_object(
+    'ok', true,
+    'balanced', issued = balances + stocks + held + spent and spent = in_swaps and jsonb_array_length(bad) = 0,
+    'issued', issued, 'created_by_super_admin', by_sa, 'created_by', by_each,
+    'balances', balances, 'stock', stocks, 'held_in_codes', held, 'used_up', spent,
+    'mismatched_members', bad,
+    'checked_at', now());
+end;
+$function$;
+
+-- As in 014, with a where. Without it Supabase's API refuses the update, so "Pause all transfers" and the limits did nothing.
+create or replace function public.points_admin_set_settings(changes jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  me uuid := auth.uid();
+  k text;
+  allowed text[] := array['transfers_enabled', 'max_per_transfer', 'daily_send_limit', 'request_minutes',
+                          'gift_minutes', 'max_open_codes', 'actions_per_minute', 'pin_max_tries',
+                          'pin_lock_minutes'];
+begin
+  if not (public.has_perm('points.limits') or public.has_perm('points.pause')) then
+    return public._pt_err('not_admin', 'You don''t have permission to change point settings.');
+  end if;
+  if changes is null or jsonb_typeof(changes) <> 'object' then
+    return public._pt_err('bad_settings', 'No settings given.');
+  end if;
+  if not public.has_perm('points.limits') and changes <> '{"transfers_enabled": false}'::jsonb then
+    return public._pt_err('super_admin_only',
+             'You can switch transfers off. Changing points limits needs that permission.');
+  end if;
+  for k in select jsonb_object_keys(changes) loop
+    if not k = any (allowed) then
+      return public._pt_err('bad_settings', 'Unknown setting: ' || k);
+    end if;
+  end loop;
+  begin
+    update public.point_settings set
+      transfers_enabled  = coalesce((changes ->> 'transfers_enabled')::boolean, transfers_enabled),
+      max_per_transfer   = coalesce((changes ->> 'max_per_transfer')::bigint, max_per_transfer),
+      daily_send_limit   = coalesce((changes ->> 'daily_send_limit')::bigint, daily_send_limit),
+      request_minutes    = coalesce((changes ->> 'request_minutes')::integer, request_minutes),
+      gift_minutes       = coalesce((changes ->> 'gift_minutes')::integer, gift_minutes),
+      max_open_codes     = coalesce((changes ->> 'max_open_codes')::integer, max_open_codes),
+      actions_per_minute = coalesce((changes ->> 'actions_per_minute')::integer, actions_per_minute),
+      pin_max_tries      = coalesce((changes ->> 'pin_max_tries')::integer, pin_max_tries),
+      pin_lock_minutes   = coalesce((changes ->> 'pin_lock_minutes')::integer, pin_lock_minutes),
+      updated_at = now(),
+      updated_by_email = (select email from public.profiles where id = me)
+    where id;
+  exception when check_violation or invalid_text_representation or numeric_value_out_of_range then
+    return public._pt_err('bad_settings', 'A setting is outside its allowed range.');
+  end;
+  insert into public.point_admin_log (admin_id, admin_email, action, detail)
+  values (me, (select email from public.profiles where id = me), 'settings', changes::text);
+  return jsonb_build_object('ok', true);
+end;
+$function$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public._perm_lock(text, text)', 'public._perm_lock_reason(text, text)', 'public._pt_reason(text)', 'public._pt_bad_reason()',
+    'public._rw_log(text, jsonb)', 'public._rw_today()', 'public._rw_partner_ok(uuid)', 'public._rw_partner_name(uuid)',
+    'public._rw_taken(uuid, uuid)', 'public._rw_use_by(public.rewards)', 'public._rw_new_code()', 'public._rw_code(text)',
+    'public._rw_view(public.reward_claims)', 'public._rw_counter()', 'public._rw_is_mine(uuid)', 'public._rw_why_not(public.reward_claims)',
+    'public._rw_use(public.reward_claims)', 'public._rw_not_your_own(public.reward_claims)',
+    'public._rw_int(text, integer, integer)'] loop
+    execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
+  end loop;
+  foreach f in array array[
+    'public.point_reasons_list()', 'public.point_reason_save(bigint, text, bigint, boolean)', 'public.rewards_list()', 'public.rewards_me()',
+    'public.reward_swap(uuid, integer, text, uuid)', 'public.reward_use_now(uuid)', 'public.reward_code_look(text)', 'public.reward_code_use(text)',
+    'public.reward_cancel(uuid, text)', 'public.reward_claims_recent(text)', 'public.rewards_manage()', 'public.partner_save(uuid, jsonb)',
+    'public.reward_save(uuid, integer, jsonb)', 'public.points_topup_pay(text, text, uuid, text)',
+    'public.points_admin_adjust(uuid, bigint, text, text, uuid)', 'public.points_admin_audit()',
+    'public.points_admin_set_settings(jsonb)'] loop
+    execute format('revoke all on function %s from public, anon, service_role', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Introductions between members, and deal records (same as migrations/020_introductions_deals.sql).
+-- ---------------------------------------------------------------------
+-- =====================================================================
+-- AnchorClub — introductions between members, and deal records
+-- (run once in Supabase -> SQL Editor, AFTER 019). Safe to re-run: introductions, deals,
+-- the switches and the permissions somebody set are kept.
+--
+-- The club keeps a record of who brought whom together and of the deals that came from it. It
+-- signs nothing, takes no payment and is no party to any contract. No points are given for an
+-- introduction or a deal. docs/introductions-deals.md has the choices and the reasons.
+--
+-- * introductions       one row for each: who started it, why, and where it stands.
+-- * introduction_sides  the two members in it: their answer, and the contact details they typed
+--                       at their own yes. The other one gets those only after BOTH said yes. They
+--                       are wiped when it is over, and go with the member's account.
+-- * deals               what the two agreed, always from an introduction where both said yes. The
+--                       other member confirms it. Staff add the commission by the club's own
+--                       agreement, for an invoice made outside the app.
+-- * deal_changes        every version and every step of a deal. Lines are only added.
+-- * Amounts are exact decimals (numeric). They travel as text and are never rounded.
+-- * Only the two members of a deal and staff with deals.manage see it. Not the member who
+--   introduced them, and not staff who only see introductions.
+-- * The tables are closed. Everything goes through the functions below.
+-- * Two switches, introductions and deal_records. Off stops new ones only.
+--
+-- After re-running 014 or 018, run 019 again: they put back a lock that doesn't know the
+-- permissions below. The check at the end says so.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------------
+-- Tables
+-- ---------------------------------------------------------------------------
+create table if not exists public.introductions (
+  id          uuid primary key default gen_random_uuid(),
+  kind        text not null check (kind in ('club', 'member', 'asked')),  -- by staff, by a member for two others, or a member for themselves
+  starter_id  uuid references public.profiles (id) on delete set null,
+  why         text not null check (char_length(why) between 5 and 500),
+  state       text not null default 'open' check (state in ('open', 'met', 'over')),
+  answer_by   date not null,                      -- still 'open' after this day counts as over: see _in_state()
+  created_at  timestamptz not null default now(),
+  met_at      timestamptz,                        -- when the second one said yes
+  over_at     timestamptz,
+  over_how    text check (over_how in ('no', 'withdrawn', 'ended', 'stopped')),
+  over_by     uuid references public.profiles (id) on delete set null,
+  note        text check (char_length(note) <= 200),  -- why staff stopped it
+  request_key uuid not null,                      -- the same key again is the same request, not a second one
+  constraint introductions_once unique (starter_id, request_key),
+  constraint introductions_fits check ((state = 'over') = (over_how is not null) and (over_how is null) = (over_at is null)
+    and (state <> 'met' or met_at is not null) and (state <> 'open' or met_at is null))
+);
+create index if not exists introductions_newest on public.introductions (created_at desc);
+
+create table if not exists public.introduction_sides (
+  introduction_id uuid not null references public.introductions (id) on delete cascade,
+  n           smallint not null check (n in (1, 2)),
+  member_id   uuid not null references public.profiles (id) on delete cascade,
+  label       text not null,                      -- what the others see before both said yes
+  company_id  uuid references public.companies (id) on delete set null,
+  answer      text check (answer in ('yes', 'no')),
+  answered_at timestamptz,
+  contact     jsonb,                              -- phone, whatsapp, email: only what this member typed for this introduction
+  thanked_at  timestamptz,
+  thanks      text check (char_length(thanks) <= 200),
+  primary key (introduction_id, n),
+  constraint introduction_sides_two unique (introduction_id, member_id)
+);
+create index if not exists introduction_sides_member on public.introduction_sides (member_id);
+
+-- A new currency is one row here. decimals: how many the money has (yen have none).
+create table if not exists public.deal_currencies (
+  code     text primary key check (code ~ '^[A-Z]{3}$'),
+  label    text not null,
+  decimals smallint not null check (decimals between 0 and 3),
+  sort     integer not null
+);
+insert into public.deal_currencies (code, label, decimals, sort) values
+  ('SGD', 'Singapore dollar', 2, 10), ('MYR', 'Malaysian ringgit', 2, 20), ('USD', 'US dollar', 2, 30), ('EUR', 'Euro', 2, 40),
+  ('GBP', 'British pound', 2, 50), ('AUD', 'Australian dollar', 2, 60), ('BND', 'Brunei dollar', 2, 70), ('CNY', 'Chinese yuan', 2, 80),
+  ('HKD', 'Hong Kong dollar', 2, 90), ('IDR', 'Indonesian rupiah', 2, 100), ('INR', 'Indian rupee', 2, 110), ('JPY', 'Japanese yen', 0, 120),
+  ('KRW', 'Korean won', 0, 130), ('PHP', 'Philippine peso', 2, 140), ('THB', 'Thai baht', 2, 150), ('TWD', 'Taiwan dollar', 2, 160),
+  ('VND', 'Vietnamese dong', 0, 170), ('AED', 'UAE dirham', 2, 180)
+on conflict (code) do nothing;
+
+create table if not exists public.deals (
+  id              uuid primary key default gen_random_uuid(),
+  no              bigint generated always as identity unique,   -- the number people use: D-000012
+  introduction_id uuid not null references public.introductions (id),
+  -- The two members, in the order of the introduction. The names stay when an account is deleted: the club's books need them.
+  member1         uuid references public.profiles (id) on delete set null,
+  member2         uuid references public.profiles (id) on delete set null,
+  name1           text not null,
+  name2           text not null,
+  card1           bigint,
+  card2           bigint,
+  what            text not null check (char_length(what) between 3 and 120),
+  amount          numeric not null check (amount > 0 and amount < 1000000000000000),
+  currency        text not null references public.deal_currencies (code),
+  day             date not null,
+  seller          smallint not null check (seller in (1, 2)),   -- who provided it and is paid by the other
+  ok1             boolean not null default false,
+  ok2             boolean not null default false,
+  state           text not null default 'waiting' check (state in ('waiting', 'wrong', 'confirmed', 'cancelled')),
+  settled         boolean not null default false,               -- confirmed by the club without both members
+  note            text check (char_length(note) <= 200),        -- why it is wrong, cancelled or settled
+  rev             integer not null default 1,                   -- goes up with every change, so nobody confirms what they didn't see
+  created_by      uuid references public.profiles (id) on delete set null,
+  created_side    smallint check (created_side in (1, 2)),      -- null: the club
+  created_at      timestamptz not null default now(),
+  confirmed_at    timestamptz,
+  request_key     uuid not null,
+  -- For staff only.
+  commission      numeric check (commission >= 0),              -- null: not decided. 0: none
+  commission_from smallint check (commission_from in (1, 2)),
+  commission_basis text check (char_length(commission_basis) <= 200),
+  invoice_no      text check (char_length(invoice_no) <= 40),
+  invoiced_on     date,
+  constraint deals_once unique (created_by, request_key),
+  constraint deals_confirmed  check ((state = 'confirmed') = (confirmed_at is not null) and (state <> 'confirmed' or settled or (ok1 and ok2))),
+  constraint deals_commission check (commission is null or (state = 'confirmed' and commission <= amount and (commission = 0 or commission_from is not null))),
+  constraint deals_invoiced   check (invoiced_on is null or (commission > 0))
+);
+create index if not exists deals_introduction on public.deals (introduction_id);
+create index if not exists deals_member1 on public.deals (member1);
+create index if not exists deals_member2 on public.deals (member2);
+create index if not exists deals_day on public.deals (day desc);
+
+create table if not exists public.deal_changes (
+  id       bigint generated always as identity primary key,
+  deal_id  uuid not null references public.deals (id),
+  at       timestamptz not null default now(),
+  side     smallint,                               -- which of the two did it; null: the club
+  by_email text,                                   -- only for the club's own steps
+  action   text not null check (action in ('recorded', 'corrected', 'confirmed', 'wrong', 'cancelled', 'settled', 'commission', 'invoiced', 'not_invoiced')),
+  terms    jsonb,                                  -- the deal, or the commission, as it was from then on
+  note     text
+);
+create index if not exists deal_changes_deal on public.deal_changes (deal_id, id);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['introductions', 'introduction_sides', 'deal_currencies', 'deals', 'deal_changes'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- The switches and the permissions
+-- ---------------------------------------------------------------------------
+insert into public.features (key, label, about, sort) values
+  ('introductions', 'Introductions', 'Nobody can start an introduction or say yes to one. Members who have met still see each other''s details.', 70),
+  ('deal_records',  'Deal records',  'Members can''t record new deals. Old records are kept and can still be confirmed or corrected.', 80)
+on conflict (key) do update set label = excluded.label, about = excluded.about, sort = excluded.sort;
+
+-- They go with the group companies, so the list of groups (018) stays as it is.
+insert into public.permission_keys (key, grp, label, sort, default_super_admin, default_admin, default_member) values
+  ('introductions.use',    'companies', 'Introduce two members, or ask to be introduced',                       370, true, true,  true),
+  ('introductions.manage', 'companies', 'See every introduction, introduce members for the club, or stop one',  380, true, true,  false),
+  ('deals.use',            'companies', 'Record a deal with a member they were introduced to',                  390, true, true,  true),
+  ('deals.manage',         'companies', 'See every deal and its amount, and note commission and invoices',      400, true, false, false)
+on conflict (key) do update set grp = excluded.grp, label = excluded.label, sort = excluded.sort,
+  default_super_admin = excluded.default_super_admin, default_admin = excluded.default_admin,
+  default_member = excluded.default_member;
+update public.permission_keys k set feature = v.feature
+from (values ('introductions.use', 'introductions'), ('deals.use', 'deal_records')) v(key, feature)
+where k.key = v.key;
+insert into public.role_permissions (role, perm, granted)
+select r.role, k.key, case r.role when 'super_admin' then k.default_super_admin when 'admin' then k.default_admin else k.default_member end
+from public.permission_keys k cross join (values ('super_admin'), ('admin'), ('member')) r(role)
+where k.key in ('introductions.use', 'introductions.manage', 'deals.use', 'deals.manage')
+on conflict (role, perm) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Introductions: helpers
+-- ---------------------------------------------------------------------------
+-- The caller, when they are an approved member with a password of their own. After an admin reset, somebody else knows the
+-- temporary one, so contact details and amounts wait until they have chosen a new one.
+create or replace function public._in_me() returns uuid
+language sql stable security definer set search_path = public, pg_temp as $$
+  select id from public.profiles where id = auth.uid() and status = 'approved' and not coalesce(must_change_password, false);
+$$;
+
+create or replace function public._in_off(what text) returns jsonb
+language sql immutable set search_path = public, pg_temp as $$
+  select public._pt_err('not_allowed', what || ' aren''t open to you right now.');
+$$;
+
+-- Where it stands today: also over when nobody answered in time, or when one of the two left the club before both said yes.
+create or replace function public._in_state(i public.introductions) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case when i.state = 'open' and (i.answer_by < public._rw_today()
+      or (select count(*) from public.introduction_sides s where s.introduction_id = i.id) < 2) then 'over' else i.state end;
+$$;
+
+-- What a member shares at their yes. Only what they typed; at least one way to reach them.
+create or replace function public._in_contact(c jsonb, out clean jsonb, out problem text)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_phone text := public._co_line(c ->> 'phone');
+  v_whatsapp text := public._co_line(c ->> 'whatsapp');
+  v_email text := public._co_line(c ->> 'email');
+begin
+  if v_phone is not null and public._co_phone(v_phone) is null then
+    problem := 'Check the phone number. Start with + and the country code, like +65 8123 4567.';
+  elsif v_whatsapp is not null and public._co_phone(v_whatsapp) is null then
+    problem := 'Check the WhatsApp number. Start with + and the country code, like +65 8123 4567.';
+  elsif v_email is not null and (char_length(v_email) > 254 or v_email !~* '^[a-z0-9._+''-]+@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$') then
+    problem := 'Check the email address.';
+  elsif coalesce(v_phone, v_whatsapp, v_email) is null then
+    problem := 'Give at least one way to reach you: phone, WhatsApp or email.';
+  else
+    clean := jsonb_strip_nulls(jsonb_build_object('phone', public._co_phone(v_phone), 'whatsapp', public._co_phone(v_whatsapp), 'email', v_email));
+  end if;
+end;
+$$;
+
+-- Does a text give away an email address or a phone number? Dates and years are not one.
+create or replace function public._in_tells(t text) returns boolean
+language sql immutable set search_path = public, pg_temp as $$
+  select t ~* '[a-z0-9._%+-]+@[a-z0-9-]+\.[a-z]'
+    or regexp_replace(t, '\m([0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}|[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{2,4}|(19|20)[0-9]{2} ?[-/] ?(19|20)[0-9]{2})\M', ' x ', 'g')
+       ~ '[0-9]([ ().-]{0,2}[0-9]){7,}';
+$$;
+
+-- The member meant by {"company": id} or {"card": "12", "name": "Amy Tan"}. The name is asked so that a wrong number never
+-- reaches a stranger, and so that numbers can't be tried one after another to read names. Two of their names are enough (one,
+-- when they have only one), and only the words typed are shown to the others.
+create or replace function public._in_who(w jsonb, out member uuid, out label text, out company uuid, out problem text)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  card text := regexp_replace(coalesce(w ->> 'card', ''), '\s', '', 'g');
+  typed text[] := regexp_split_to_array(lower(public._co_line(w ->> 'name')), ' ');
+begin
+  if coalesce(w ->> 'company', '') <> '' then
+    if public.has_perm('companies.use') then
+      select co.id, co.owner_id, co.live ->> 'name' into company, member, label
+      from public.companies co join public.profiles p on p.id = co.owner_id
+      where co.id::text = w ->> 'company' and co.live is not null and not co.hidden and p.status = 'approved';
+    end if;
+    if member is null then problem := 'This company isn''t listed any more.'; end if;
+    return;
+  end if;
+  if card !~ '^[0-9]{1,12}$' or typed is null then
+    problem := 'Choose a company, or type the Card ID and the name of the member.'; return;
+  end if;
+  select p.id, x.shown into member, label
+  from public.profiles p cross join lateral (
+    -- The registered name first, then the name they chose for their card.
+    select string_agg(t.word, ' ' order by t.n) as shown
+    from (values (1, p.name), (2, p.display_name)) names(k, full_name), regexp_split_to_table(names.full_name, '\s+') with ordinality t(word, n)
+    where lower(t.word) = any (typed)
+    group by names.k, names.full_name
+    having array_agg(lower(t.word)) @> typed and cardinality(typed) >= least(2, cardinality(regexp_split_to_array(names.full_name, '\s+')))
+    order by names.k limit 1) x
+  where p.member_no = card::bigint and p.status = 'approved' and char_length(x.shown) >= 2;
+  if member is null then problem := 'No member has this Card ID and name. Type both as on their Earth Card, with at least two of their names.'; end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Introductions: for members
+-- ---------------------------------------------------------------------------
+-- one: {"me": true} to ask for yourself, or a member. two: the other member. Each is {"company": id} or {"card", "name"}.
+-- contact: only when one is me. Asking is the caller's own yes; everybody else is asked.
+create or replace function public.introduction_start(one jsonb, two jsonb, why text, contact jsonb, request_key uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public._in_me();
+  staff boolean := public.has_perm('introductions.manage');
+  asks boolean := coalesce(one -> 'me' = 'true'::jsonb, false);
+  words text := public._co_text(introduction_start.why);
+  a record; b record; c record;
+  shared jsonb;
+  i public.introductions;
+begin
+  if me is null or not public.has_perm('introductions.use') then
+    return public._in_off('Introductions');
+  elsif introduction_start.request_key is null then
+    return public._pt_err('key_required', 'Missing request key.');
+  elsif not public._pt_rate_hit(me) then
+    return public._pt_err('too_fast', 'Too many tries. Please wait a minute.');
+  end if;
+  perform 1 from public.profiles where id = me for no key update;  -- one request of a member at a time
+  select * into i from public.introductions x where x.starter_id = me and x.request_key = introduction_start.request_key;
+  if found then
+    return jsonb_build_object('ok', true, 'id', i.id);
+  end if;
+
+  if words is null or char_length(words) not between 5 and 500 then
+    return public._pt_err('not_valid', 'Say in a few words why they should meet (5 to 500 characters).');
+  elsif public._in_tells(words) then
+    return public._pt_err('not_valid', 'Leave phone numbers and email addresses out of your words. They get each other''s details when both have said yes.');
+  end if;
+  if asks then
+    select * into c from public._in_contact(introduction_start.contact);
+    if c.problem is not null then return public._pt_err('not_valid', c.problem); end if;
+    shared := c.clean;
+    select id as member, name as label, null::uuid as company, null::text as problem into a from public.profiles where id = me;
+  else
+    select * into a from public._in_who(one);
+    if a.problem is not null then return public._pt_err('not_found', a.problem); end if;
+  end if;
+  select * into b from public._in_who(two);
+  if b.problem is not null then
+    return public._pt_err('not_found', b.problem);
+  elsif asks and b.member = me then
+    return public._pt_err('self', 'That''s you. Choose somebody else.');
+  elsif not asks and me in (a.member, b.member) then
+    return public._pt_err('self', 'One of these is you. Choose "Me and another member" instead.');
+  elsif a.member = b.member then
+    -- Not the reason, because two companies of one owner would give away that they are.
+    return public._pt_err('not_possible', case when staff then 'Both are the same member.' else 'These two can''t be introduced. Please choose somebody else, or ask the club.' end);
+  end if;
+
+  if not staff and ((select count(*) from public.introductions x where x.starter_id = me and public._in_state(x) = 'open') >= 10
+     or (select count(*) from public.introductions x where x.starter_id = me and x.created_at > now() - interval '1 day') >= 20) then
+    return public._pt_err('too_many', 'You have many introductions waiting. Please wait until some are answered.');
+  end if;
+
+  -- The same two at the same moment, from two people: one after the other.
+  perform pg_advisory_xact_lock(hashtextextended('introduction:' || least(a.member, b.member) || ':' || greatest(a.member, b.member), 0));
+  if exists (select 1 from public.introductions x join public.introduction_sides s on s.introduction_id = x.id and s.member_id = a.member
+             join public.introduction_sides t on t.introduction_id = x.id and t.member_id = b.member where public._in_state(x) <> 'over') then
+    return public._pt_err('already', case when staff then 'These two are introduced already, or have been asked and haven''t answered yet.'
+      when asks then 'You may have an introduction with this member already. Look under My introductions.'
+      else 'These two can''t be introduced right now. They may know each other already.' end);
+  end if;
+  -- After a no, or no answer, only that person can start again for 90 days. The club's staff can always.
+  if not staff and exists (
+    select 1 from public.introductions x join public.introduction_sides s on s.introduction_id = x.id and s.member_id = a.member
+      join public.introduction_sides t on t.introduction_id = x.id and t.member_id = b.member
+    where coalesce(x.over_at, x.answer_by::timestamptz) > now() - interval '90 days'
+      and (x.over_how = 'stopped'
+        or (x.over_how = 'no' and ((s.answer = 'no' and s.member_id <> me) or (t.answer = 'no' and t.member_id <> me)))
+        or (x.state = 'open' and ((s.answer is null and s.member_id <> me) or (t.answer is null and t.member_id <> me))))) then
+    return public._pt_err('not_again', case when asks then 'You asked not long ago. You can ask again about three months after that, or ask the club.'
+      else 'These two can''t be introduced right now. Please ask the club.' end);
+  end if;
+
+  insert into public.introductions (kind, starter_id, why, answer_by, request_key)
+  values (case when asks then 'asked' when staff then 'club' else 'member' end, me, words, public._rw_today() + 30, introduction_start.request_key)
+  returning * into i;
+  insert into public.introduction_sides (introduction_id, n, member_id, label, company_id, answer, answered_at, contact)
+  values (i.id, 1, a.member, a.label, a.company, case when asks then 'yes' end, case when asks then now() end, shared),
+         (i.id, 2, b.member, b.label, b.company, null, null, null);
+  return jsonb_build_object('ok', true, 'id', i.id);
+end;
+$$;
+
+-- Says yes and types what the other one gets. Said again: changes those details.
+create or replace function public.introduction_accept(target uuid, contact jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public._in_me();
+  i public.introductions;
+  mine public.introduction_sides;
+  c record;
+begin
+  if me is null or not public.has_perm('introductions.use') then
+    return public._in_off('Introductions');
+  end if;
+  select * into i from public.introductions where id = target for update;
+  select * into mine from public.introduction_sides s where s.introduction_id = target and s.member_id = me;
+  if mine.member_id is null then
+    return public._pt_err('not_found', 'This introduction isn''t there any more.');
+  elsif public._in_state(i) = 'over' then
+    return public._pt_err('over', 'This introduction is over, so it can''t be answered any more.');
+  end if;
+  select * into c from public._in_contact(introduction_accept.contact);
+  if c.problem is not null then
+    return public._pt_err('not_valid', c.problem);
+  end if;
+  update public.introduction_sides s set answer = 'yes', answered_at = case when mine.answer = 'yes' then s.answered_at else now() end, contact = c.clean
+  where s.introduction_id = i.id and s.n = mine.n;
+  if i.state = 'open' and not exists (select 1 from public.introduction_sides s where s.introduction_id = i.id and s.answer is distinct from 'yes') then
+    update public.introductions set state = 'met', met_at = now() where id = i.id returning * into i;
+  end if;
+  return jsonb_build_object('ok', true, 'state', i.state);
+end;
+$$;
+
+-- One of the two: a no, taking a yes back, or (after both said yes) no longer sharing. Whoever started it: taking it back
+-- while it waits. Staff: stopping it, with a reason both can read. The contact details are wiped each time.
+-- Works while the feature is off, because it only ever shares less.
+create or replace function public.introduction_close(target uuid, reason text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public._in_me();
+  i public.introductions;
+  side smallint;
+  how text;
+  words text := public._co_line(reason);
+begin
+  if me is null then
+    return public._in_off('Introductions');
+  end if;
+  select * into i from public.introductions where id = target for update;
+  select n into side from public.introduction_sides s where s.introduction_id = target and s.member_id = me;
+  if i.id is null or (side is null and i.starter_id is distinct from me and not public.has_perm('introductions.manage')) then
+    return public._pt_err('not_found', 'This introduction isn''t there any more.');
+  elsif public._in_state(i) = 'over' then
+    return public._pt_err('over', 'This introduction is over already.');
+  end if;
+  if i.state = 'open' and i.starter_id = me then how := 'withdrawn';
+  elsif side is not null then how := case i.state when 'open' then 'no' else 'ended' end;
+  elsif not public.has_perm('introductions.manage') then
+    return public._pt_err('met', 'Both have said yes, so it is theirs now.');
+  elsif words is null or char_length(words) not between 3 and 200 then
+    return public._pt_err('bad_reason', 'Say why. Both members can read it (3 to 200 characters).');
+  else how := 'stopped';
+  end if;
+  update public.introduction_sides s set contact = null, answer = case when how = 'no' and s.n = side then 'no' else s.answer end,
+    answered_at = case when how = 'no' and s.n = side then now() else s.answered_at end where s.introduction_id = i.id;
+  update public.introductions set state = 'over', over_how = how, over_at = now(), over_by = me, note = case when how = 'stopped' then words end where id = i.id;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- A thank you to whoever brought them together: words, never points. Once for each of the two.
+create or replace function public.introduction_thank(target uuid, words text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public._in_me();
+  said text := public._co_line(words);
+begin
+  if me is null then
+    return public._in_off('Introductions');
+  elsif char_length(said) > 200 then
+    return public._pt_err('not_valid', 'Keep your words to 200 characters.');
+  end if;
+  update public.introduction_sides s set thanked_at = coalesce(s.thanked_at, now()), thanks = case when s.thanked_at is null then said else s.thanks end
+  from public.introductions i
+  where s.introduction_id = target and s.member_id = me and i.id = target and i.met_at is not null and i.kind <> 'asked' and i.starter_id is not null;
+  if not found then
+    return public._pt_err('not_found', 'There is nobody to thank for this one.');
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+-- For the menu: how many things wait for the caller, and whether there is anything to see at all while a switch is off.
+create or replace function public.introductions_me() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  with me as (select public._in_me() as id)
+  select jsonb_build_object('ok', true,
+    'introductions', (select case when public.has_perm('introductions.use') then count(*) else 0 end from me join public.introduction_sides s on s.member_id = me.id
+      join public.introductions i on i.id = s.introduction_id where s.answer is null and public._in_state(i) = 'open'),
+    'deals', (select count(*) from me join public.deals d on me.id in (d.member1, d.member2)
+      where (d.state = 'waiting' and not case when d.member1 = me.id then d.ok1 else d.ok2 end)
+         or (d.state = 'wrong' and case when d.member1 = me.id then d.ok1 else d.ok2 end)),
+    'any', exists (select 1 from me join public.introduction_sides s on s.member_id = me.id)
+      or exists (select 1 from me join public.introductions i on i.starter_id = me.id)
+      or exists (select 1 from me join public.deals d on me.id in (d.member1, d.member2)));
+$$;
+
+-- What the caller is in, or started. Before both said yes: the other's label only. A no is never shown as somebody's no.
+create or replace function public.introductions_mine() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public._in_me();
+begin
+  if me is null then
+    return public._in_off('Introductions');
+  end if;
+  return jsonb_build_object('ok', true, 'can_start', public.has_perm('introductions.use'), 'can_deal', public.has_perm('deals.use'), 'list', (
+    select coalesce(jsonb_agg(x.item order by x.rank, x.created_at desc, x.id), '[]'::jsonb) from (
+      select i.id, i.created_at,
+        case when st.now = 'open' and mine.n is not null and mine.answer is null then 0 when st.now = 'open' then 1 when st.now = 'met' then 2 else 3 end as rank,
+        jsonb_strip_nulls(jsonb_build_object(
+          'id', i.id, 'kind', i.kind, 'why', i.why, 'created_at', i.created_at, 'answer_by', i.answer_by, 'met_at', i.met_at,
+          'mine', i.starter_id = me,
+          'from', case when i.starter_id is distinct from me then coalesce((select name from public.profiles where id = i.starter_id), 'A former member') end,
+          'state', case when st.now = 'open' and mine.n is not null and mine.answer is null then 'answer' when st.now = 'open' then 'waiting' else st.now end,
+          -- Why it is over, without saying who said no or who didn't answer.
+          'over', case when st.now = 'over' then case when i.over_how in ('stopped', 'ended') then i.over_how
+            when i.over_how in ('no', 'withdrawn') and i.over_by = me then 'by_me' else 'not_ahead' end end,
+          'note', i.note)
+        || case when mine.n is null then jsonb_build_object('two', (select jsonb_agg(s.label order by s.n) from public.introduction_sides s where s.introduction_id = i.id),
+             'thanks', (select coalesce(jsonb_agg(jsonb_build_object('who', s.label, 'words', s.thanks) order by s.thanked_at), '[]'::jsonb)
+                        from public.introduction_sides s where s.introduction_id = i.id and s.thanked_at is not null))
+           else jsonb_build_object('other', coalesce(ot.label, 'A former member'), 'company_id', ot.company_id,
+             -- The whole name and the details: only after both said yes, and only while both share them.
+             'name', case when i.met_at is not null then op.name end,
+             'contact', case when st.now = 'met' and op.status = 'approved' then ot.contact end,
+             'away', case when st.now = 'met' and op.status is distinct from 'approved' then true end,
+             'my_contact', case when st.now <> 'over' then mine.contact end,
+             'can_thank', i.met_at is not null and i.kind <> 'asked' and i.starter_id is not null and mine.thanked_at is null,
+             'thanked', mine.thanked_at is not null,
+             'can_deal', i.met_at is not null and op.id is not null and public.has_perm('deals.use')) end) as item
+      from public.introductions i
+        left join public.introduction_sides mine on mine.introduction_id = i.id and mine.member_id = me
+        left join public.introduction_sides ot on ot.introduction_id = i.id and ot.n = 3 - mine.n
+        left join public.profiles op on op.id = ot.member_id
+        cross join lateral (select public._in_state(i) as now) st
+      where (mine.n is not null or i.starter_id = me)
+        -- Asked, but over before they answered: nothing to see.
+        and not (st.now = 'over' and mine.n is not null and mine.answer is null and i.starter_id is distinct from me)
+      order by 3, 2 desc limit 100) x));
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Introductions: for staff. Who, when and what was answered; never the contact details they shared. Works while the feature is off.
+-- ---------------------------------------------------------------------------
+create or replace function public.introductions_all(find text default null) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  part text := lower(public._co_line(find));
+begin
+  if public._in_me() is null or not public.has_perm('introductions.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to see introductions.');
+  end if;
+  return jsonb_build_object('ok', true,
+    'counts', (select jsonb_build_object('open', count(*) filter (where s = 'open'), 'met', count(*) filter (where met), 'over', count(*) filter (where s = 'over' and not met))
+               from (select public._in_state(i) as s, i.met_at is not null as met from public.introductions i) c),
+    'list', (select coalesce(jsonb_agg(jsonb_build_object(
+        'id', x.id, 'kind', x.kind, 'why', x.why, 'note', x.note, 'created_at', x.created_at, 'answer_by', x.answer_by, 'met_at', x.met_at, 'over_at', x.over_at,
+        'by', coalesce(public._pt_label(x.starter_id), 'Deleted account'), 'state', public._in_state(x),
+        'how', case when public._in_state(x) = 'over' then coalesce(x.over_how, 'no_answer') end,
+        'over_by', case when x.over_how is not null then coalesce(public._pt_label(x.over_by), 'Deleted account') end,
+        'sides', (select jsonb_agg(case when s.n is null then jsonb_build_object('who', 'Deleted account') else jsonb_build_object('who', public._pt_label(s.member_id),
+                    'label', s.label, 'answer', s.answer, 'answered_at', s.answered_at, 'thanked', s.thanked_at is not null, 'me', s.member_id = auth.uid()) end order by g.n)
+                  from (values (1), (2)) g(n) left join public.introduction_sides s on s.introduction_id = x.id and s.n = g.n)) order by x.created_at desc, x.id), '[]'::jsonb)
+      from (select i.* from public.introductions i
+            where part is null or strpos(lower(public._pt_label(i.starter_id)), part) > 0
+              or exists (select 1 from public.introduction_sides s where s.introduction_id = i.id and strpos(lower(s.label || ' ' || public._pt_label(s.member_id)), part) > 0)
+            order by i.created_at desc limit 200) x));
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Deals: helpers
+-- ---------------------------------------------------------------------------
+create or replace function public._de_text(n numeric, cur text) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select round(n, (select decimals from public.deal_currencies where code = cur))::text;
+$$;
+
+-- "12,500.00" as an exact number, or what is wrong with it. Never rounds.
+create or replace function public._de_amount(t text, cur text, out n numeric, out problem text)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v text := public._co_line(t);
+  places integer := (select decimals from public.deal_currencies where code = cur);
+begin
+  if places is null then
+    problem := 'Choose a currency from the list.';
+  elsif v is null or v !~ '^([0-9]{1,15}|[0-9]{1,3}(,[0-9]{3}){1,4})(\.[0-9]+)?$' then
+    problem := 'Type the amount in numbers, like 12500 or 12,500.00.';
+  elsif char_length(coalesce(substring(v from '\.([0-9]+)$'), '')) > places then
+    problem := case places when 0 then cur || ' has no cents. Type a whole number.' else 'Type the amount with at most ' || places || ' numbers after the point.' end;
+  else
+    n := replace(v, ',', '')::numeric;
+  end if;
+end;
+$$;
+
+create or replace function public._de_day(t text, out d date, out problem text)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if coalesce(btrim(t), '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then problem := 'Give the day.'; return; end if;
+  d := btrim(t)::date;
+  if d > public._rw_today() then d := null; problem := 'The day can''t be in the future.'; end if;
+exception when others then
+  d := null; problem := 'Check the day.';
+end;
+$$;
+
+create or replace function public._de_terms(d public.deals) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object('what', d.what, 'amount', public._de_text(d.amount, d.currency), 'currency', d.currency, 'day', d.day, 'seller', d.seller);
+$$;
+
+create or replace function public._de_log(d public.deals, side smallint, what text, terms jsonb, note text) returns void
+language sql security definer set search_path = public, pg_temp as $$
+  insert into public.deal_changes (deal_id, side, by_email, action, terms, note)
+  values (d.id, side, case when side is null then (select email from public.profiles where id = auth.uid()) end, what, terms, note);
+$$;
+
+create or replace function public._de_currencies() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_agg(jsonb_build_object('code', code, 'label', label, 'decimals', decimals) order by sort, code) from public.deal_currencies;
+$$;
+
+-- A deal as one of its two members sees it. Nothing about commission or invoices, only that the club has closed it.
+create or replace function public._de_view(d public.deals, side smallint) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select public._de_terms(d) - 'seller' || jsonb_build_object(
+    'id', d.id, 'no', d.no, 'rev', d.rev, 'introduction_id', d.introduction_id, 'other', case side when 1 then d.name2 else d.name1 end,
+    'i_sold', d.seller = side, 'by', case when d.created_side is null then 'club' when d.created_side = side then 'me' else 'other' end,
+    'state', case when d.state = 'waiting' and not (case side when 1 then d.ok1 else d.ok2 end) then 'confirm' else d.state end,
+    'said_wrong', d.state = 'wrong' and not (case side when 1 then d.ok1 else d.ok2 end),
+    'settled', d.settled, 'note', d.note, 'locked', d.state = 'confirmed' or d.state = 'cancelled',
+    'can_cancel', d.state in ('waiting', 'wrong') and d.created_side = side,
+    'history', (select coalesce(jsonb_agg(jsonb_build_object('at', h.at, 'by', case when h.side is null then 'club' when h.side = _de_view.side then 'me' else 'other' end,
+                 'action', h.action, 'note', h.note, 'terms', case when h.terms is not null then h.terms - 'seller' || jsonb_build_object('i_sold', (h.terms ->> 'seller')::integer = _de_view.side) end) order by h.id), '[]'::jsonb)
+               from public.deal_changes h where h.deal_id = d.id and h.action not in ('commission', 'invoiced', 'not_invoiced')));
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Deals: recording and correcting
+-- ---------------------------------------------------------------------------
+-- Records a deal (target null, for the introduction it came from) or corrects one (target and seen_rev). content: what, amount,
+-- currency, day, seller. A member says seller 'me' or 'other'. Staff add "as": "club", say seller 1 or 2, and why they correct.
+-- Whoever types it agrees to it; the other member confirms. After a correction they confirm again.
+create or replace function public.deal_save(target uuid, introduction uuid, seen_rev integer, content jsonb, request_key uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public._in_me();
+  club boolean := coalesce(content ->> 'as' = 'club', false);
+  i public.introductions;
+  d public.deals;
+  before public.deals;
+  s1 public.introduction_sides;
+  s2 public.introduction_sides;
+  side smallint;
+  words text := public._co_line(content ->> 'what');
+  reason text := public._co_line(content ->> 'reason');
+  money record; dated record;
+  sold smallint;
+begin
+  if me is null then
+    return public._in_off('Deal records');
+  elsif club and not public.has_perm('deals.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to work with deals.');
+  elsif not public._pt_rate_hit(me) then
+    return public._pt_err('too_fast', 'Too many tries. Please wait a minute.');
+  end if;
+
+  if target is null then
+    if not club and not public.has_perm('deals.use') then
+      return public._in_off('Deal records');
+    elsif deal_save.request_key is null then
+      return public._pt_err('key_required', 'Missing request key.');
+    end if;
+    perform 1 from public.profiles where id = me for no key update;  -- one request of a person at a time
+    select * into d from public.deals x where x.created_by = me and x.request_key = deal_save.request_key;
+    if found then
+      return jsonb_build_object('ok', true, 'id', d.id, 'no', d.no);
+    end if;
+    select * into i from public.introductions where id = introduction for update;  -- so the two can't record the same deal at the same moment
+    select * into s1 from public.introduction_sides s where s.introduction_id = i.id and s.n = 1;
+    select * into s2 from public.introduction_sides s where s.introduction_id = i.id and s.n = 2;
+    if s1.member_id = me then side := 1; elsif s2.member_id = me then side := 2; end if;
+    if i.id is null or (not club and side is null) then
+      return public._pt_err('not_found', 'This introduction isn''t there any more.');
+    elsif i.met_at is null then
+      return public._pt_err('not_met', 'A deal can be recorded after both have said yes to the introduction.');
+    elsif s1.member_id is null or s2.member_id is null then
+      return public._pt_err('gone', 'One of the two has left the club, so a new deal can''t be recorded.');
+    end if;
+  else
+    select * into d from public.deals where id = target for update;
+    if d.member1 = me then side := 1; elsif d.member2 = me then side := 2; end if;
+    if d.id is null or (not club and side is null) then
+      return public._pt_err('not_found', 'This deal isn''t there any more.');
+    elsif d.rev is distinct from seen_rev then
+      return public._pt_err('changed', 'This deal changed while you were looking. Check the new version first.');
+    elsif d.state = 'cancelled' then
+      return public._pt_err('cancelled', 'This record was cancelled.');
+    elsif d.invoiced_on is not null then
+      return public._pt_err('invoiced', case when club then 'It is marked as invoiced. Take that back first.' else 'The club has closed this record. Please ask the club to correct it.' end);
+    elsif not club and d.state = 'confirmed' then
+      return public._pt_err('confirmed', 'Both of you confirmed this deal. Please ask the club to correct it.');
+    end if;
+    select * into i from public.introductions where id = d.introduction_id;
+  end if;
+  if club then
+    if side is not null and not public.is_super_admin() then
+      return public._pt_err('own_deal', 'This deal is yours, so someone else must do this for the club.');
+    elsif target is not null and (reason is null or char_length(reason) not between 3 and 200) then
+      return public._pt_err('bad_reason', 'Say why you correct it. Both members can read it (3 to 200 characters).');
+    end if;
+    side := null;
+  end if;
+
+  if words is null or char_length(words) not between 3 and 120 then
+    return public._pt_err('not_valid', 'Say what the deal is for (3 to 120 characters).');
+  end if;
+  select * into money from public._de_amount(content ->> 'amount', content ->> 'currency');
+  if money.problem is not null then return public._pt_err('not_valid', money.problem); end if;
+  if money.n <= 0 then return public._pt_err('not_valid', 'The amount must be more than 0.'); end if;
+  select * into dated from public._de_day(content ->> 'day');
+  if dated.problem is not null then return public._pt_err('not_valid', dated.problem); end if;
+  if dated.d < (i.met_at at time zone 'Asia/Singapore')::date then
+    return public._pt_err('not_valid', 'The day is before the introduction (' || to_char(i.met_at at time zone 'Asia/Singapore', 'DD Mon YYYY') || '). Only deals after that go here.');
+  end if;
+  sold := case content ->> 'seller' when '1' then 1 when '2' then 2 when 'me' then side when 'other' then 3 - side end;
+  if sold is null then return public._pt_err('not_valid', 'Say who provides it and gets paid.'); end if;
+
+  if exists (select 1 from public.deals x where x.introduction_id = i.id and x.id is distinct from target and x.state <> 'cancelled'
+             and x.day = dated.d and x.amount = money.n and x.currency = content ->> 'currency' and lower(x.what) = lower(words)) then
+    return public._pt_err('same', 'This deal is recorded already. If it is a second one, say so in "What it is for".');
+  end if;
+
+  if target is null then
+    if not club and (select count(*) from public.deals x where x.created_by = me and x.created_at > now() - interval '1 day') >= 30 then
+      return public._pt_err('too_many', 'That''s a lot of deals for one day. Please try again tomorrow, or ask the club.');
+    end if;
+    insert into public.deals (introduction_id, member1, member2, name1, name2, card1, card2, what, amount, currency, day, seller, ok1, ok2, created_by, created_side, request_key)
+    select i.id, p1.id, p2.id, p1.name, p2.name, p1.member_no, p2.member_no, words, money.n, content ->> 'currency', dated.d, sold,
+      coalesce(side = 1, false), coalesce(side = 2, false), me, side, deal_save.request_key
+    from public.profiles p1, public.profiles p2 where p1.id = s1.member_id and p2.id = s2.member_id returning * into d;
+    perform public._de_log(d, side, 'recorded', public._de_terms(d), null);
+  else
+    before := d;
+    if (d.what, d.amount, d.currency, d.day, d.seller) is not distinct from (words, money.n, content ->> 'currency', dated.d, sold) then
+      return public._pt_err('nothing', 'Nothing is changed.');
+    end if;
+    update public.deals set what = words, amount = money.n, currency = content ->> 'currency', day = dated.d, seller = sold,
+      ok1 = coalesce(side = 1, false), ok2 = coalesce(side = 2, false), state = 'waiting', settled = false, confirmed_at = null, note = null, rev = rev + 1,
+      commission = null, commission_from = null, commission_basis = null where id = d.id returning * into d;
+    perform public._de_log(d, side, 'corrected', public._de_terms(d), reason);
+    if before.commission is not null then  -- it was worked out for the earlier version
+      perform public._de_log(d, null, 'commission', null, 'Cleared by the correction');
+    end if;
+  end if;
+  return jsonb_build_object('ok', true, 'id', d.id, 'no', d.no);
+end;
+$$;
+
+-- One of the two: confirm (it is right), wrong (it isn't, and why) or cancel (their own record, before both confirmed).
+create or replace function public.deal_answer(target uuid, seen_rev integer, decision text, reason text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public._in_me();
+  d public.deals;
+  side smallint;
+  agreed boolean;
+  words text := public._co_line(reason);
+begin
+  if me is null then
+    return public._in_off('Deal records');
+  end if;
+  select * into d from public.deals where id = target for update;
+  if d.member1 = me then side := 1; agreed := d.ok1; elsif d.member2 = me then side := 2; agreed := d.ok2; end if;
+  if side is null then
+    return public._pt_err('not_found', 'This deal isn''t there any more.');
+  elsif d.rev is distinct from seen_rev then
+    return public._pt_err('changed', 'This deal changed while you were looking. Check the new version first.');
+  elsif d.state = 'cancelled' then
+    return public._pt_err('cancelled', 'This record was cancelled.');
+  elsif d.state = 'confirmed' then
+    return public._pt_err('confirmed', 'This deal is confirmed. Please ask the club to correct it.');
+  end if;
+
+  if decision = 'confirm' then
+    if agreed then return public._pt_err('nothing', 'You have confirmed it already. The other member hasn''t.'); end if;
+    if side = 1 then d.ok1 := true; else d.ok2 := true; end if;
+    update public.deals set ok1 = d.ok1, ok2 = d.ok2, note = null, rev = rev + 1, state = case when d.ok1 and d.ok2 then 'confirmed' else 'waiting' end,
+      confirmed_at = case when d.ok1 and d.ok2 then now() end where id = d.id returning * into d;
+    perform public._de_log(d, side, 'confirmed', null, null);
+    return jsonb_build_object('ok', true, 'state', d.state);
+  end if;
+  if decision = 'wrong' then
+    if words is null or char_length(words) not between 3 and 200 then
+      return public._pt_err('bad_reason', 'Say what is wrong. The other member and the club can read it (3 to 200 characters).');
+    end if;
+    update public.deals set ok1 = ok1 and side <> 1, ok2 = ok2 and side <> 2, state = 'wrong', note = words, rev = rev + 1 where id = d.id returning * into d;
+    perform public._de_log(d, side, 'wrong', null, words);
+    return jsonb_build_object('ok', true, 'state', d.state);
+  end if;
+  if decision = 'cancel' and d.created_side = side then
+    update public.deals set state = 'cancelled', note = words, rev = rev + 1 where id = d.id returning * into d;
+    perform public._de_log(d, side, 'cancelled', null, words);
+    return jsonb_build_object('ok', true, 'state', d.state);
+  end if;
+  return public._pt_err('nothing', 'There is nothing to do for this deal now.');
+end;
+$$;
+
+create or replace function public.deals_mine() returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public._in_me();
+begin
+  if me is null then
+    return public._in_off('Deal records');
+  end if;
+  return jsonb_build_object('ok', true, 'can_record', public.has_perm('deals.use'), 'today', public._rw_today(), 'currencies', public._de_currencies(),
+    -- Those a deal can be recorded with.
+    'pairs', (select coalesce(jsonb_agg(jsonb_build_object('introduction_id', i.id, 'other', p.name, 'since', (i.met_at at time zone 'Asia/Singapore')::date) order by lower(p.name), i.met_at), '[]'::jsonb)
+      from public.introduction_sides mine join public.introductions i on i.id = mine.introduction_id join public.introduction_sides ot on ot.introduction_id = i.id and ot.n = 3 - mine.n
+        join public.profiles p on p.id = ot.member_id where mine.member_id = me and i.met_at is not null),
+    'deals', (select coalesce(jsonb_agg(public._de_view(d, case when d.member1 = me then 1 else 2 end::smallint)
+        order by d.state <> 'waiting' and d.state <> 'wrong', d.day desc, d.no desc), '[]'::jsonb)
+      from (select * from public.deals where me in (member1, member2) order by state not in ('waiting', 'wrong'), day desc, no desc limit 200) d));
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Deals: for staff with deals.manage. Works while the feature is off.
+-- ---------------------------------------------------------------------------
+-- Every deal with a day in the range (empty: all), and what they add up to, each currency by itself.
+create or replace function public.deals_all(from_day date default null, to_day date default null) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if public._in_me() is null or not public.has_perm('deals.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to see deals.');
+  end if;
+  return jsonb_build_object('ok', true, 'today', public._rw_today(), 'currencies', public._de_currencies(),
+    'totals', (select coalesce(jsonb_agg(jsonb_build_object('currency', t.currency, 'confirmed', public._de_text(t.confirmed, t.currency),
+        'to_invoice', public._de_text(t.to_invoice, t.currency), 'invoiced', public._de_text(t.invoiced, t.currency)) order by c.sort, t.currency), '[]'::jsonb)
+      from (select currency, coalesce(sum(amount) filter (where state = 'confirmed'), 0) as confirmed,
+              coalesce(sum(commission) filter (where invoiced_on is null), 0) as to_invoice, coalesce(sum(commission) filter (where invoiced_on is not null), 0) as invoiced
+            from public.deals where (from_day is null or day >= from_day) and (to_day is null or day <= to_day) and state <> 'cancelled' group by currency) t
+        join public.deal_currencies c on c.code = t.currency),
+    'deals', (select coalesce(jsonb_agg(public._de_terms(d) || jsonb_build_object(
+        'id', d.id, 'no', d.no, 'rev', d.rev, 'introduction_id', d.introduction_id, 'state', d.state, 'settled', d.settled, 'note', d.note,
+        'names', jsonb_build_array(d.name1, d.name2), 'cards', jsonb_build_array(d.card1, d.card2), 'here', jsonb_build_array(d.member1 is not null, d.member2 is not null),
+        'ok', jsonb_build_array(d.ok1, d.ok2), 'own', auth.uid() in (d.member1, d.member2), 'confirmed_at', d.confirmed_at,
+        'commission', public._de_text(d.commission, d.currency), 'commission_from', d.commission_from, 'commission_basis', d.commission_basis,
+        'invoice_no', d.invoice_no, 'invoiced_on', d.invoiced_on,
+        'introduced_by', case i.kind when 'asked' then null else coalesce(public._pt_label(i.starter_id), 'Deleted account') end, 'kind', i.kind,
+        'introduced_on', (i.met_at at time zone 'Asia/Singapore')::date,
+        'history', (select jsonb_agg(jsonb_build_object('at', h.at, 'by', case h.side when 1 then d.name1 when 2 then d.name2 else coalesce(h.by_email, 'The club') end,
+                      'action', h.action, 'note', h.note, 'terms', h.terms) order by h.id) from public.deal_changes h where h.deal_id = d.id))
+        order by d.day desc, d.no desc), '[]'::jsonb)
+      from (select * from public.deals where (from_day is null or day >= from_day) and (to_day is null or day <= to_day) order by day desc, no desc limit 5000) d
+        join public.introductions i on i.id = d.introduction_id));
+end;
+$$;
+
+-- action: settle (confirm for the club, when a member can't or doesn't answer; with a reason), commission (amount, from 1 or 2,
+-- basis; an empty amount: not decided), invoiced (invoice_no, day), not_invoiced and cancel (each with a reason).
+create or replace function public.deal_manage(target uuid, seen_rev integer, action text, content jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public._in_me();
+  d public.deals;
+  words text := public._co_line(content ->> 'reason');
+  basis text := public._co_line(content ->> 'basis');
+  no_text text := public._co_line(content ->> 'invoice_no');
+  payer smallint := case content ->> 'from' when '1' then 1 when '2' then 2 end;
+  money record; dated record;
+begin
+  if me is null or not public.has_perm('deals.manage') then
+    return public._pt_err('not_admin', 'You don''t have permission to work with deals.');
+  end if;
+  select * into d from public.deals where id = target for update;
+  if d.id is null then
+    return public._pt_err('not_found', 'This deal isn''t there any more.');
+  elsif d.rev is distinct from seen_rev then
+    return public._pt_err('changed', 'This deal changed while you were looking. Check the new version first.');
+  elsif me in (d.member1, d.member2) and not public.is_super_admin() then
+    return public._pt_err('own_deal', 'This deal is yours, so someone else must do this for the club.');
+  elsif action in ('settle', 'not_invoiced', 'cancel') and (words is null or char_length(words) not between 3 and 200) then
+    return public._pt_err('bad_reason', 'Say why (3 to 200 characters).');
+  end if;
+
+  if action = 'settle' and d.state in ('waiting', 'wrong') then
+    update public.deals set state = 'confirmed', settled = true, confirmed_at = now(), note = words, rev = rev + 1 where id = d.id returning * into d;
+    perform public._de_log(d, null, 'settled', null, words);
+  elsif action = 'cancel' and d.state <> 'cancelled' and d.invoiced_on is null then
+    update public.deals set state = 'cancelled', settled = false, confirmed_at = null, note = words, rev = rev + 1,
+      commission = null, commission_from = null, commission_basis = null where id = d.id returning * into d;
+    perform public._de_log(d, null, 'cancelled', null, words);
+  elsif action = 'commission' and d.state = 'confirmed' and d.invoiced_on is null then
+    if char_length(basis) > 200 then return public._pt_err('not_valid', 'Keep the note to 200 characters.'); end if;
+    if public._co_line(content ->> 'amount') is null then
+      update public.deals set commission = null, commission_from = null, commission_basis = null, rev = rev + 1 where id = d.id returning * into d;
+    else
+      select * into money from public._de_amount(content ->> 'amount', d.currency);
+      if money.problem is not null then return public._pt_err('not_valid', money.problem);
+      elsif money.n > d.amount then return public._pt_err('not_valid', 'The commission is more than the deal. Check the amount.');
+      elsif money.n > 0 and payer is null then return public._pt_err('not_valid', 'Say who the club invoices.');
+      end if;
+      update public.deals set commission = money.n, commission_from = case when money.n > 0 then payer end, commission_basis = basis, rev = rev + 1 where id = d.id returning * into d;
+    end if;
+    perform public._de_log(d, null, 'commission', jsonb_strip_nulls(jsonb_build_object('amount', public._de_text(d.commission, d.currency), 'currency', d.currency,
+      'from', case d.commission_from when 1 then d.name1 when 2 then d.name2 end)), basis);
+  elsif action = 'invoiced' and d.commission > 0 and d.invoiced_on is null then
+    if char_length(no_text) > 40 then return public._pt_err('not_valid', 'Keep the invoice number to 40 characters.'); end if;
+    select * into dated from public._de_day(coalesce(nullif(btrim(content ->> 'day'), ''), public._rw_today()::text));
+    if dated.problem is not null then return public._pt_err('not_valid', dated.problem);
+    elsif dated.d < d.day then return public._pt_err('not_valid', 'The invoice can''t be from before the deal.');
+    end if;
+    update public.deals set invoice_no = no_text, invoiced_on = dated.d, rev = rev + 1 where id = d.id returning * into d;
+    perform public._de_log(d, null, 'invoiced', jsonb_strip_nulls(jsonb_build_object('invoice_no', no_text, 'day', dated.d)), null);
+  elsif action = 'not_invoiced' and d.invoiced_on is not null then
+    update public.deals set invoice_no = null, invoiced_on = null, rev = rev + 1 where id = d.id returning * into d;
+    perform public._de_log(d, null, 'not_invoiced', null, words);
+  else
+    return public._pt_err('nothing', case when d.invoiced_on is not null then 'It is marked as invoiced. Take that back first.' else 'There is nothing to do for this deal now.' end);
+  end if;
+  return jsonb_build_object('ok', true, 'state', d.state);
+end;
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'public._in_me()', 'public._in_off(text)', 'public._in_state(public.introductions)', 'public._in_contact(jsonb)', 'public._in_tells(text)', 'public._in_who(jsonb)',
+    'public._de_text(numeric, text)', 'public._de_amount(text, text)', 'public._de_day(text)', 'public._de_terms(public.deals)',
+    'public._de_log(public.deals, smallint, text, jsonb, text)', 'public._de_currencies()', 'public._de_view(public.deals, smallint)'] loop
+    execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
+  end loop;
+  foreach f in array array[
+    'public.introduction_start(jsonb, jsonb, text, jsonb, uuid)', 'public.introduction_accept(uuid, jsonb)', 'public.introduction_close(uuid, text)',
+    'public.introduction_thank(uuid, text)', 'public.introductions_me()', 'public.introductions_mine()', 'public.introductions_all(text)',
+    'public.deal_save(uuid, uuid, integer, jsonb, uuid)', 'public.deal_answer(uuid, integer, text, text)', 'public.deals_mine()',
+    'public.deals_all(date, date)', 'public.deal_manage(uuid, integer, text, jsonb)'] loop
+    execute format('revoke all on function %s from public, anon, service_role', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+end $$;
+
+-- Make the Supabase API see the new functions at once.
+notify pgrst, 'reload schema';

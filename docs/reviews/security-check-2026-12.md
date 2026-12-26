@@ -9,6 +9,10 @@ Nothing live was changed. Live checks were read-only queries, or queries run as 
 (`set local role`) that only read. Fixes are in `supabase/migrations/011_security_hardening.sql`,
 tested on a local copy of the database with `supabase/tests/run_security_tests.sh` (44 checks).
 
+**Since then (25 December 2026):** the findings below stay as written on 19 December. The fixes for M2, L1 and L2 are in the code (011, 016); whether they are
+live isn't confirmed. One more gap was found next to L2: the phone app never asks for the new password. When the open points are done: H1 stages 1
+and 8, M1 and L3 stage 10, L4 stage 11 of the [roadmap](../roadmap.md).
+
 ## Summary
 
 | # | Level | Finding | Fix |
@@ -28,7 +32,7 @@ tested on a local copy of the database with `supabase/tests/run_security_tests.s
   rows, 0 admin-log rows. A visitor who is not logged in sees only the WhatsApp number.
 - Every admin function refuses members (`points_admin_*`, `set_member_*`, `admin_*`; for example
   `points_admin_accounts()` run as a member: "Only admins can see all balances").
-- A member cannot raise their own role, status, tier or type: they may only update `name` and `phone`.
+- A member cannot raise their own role, status, tier or type: they may only update `name` and `phone` (from database step 016: only `phone`).
 - Point transfers: codes are one-time, 32 random characters, stored only as a SHA-256 fingerprint;
   rows are locked in a fixed order, so the same points can't be spent twice; the PIN locks for
   15 minutes after 5 wrong tries; setting a PIN needs the login password; history can't be edited or
@@ -82,6 +86,9 @@ they are paying.
 **Fix (011):** a check on names that refuses invisible and text-direction characters and the words
 "Earth Card"; the Register form gives the same message. All 7 current names pass.
 
+**Closed (016):** `supabase/migrations/016_member_card.sql` stops members changing their registered name after joining.
+It takes effect once 016 is run on the live project.
+
 ### L1. Rights wider than the site needs (Low)
 
 Today's row rules block all of these, so none is open now. Each is one future mistake away from a hole.
@@ -96,7 +103,7 @@ Today's row rules block all of these, so none is open now. Each is one future mi
 **Proof:** `information_schema.role_table_grants`, `has_column_privilege`, and the advisor results.
 
 **Fix (011):** takes those rights away, and adds a second lock on `profiles`: a request made straight
-from the website may only change name and phone, even if an UPDATE right is granted by mistake later.
+from the website may only change name and phone, even if an UPDATE right is granted by mistake later (016: phone only).
 Admin buttons and the Edge Function still work (tested). `rls_auto_enable()` is Supabase's own helper
 and is left alone; called over the API it does nothing.
 

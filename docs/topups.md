@@ -5,11 +5,11 @@ Database step `supabase/migrations/013_super_admin_topups.sql`. Tests: `supabase
 How QR transfers work: [points-transfers.md](points-transfers.md).
 
 ## Roles
-- **Super Admin (SA):** one account. Only the SA creates points. Set only in the Supabase SQL Editor:
-  `update public.profiles set is_super_admin = true where member_no = 1;`
-  The website, the phone app and the password-reset Edge Function can't set or clear it, and only one SA can exist.
+- **Super Admin (SA):** only an SA creates points. Since database step 014 there can be **more than one**, and the **Developer** (the owner) can do
+  everything an SA can ([roles-permissions.md](roles-permissions.md)). Set only in the Supabase SQL Editor, at go-live with
+  `supabase/go-live/2_roles_ids_points.sql`. The website, the phone app and the password-reset Edge Function can't set or clear it.
   Admins can't reject the SA, remove the SA's admin access or reset the SA's password.
-- **Admin:** tops up members from their **top-up stock**, which only the SA gives.
+- **Admin:** tops up members from their **top-up stock**, which only an SA gives.
 - **Member:** as before.
 
 ## Balances
@@ -33,22 +33,27 @@ admin's stock), so removing points can't fill an admin's stock from other member
 (they are deleted) and take stock back from an admin. An admin holding stock can't lose admin access or be deleted
 until the SA takes it back.
 
+## Reasons
+From database step 019, giving points to a member needs a reason from the club's list, by QR too. Taking points back, and stock for an admin, still need
+typed words. See [club-rewards.md](club-rewards.md#giving-points).
+
 ## One balance
 Members have one points figure: their **points balance**. Points come only from top-ups (and transfers between
 members). From database step 015 an element (金 Gold, 木 Wood, 水 Water, 火 Fire, 土 Earth) is the membership tier and
 **adds no points**: approving a member or changing their element changes no balance and uses no stock, and the
 "points for each element" setting is gone. Nobody changes their own element.
-(From 013 to 015 an element's points went into the balance once; live, nobody received any, because the go-live
-gave the two Super Admins none and no other member was approved in that time.)
+(From 013 to 015 an element's points went into the balance once. Whether anybody received any live isn't confirmed: see
+[Check what is live](roadmap.md#check-what-is-live).)
 
 ## Settings
-Only the SA changes point limits or switches transfers back on. Any admin can switch transfers off in an emergency.
+Who may change point limits follows the permission `points.limits` ("Change points limits"): Super Admins, unless somebody ticks it for admins. Switching transfers back on needs it too. Any admin with
+"Pause all transfers" can switch transfers off in an emergency.
 
 ## Record and balance check
 Every movement is one line in `point_ledger`: who gave (`actor_id`), to whom, how much, which balance
 (`account`: `points` or `stock`), when, and the QR code. Lines can't be edited or deleted. Admins can read every line,
 including the SA's. The balance check (`points_admin_audit`) proves:
-points created by the SA, less deleted = all balances + all stock + points held in open Send codes,
+points created by the SA, less deleted = all balances + all stock + points held in open Send codes + points used up for rewards and offers (step 019),
 and each balance and each stock equals its own history.
 
 ## Security check (December 2026)
@@ -61,20 +66,26 @@ and each balance and each stock equals its own history.
 | Forged or reused QR | Protected | Same: 32 random characters, only a fingerprint stored, one use, short expiry |
 | Double tap, two phones at once | Protected | Same one-time keys and row locks; 8 top-ups at once from one stock: exactly one goes through |
 | PIN guessing | 5 wrong tries lock for 15 minutes | Same |
-| Any admin changes limits | Yes | SA only |
+| Any admin changes limits | Yes | By permission, SA only at first |
 | Old test admin accounts | Could create points | Can't create points; still worth removing |
-| Members paying money for top-ups | n/a | Points paid for with money may count as e-money under Bank Negara rules; a lawyer should check before that starts |
+| Members paying money for top-ups | n/a | Points paid for with money may count as e-money under Bank Negara rules; a lawyer should check before that starts ([roadmap](roadmap.md#things-with-waiting-time)) |
 
 ## Going live (owner's decision)
+**Which of these steps are live isn't confirmed.** Check first: [roadmap.md, Check what is live](roadmap.md#check-what-is-live).
+
 Roles and permissions (`docs/roles-permissions.md`) go live in the same release.
 1. Run `supabase/migrations/013_super_admin_topups.sql` once in the SQL Editor (safe to run again; 009 refuses to run after it).
 2. Run `supabase/migrations/014_roles_permissions.sql` (roles, permissions, Earth Card ID 0, the five elements).
-3. Optional, can't be undone: `supabase/go-live/1_backup_and_remove_test_accounts.sql` keeps only Earth Card ID No.
+3. **Deletes accounts.** Optional, can't be undone, and not to be run once real members have joined: `supabase/go-live/1_backup_and_remove_test_accounts.sql` keeps only Earth Card ID No.
    00000001 and 00000004 and removes every other account, after copying them to the private schema `backup_2026_12_19`.
 4. Run `supabase/go-live/2_roles_ids_points.sql`: 00000001 becomes the Developer (ID 00000000), 00000004 a Super Admin
-   (ID 00000001), and each other approved member's membership type points go into their balance once. Super Admins have
-   no element and get no membership points. Safe to run again.
+   (ID 00000001), and each other approved member's membership type points go into their balance once, but only if
+   015 hasn't been run yet (after 015 it adds nothing). Super Admins have no element and get no membership points. Safe to run again.
    Steps 2 to 4 are rehearsed by `supabase/tests/test_golive.sh` on a local copy shaped like the live project.
 5. Deploy the Edge Function `admin-reset-password` (it now checks the "Reset a member's password" permission).
 6. Merge the website change. Each Super Admin sets a points PIN in the phone app (needed for every top-up).
 7. Build the phone app on your computer (`cd mobile && flutter analyze && flutter test`).
+8. Later database steps, in order: `supabase/migrations/015_elements_as_tier.sql`, then `supabase/go-live/3_remove_sample_promos.sql` (removes the
+   three sample promo codes), then `supabase/migrations/016_member_card.sql` (display name and card design, see `docs/roles-permissions.md`). Run 016
+   before shipping an app version that uses them. Then `supabase/migrations/017_feature_switches.sql` ([feature-switches.md](feature-switches.md)),
+   `018_member_companies.sql` ([member-companies.md](member-companies.md)) and `019_club_rewards.sql` ([club-rewards.md](club-rewards.md)).

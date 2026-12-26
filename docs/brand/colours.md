@@ -90,4 +90,7 @@ Any new picture about an element takes its colours from this row. Images: `src/a
 - Home banner sky: `src/assets/sky-phone.webp`, `src/assets/sky-wide.webp`
 - News logo (chosen: Three Blessings): `src/assets/news-logo.svg`
 - News logo ideas: `docs/brand/news-logo-ideas/` (made by `make_logos.py`, which uses these values)
+- App logo and icon (chosen: Earth and heart anchor): `docs/design/app-redesign/logo-4.svg`. Pictures made from it:
+  `mobile/assets/logo.png` (in the app) and `mobile/assets/icon/` (the Android and iPhone icons)
 - Element coins: `src/assets/elements/gold.webp`, `wood.webp`, `water.webp`, `fire.webp`, `earth.webp`
+  (the phone app has its own copy in `mobile/assets/elements/`)

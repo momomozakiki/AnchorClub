@@ -1,9 +1,4 @@
-import 'dart:async';
-
-import 'package:anchorclub_mobile/main.dart';
-import 'package:anchorclub_mobile/src/app_scope.dart';
 import 'package:anchorclub_mobile/src/code_view.dart';
-import 'package:anchorclub_mobile/src/points_api.dart';
 import 'package:anchorclub_mobile/src/screens/admin_screen.dart';
 import 'package:anchorclub_mobile/src/screens/confirm_screen.dart';
 import 'package:anchorclub_mobile/src/screens/history_screen.dart';
@@ -14,34 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_api.dart';
-
-class FakeAuth implements AuthGate {
-  final _ctrl = StreamController<bool>.broadcast();
-  bool _in = false;
-
-  @override
-  bool get signedIn => _in;
-
-  @override
-  Stream<bool> get changes => _ctrl.stream;
-
-  @override
-  Future<String?> signIn(String email, String password) async {
-    if (password != 'secret') return 'Invalid login credentials';
-    _in = true;
-    _ctrl.add(true);
-    return null;
-  }
-
-  @override
-  Future<void> signOut() async {
-    _in = false;
-    _ctrl.add(false);
-  }
-}
-
-Widget wrap(PointsApi api, Widget child) =>
-    AppScope(api: api, child: MaterialApp(home: child));
+import 'harness.dart';
 
 const code = 'ACPT1.abcdefghijklmnopqrstuvwxyz012345';
 
@@ -49,7 +17,7 @@ void main() {
   testWidgets('login, then home shows balance and ID', (tester) async {
     final api = FakePointsApi();
     final auth = FakeAuth();
-    await tester.pumpWidget(AnchorClubApp(api: api, auth: auth));
+    await tester.pumpWidget(app(api, auth: auth));
     await tester.enterText(find.byKey(const Key('email')), 'alice@example.com');
     await tester.enterText(find.byKey(const Key('password')), 'wrong');
     await tester.tap(find.text('Log in'));
@@ -60,11 +28,12 @@ void main() {
     await tester.tap(find.text('Log in'));
     await tester.pumpAndSettle();
     expect(find.text('1,000 points'), findsOneWidget);
-    expect(find.text('[ Earth Card ID No. 00000007 ]'), findsOneWidget);
-    expect(find.byKey(const Key('admin')), findsNothing);
+    expect(find.text('Earth Card ID No. 00000007'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Log out'));
-    await tester.pumpAndSettle();
+    await tapKey(tester, 'bar-me');
+    expect(find.byKey(const Key('admin')), findsNothing);
+    await tapKey(tester, 'log-out');
+    await tapKey(tester, 'log-out-yes');
     expect(find.text('Log in'), findsOneWidget);
   });
 
@@ -74,12 +43,16 @@ void main() {
       ..isAdmin = true;
     final auth = FakeAuth();
     await auth.signIn('a', 'secret');
-    await tester.pumpWidget(AnchorClubApp(api: api, auth: auth));
+    await tester.pumpWidget(app(api, auth: auth));
     await tester.pumpAndSettle();
-    final send = tester.widget<OutlinedButton>(
-        find.ancestor(of: find.text('Send: make a code to give'), matching: find.byType(OutlinedButton)));
-    expect(send.onPressed, isNull);
-    expect(find.byKey(const Key('admin')), findsOneWidget);
+    await tapKey(tester, 'send');
+    expect(find.text('Set your points PIN first'), findsOneWidget);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SendScreen), findsNothing);
+    await tapKey(tester, 'bar-me');
+    await tapKey(tester, 'admin');
+    expect(find.byType(AdminScreen), findsOneWidget);
   });
 
   testWidgets('Receive shows a one-time QR, then "Done" once paid', (tester) async {
@@ -141,13 +114,16 @@ void main() {
     final api = FakePointsApi()
       ..scanned = {'ok': true, 'action': 'collect', 'amount': 50, 'other': 'Bob', 'needs_pin': false};
     late void Function(String) feed;
-    await tester.pumpWidget(wrap(api, ScanScreen(scanner: (onCode) {
+    await tester.pumpWidget(app(api, scanner: (onCode) {
       feed = onCode;
-      return const SizedBox.expand();
-    })));
+      return const FakeCamera();
+    }));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'bar-scan');
+    expect(find.byType(ScanScreen), findsOneWidget);
     feed('https://phishing.example/login');
     await tester.pump();
-    expect(find.text('That isn\'t an AnchorClub points code.'), findsOneWidget);
+    expect(find.text('That isn\'t an AnchorClub code.'), findsOneWidget);
     expect(api.calls, isEmpty);
 
     feed(code);
@@ -290,15 +266,15 @@ void main() {
     expect(find.text('Top-up stock: 50,000 points'), findsOneWidget);
   });
 
-  testWidgets('Home shows an admin their stock and the stock button', (tester) async {
+  testWidgets('Home shows an admin their stock, and Top up has the stock button', (tester) async {
     final api = FakePointsApi()
       ..isAdmin = true
       ..stock = 2500;
-    final auth = FakeAuth();
-    await auth.signIn('a', 'secret');
-    await tester.pumpWidget(AnchorClubApp(api: api, auth: auth));
+    await tester.pumpWidget(app(api));
     await tester.pumpAndSettle();
     expect(find.text('Top-up stock: 2,500 points'), findsOneWidget);
-    expect(find.byKey(const Key('ask-stock')), findsOneWidget);
+    await tapKey(tester, 'bar-topUp');
+    await tapKey(tester, 'ask-stock');
+    expect(find.text('Top-up stock to ask for'), findsOneWidget);
   });
 }

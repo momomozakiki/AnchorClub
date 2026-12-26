@@ -16,3 +16,17 @@ String? parsePointsQr(String? raw) {
   if (!_token.hasMatch(token)) return null;
   return text;
 }
+
+/// A reward's code for the counter is `ACRW1.` and the 8 characters printed under it.
+const String _rewardPrefix = 'ACRW1.';
+final RegExp _rewardCode = RegExp(r'^[2-9A-HJKMNP-Z]{8}$');
+
+String rewardQr(String code) => '$_rewardPrefix$code';
+
+/// The 8 characters when [raw] is a reward's code, else null.
+String? parseRewardQr(String? raw) {
+  final text = raw?.trim() ?? '';
+  if (!text.startsWith(_rewardPrefix)) return null;
+  final code = text.substring(_rewardPrefix.length);
+  return _rewardCode.hasMatch(code) ? code : null;
+}

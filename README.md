@@ -2,17 +2,19 @@
 
 > **Going live?** [Go-live cost and handover plan](https://claude.ai/artifact/FfcTho1N58btnxR3YK3VVR) (private: only the repository owner can open it). Costs, domain options and a handover checklist.
 
-Clients register → their details go into a real Postgres database → you get a WhatsApp message →
+> **What comes next?** [Roadmap](docs/roadmap.md): every stage in order. [Google Play and all costs](docs/google-play/README.md).
+
+Clients register → their details go into a real Postgres database → you get a WhatsApp message (once it is set up, see 2b) →
 each client sees only the promo codes for their element (金 Gold, 木 Wood, 水 Water, 火 Fire or 土 Earth), which is their
 membership tier. There's also an admin page for searching clients, changing elements, managing promos and exporting a CSV.
 
-**Total cost: $0.** No server to rent or maintain.
+**Cost of this test set-up: $0.** No server to rent or maintain. What the finished app costs: [all costs](docs/google-play/3-all-costs.md).
 
 | Piece | Service (free tier) | Job |
 |---|---|---|
 | Website | GitHub Pages (or Cloudflare Pages / Netlify) | Serves the static React site |
 | Database + login | Supabase (Postgres + Auth) | Stores clients/promos, hashes passwords, **enforces the promo-by-element rules** |
-| WhatsApp alert | Formspree + its WhatsApp plugin | Forwards each new registration to your phone |
+| WhatsApp alert | Formspree + its WhatsApp plugin | Forwards each new registration to your phone. **Off until** `VITE_FORMSPREE_FORM_ID` is filled in; it is empty in `.env.production` today |
 | WhatsApp chat | WhatsApp click-to-chat link (`wa.me`) | The Join button also opens WhatsApp with the member's details pre-filled; they tap Send. Admins change the number on the Admin page (stored in `site_settings`) |
 
 Stack: React + TypeScript + Tailwind CSS (Vite). Rules live in `supabase/schema.sql` as Postgres Row Level Security.
@@ -138,7 +140,11 @@ membership types; members who already exist are numbered in the order they joine
 `013_super_admin_topups.sql` for the Super Admin and top-ups (see `docs/topups.md`), then `014_roles_permissions.sql` for
 roles, permissions, Earth Card ID 0 and the five elements (see `docs/roles-permissions.md`), then the go-live steps in `supabase/go-live/`,
 then `015_elements_as_tier.sql` (the element is the membership tier, promo codes by element) and go-live step
-`3_remove_sample_promos.sql`.
+`3_remove_sample_promos.sql`, then `016_member_card.sql` for the display name and card design members choose in the phone app
+(see `docs/roles-permissions.md`), then `017_feature_switches.sql` for the on/off switches (see `docs/feature-switches.md`), then `018_member_companies.sql`
+for member companies and their services (see `docs/member-companies.md`), then `019_club_rewards.sql` for rewards, partner offers and reasons for giving points
+(see `docs/club-rewards.md`), then `020_introductions_deals.sql` for introductions and deal records (see `docs/introductions-deals.md`). The order, the checks
+and the way back of 017 to 020: `docs/go-live-features.md`.
 
 ## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`
@@ -163,12 +169,36 @@ Visitors who aren't logged in and members waiting for approval don't see the new
 
 Rule tests on a throwaway local database (never the live project): `supabase/tests/run_news_tests.sh`.
 
+## Member companies
+Members list their companies and services under **Companies**, staff check them there, and other members search by profession,
+service or name and contact the company directly. It has its own switch. What members see, who decides, and why:
+[docs/member-companies.md](docs/member-companies.md). It needs `018_member_companies.sql`; without it the menu doesn't show it.
+
+## Club rewards and partner offers
+Members swap points for a reward or an offer, and staff or the partner confirm the code: [docs/club-rewards.md](docs/club-rewards.md). It needs
+`019_club_rewards.sql`; without it the menu doesn't show it.
+
+## Introductions and deal records
+Members and staff bring two members together, both say yes before they see how to reach each other, and a deal that follows can be recorded and confirmed.
+The club joins no contract and collects no money: [docs/introductions-deals.md](docs/introductions-deals.md). It needs `020_introductions_deals.sql`;
+without it the menu doesn't show it.
+
+## Logging out
+**Log out** ends the login on this browser only, so the phone app stays logged in. **Profile → Log out everywhere** ends every
+login of the member, for example after losing a phone (a page already open can work on until its login token runs out, 1 hour by default).
+
 ## Colours and logos
 All logos and page pictures follow one colour theme, written down in [docs/brand/colours.md](docs/brand/colours.md).
 The News logo is `src/assets/news-logo.svg` (Three Blessings: Love, Peace and Joy around the Earth); the other
 ideas and the script that drew them are in `docs/brand/news-logo-ideas/`.
 The website's icon (browser tab, phone home screen) is the phone app's logo, Earth and heart anchor: `public/anchorclub-icon.svg`
 and the PNG sizes beside it. When it changes, give the files new names, or browsers go on showing the old one.
+
+## Chat (planned, not built)
+A group chat for members is planned, with chats and files kept on each person's phone. Agents and developers: read
+[docs/chat.md](docs/chat.md) first for the decisions, rules, data, flows, voice messages and security.
+When each part is built: [docs/roadmap.md](docs/roadmap.md).
+[docs/chat/](docs/chat/README.md) has the decisions, checks, test programs, weak points and sources behind it.
 
 ## Point transfers (phone app)
 Members can move points to each other by QR code in the Flutter phone app in `mobile/`.

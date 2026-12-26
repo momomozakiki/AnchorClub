@@ -1,7 +1,7 @@
 name: anchorclub_mobile
-description: "A new Flutter project."
+description: "AnchorClub phone app: points, News and offers for members."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.7.0+8
 
 environment:
   sdk: ^3.14.3
@@ -13,11 +13,28 @@ dependencies:
   mobile_scanner: ^7.5.1
   qr_flutter: ^4.1.0
   supabase_flutter: ^2.18.5
+  url_launcher: ^6.3.3
 
 dev_dependencies:
+  flutter_launcher_icons: ^0.14.4
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/logo.png
+    - assets/elements/
+
+# App icons. After changing a picture in assets/icon, run: dart run flutter_launcher_icons
+# Then undo its change to ios/Runner.xcodeproj/project.pbxproj: version 0.14.4 writes "AppIcon" over a setting that is yes/no.
+# The foreground is already drawn inside Android's safe circle (66 of 108), so it needs no inset.
+flutter_launcher_icons:
+  image_path: assets/icon/icon.png
+  android: true
+  adaptive_icon_background: assets/icon/icon-background.png
+  adaptive_icon_foreground: assets/icon/icon-foreground.png
+  adaptive_icon_foreground_inset: 0
+  ios: true
+  remove_alpha_ios: true
