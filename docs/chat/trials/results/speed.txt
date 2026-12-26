@@ -1,0 +1,10 @@
+messages remembered: 1000000, waiting: 2000
+one remembered message: 229 bytes with its indexes
+push, 1 at once: middle 0.8 ms, slowest 5% 1.0 ms
+push, 20 at once: middle 4.3 ms, slowest 5% 11.7 ms
+pull_100_of_2000, 1 at once: middle 1.8 ms, slowest 5% 1.9 ms
+pull_100_of_2000, 20 at once: middle 9.0 ms, slowest 5% 14.9 ms
+pull_nothing_new, 1 at once: middle 0.4 ms, slowest 5% 0.5 ms
+pull_nothing_new, 20 at once: middle 1.9 ms, slowest 5% 3.6 ms
+ack, 1 at once: middle 0.2 ms, slowest 5% 0.3 ms
+ack, 20 at once: middle 0.9 ms, slowest 5% 1.6 ms

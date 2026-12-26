@@ -1,7 +1,11 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { config } from '../config'
 import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import type { FeatureSwitch } from '../domain/features'
 import { defaultPermissions, PERMISSION_KEYS, roleOf, type PermissionGrid, type PermissionKey } from '../domain/permissions'
+import { supabaseCompanies } from './supabaseCompanies'
+import { supabaseIntroductions } from './supabaseIntroductions'
+import { askPoints, supabaseRewards } from './supabaseRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 // Row shapes as stored in Postgres (snake_case) -> app shapes (camelCase).
@@ -35,12 +39,16 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
   return res.data as T
 }
 
+const STEP_017 = 'Database update needed: run supabase/migrations/017_feature_switches.sql in the Supabase SQL Editor.'
 const STEP_014 = 'Database update needed: run supabase/migrations/014_roles_permissions.sql in the Supabase SQL Editor.'
 const STEP_012 = 'Database update needed: run supabase/migrations/012_nationality.sql in the Supabase SQL Editor.'
 const STEP_008 = 'Database update needed: run supabase/migrations/008_earth_card_and_membership.sql in the Supabase SQL Editor.'
 
 export function makeSupabaseBackend(): Backend {
   const sb = createClient(config.supabaseUrl!, config.supabaseAnonKey!)
+
+  // Ends the login in this browser only. Without a scope, Supabase also ends the member's login in the phone app.
+  const endLogin = () => sb.auth.signOut({ scope: 'local' })
 
   async function profileFor(userId: string) {
     return toProfile(check(await sb.from('profiles').select('*').eq('id', userId).single()) as ProfileRow)
@@ -54,7 +62,7 @@ export function makeSupabaseBackend(): Backend {
     return { ...p, permissions: keys.filter((k): k is PermissionKey => (PERMISSION_KEYS as string[]).includes(k)) }
   }
 
-  // The permission functions answer { ok, message, ... } and never raise.
+  // The permission and feature functions answer { ok, message, ... } and never raise.
   async function permissionsCall(fn: string, args?: Record<string, unknown>) {
     const res = await sb.rpc(fn, args)
     if (res.error?.code === 'PGRST202') return null
@@ -63,24 +71,24 @@ export function makeSupabaseBackend(): Backend {
     return r
   }
 
-  // The points functions answer { ok, error, message, ... } and never raise, so a refusal comes back as data.
   async function pointsCall(fn: string, args: Record<string, unknown>) {
-    const res = await sb.rpc(fn, args)
+    const r = await askPoints(sb, fn, args)
     // Function missing (or the old 4-argument version): database step 013 hasn't been run yet.
-    if (res.error?.code === 'PGRST202') throw new Error(MSG.topupNotSetUp)
-    const r = check(res) as { ok?: boolean; message?: string; [k: string]: unknown }
-    if (!r?.ok) throw new Error(r?.message ?? 'Something went wrong. Please try again.')
+    if (!r) throw new Error(MSG.topupNotSetUp)
     return r
   }
 
   return {
+    ...supabaseCompanies(sb),
+    ...supabaseRewards(sb),
+    ...supabaseIntroductions(sb),
     mode: 'supabase',
     async currentProfile() {
       const { data } = await sb.auth.getUser()
       if (!data.user) return null
       const p = await profileFor(data.user.id)
       // A member who isn't approved (or was rejected later) is signed out.
-      if (p.status !== 'approved') { await sb.auth.signOut(); return null }
+      if (p.status !== 'approved') { await endLogin(); return null }
       return withPermissions(p)
     },
     async getSettings(): Promise<SiteSettings> {
@@ -108,7 +116,7 @@ export function makeSupabaseBackend(): Backend {
       // With "Confirm email" on there is no session yet; approving the member confirms their email.
       if (!data.session || !data.user) return { profile: null }
       const profile = await profileFor(data.user.id)
-      if (profile.status !== 'approved') { await sb.auth.signOut(); return { profile: null } }
+      if (profile.status !== 'approved') { await endLogin(); return { profile: null } }
       return { profile: await withPermissions(profile) }
     },
     async login(email, password) {
@@ -120,11 +128,13 @@ export function makeSupabaseBackend(): Backend {
         throw new Error(error.message)
       }
       const p = await profileFor(data.user.id)
-      if (p.status !== 'approved') { await sb.auth.signOut(); throw new Error(loginRefusal(p.status)) }
+      if (p.status !== 'approved') { await endLogin(); throw new Error(loginRefusal(p.status)) }
       return withPermissions(p)
     },
-    async logout() {
-      await sb.auth.signOut()
+    async logout(everywhere = false) {
+      if (!everywhere) { await endLogin(); return }
+      const { error } = await sb.auth.signOut({ scope: 'global' })
+      if (error) throw new Error("Couldn't log out everywhere. Check your connection and try again.")
     },
     async changePassword(currentPassword, newPassword) {
       const { data } = await sb.auth.getUser()
@@ -216,12 +226,12 @@ export function makeSupabaseBackend(): Backend {
       }
       return out
     },
-    async topUpPoints(userId, amount, reason, pin) {
-      const r = await pointsCall('points_admin_adjust', { target: userId, amount, reason, pin, idem_key: crypto.randomUUID() })
+    async topUpPoints(userId, amount, reason, pin, key) {
+      const r = await pointsCall('points_admin_adjust', { target: userId, amount, reason, pin, idem_key: key })
       return { balance: Number(r.balance), stock: r.stock == null ? null : Number(r.stock) }
     },
-    async setAdminStock(userId, amount, reason, pin) {
-      const r = await pointsCall('points_sa_stock', { target: userId, amount, reason, pin, idem_key: crypto.randomUUID() })
+    async setAdminStock(userId, amount, reason, pin, key) {
+      const r = await pointsCall('points_sa_stock', { target: userId, amount, reason, pin, idem_key: key })
       return { stock: Number(r.stock) }
     },
     async listChanges() {
@@ -286,6 +296,15 @@ export function makeSupabaseBackend(): Backend {
       const r = await permissionsCall('permissions_reset', { reason })
       if (!r) throw new Error(STEP_014)
       return Number(r.changed ?? 0)
+    },
+    async listFeatures() {
+      const r = await permissionsCall('features_list')
+      if (!r) return null
+      type Row = Omit<FeatureSwitch, 'changedAt' | 'changedBy'> & { changed_at: string | null; changed_by: string | null }
+      return (r.features as Row[]).map((f) => ({ key: f.key, label: f.label, about: f.about, on: f.on, changedAt: f.changed_at, changedBy: f.changed_by, reason: f.reason }))
+    },
+    async setFeature(key, on, reason) {
+      if (!await permissionsCall('feature_set', { feature_key: key, turn_on: on, reason })) throw new Error(STEP_017)
     },
   }
 }

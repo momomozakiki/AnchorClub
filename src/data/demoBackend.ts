@@ -2,12 +2,16 @@
 // between devices — it exists so you can click through the whole site with zero setup.
 // It mirrors the database rules in supabase/schema.sql using the same domain functions.
 import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import { FEATURES, featureOf } from '../domain/features'
 import { cannotEdit, columnsFor, defaultGrant, lockOf, PERMISSIONS, PERMISSION_KEYS, ROLES, roleOf, type PermissionChange, type PermissionGrid, type PermissionKey, type Role } from '../domain/permissions'
 import { isForMember, sortElements } from '../domain/tiers'
 import { config } from '../config'
 import { makeTempPassword } from '../domain/tempPassword'
 import { sortNews, validateNews } from '../domain/news'
 import { stockError, topUpError } from '../domain/topups'
+import { demoCompanies, demoCompanyList, type DemoCompany } from './demoCompanies'
+import { demoIntroductions, type DemoBusiness } from './demoIntroductions'
+import { demoRewards, demoRewardsData, type DemoRewards } from './demoRewards'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
 interface Db {
@@ -28,6 +32,14 @@ interface Db {
   news?: NewsPost[] // optional: older demo data in a browser may not have it
   /** The Permissions page grid: `${role}|${key}` -> on/off (database step 014). Missing cells use the defaults. */
   rolePerms?: Record<string, boolean>
+  /** Feature switches that somebody changed (database step 017). A missing one is on. */
+  features?: Record<string, { on: boolean; at: string; by: string; reason: string }>
+  /** Member companies (database step 018). Optional: older demo data may not have it. */
+  companies?: DemoCompany[]
+  /** Rewards, partner offers and the reasons for giving points (database step 019). Optional for the same reason. */
+  rewardsDesk?: DemoRewards
+  /** Introductions and deal records (database step 020). Optional for the same reason. */
+  business?: DemoBusiness
 }
 
 // v3: the element is the membership tier and promo codes list their elements (database step 015).
@@ -54,6 +66,7 @@ async function seed(): Promise<Db> {
     await mk('new@demo.test', 'Nia New', '+84 90 000 0003', false, 'member1234', 'pending', STARTING_TYPE, 'VN'),
     await mk('helper@demo.test', 'Hana Helper', '+60 12 000 0004', true, 'admin1234', 'approved', STARTING_TYPE, 'MY'),
   ]
+  const companies = demoCompanyList({ wood: users[2].id, water: users[3].id })
   // The demo admin is the Developer (and a Super Admin), Gail is a second Super Admin,
   // and Hana is an admin with some top-up stock.
   users[0].isSuperAdmin = true
@@ -73,6 +86,8 @@ async function seed(): Promise<Db> {
     sessionUserId: null,
     lastMemberNo: no,
     news: demoNews(),
+    companies,
+    rewardsDesk: demoRewardsData(companies[0]),
   }
 }
 
@@ -121,15 +136,18 @@ async function me(db: Db) {
   return u
 }
 const roleOfUser = (u: Db['users'][number]): Role | null => roleOf({ status: statusOf(u), isAdmin: u.isAdmin, isSuperAdmin: !!u.isSuperAdmin, isDeveloper: !!u.isDeveloper })
-// Mirrors has_perm() in 014: locked cells first, then the grid, then the defaults.
+// Mirrors has_perm() in 017: the feature's switch first, then locked cells, then the grid, then the defaults.
 function holds(db: Db, u: Db['users'][number], key: PermissionKey): boolean {
   const role = roleOfUser(u)
   if (!role) return false
+  const feature = featureOf(key)
+  if (feature && db.features?.[feature]?.on === false) return false
   const lock = lockOf(role, key)
   if (lock !== null) return lock
   return db.rolePerms?.[`${role}|${key}`] ?? defaultGrant(role, key)
 }
 const withPerms = (db: Db, u: Db['users'][number]): Profile => ({ ...strip(u), permissions: PERMISSION_KEYS.filter((k) => holds(db, u, k)) })
+const readsNews = (db: Db, u: Db['users'][number]) => (['news.read', 'news.post', 'news.edit'] as const).some((k) => holds(db, u, k))
 async function need(db: Db, key: PermissionKey) {
   const u = await me(db)
   if (!holds(db, u, key)) throw new Error("You don't have permission to do this.")
@@ -142,7 +160,18 @@ function log(db: Db, by: Db['users'][number] | null, member: Db['users'][number]
   db.changes = [entry, ...(db.changes ?? [])].slice(0, 50)
 }
 
-export const demoBackend: Backend = {
+/** What the parts of the demo in their own files need. */
+const desk = {
+  load, save, need, me,
+  holds: (db: Db, u: { id: string }, key: PermissionKey) => holds(db, db.users.find((x) => x.id === u.id)!, key),
+  owner: (db: Db, id: string) => { const u = db.users.find((x) => x.id === id); return u ? { ...strip(u), approved: statusOf(u) === 'approved' } : null },
+}
+
+// PURE: a call in the middle of this list would otherwise keep the whole demo in the live build (check.yml looks for it).
+export const demoBackend: Backend = /* @__PURE__ */ ((): Backend => ({
+  ...demoCompanies<Db>(desk),
+  ...demoRewards<Db>({ ...desk, async passwordFits(db, id, password) { return db.users.find((x) => x.id === id)?.passwordHash === await hash(password) } }),
+  ...demoIntroductions<Db>({ ...desk, byCard(db, no) { const u = db.users.find((x) => x.memberNo === no); return u ? desk.owner(db, u.id) : null } }),
   mode: 'demo',
   async currentProfile() {
     const db = await load()
@@ -202,7 +231,7 @@ export const demoBackend: Backend = {
   async myPromos() {
     const db = await load()
     const u = await me(db)
-    return db.promos.filter((p) => holds(db, u, 'promos.manage') || isForMember(p, u))
+    return db.promos.filter((p) => holds(db, u, 'promos.manage') || (holds(db, u, 'offers.use') && isForMember(p, u)))
   },
   async myRedemptions() {
     const db = await load()
@@ -311,6 +340,8 @@ export const demoBackend: Backend = {
     const bal = db.pointBalances ??= {}
     const stock = db.pointStock ??= {}
     const given = (db.topupGiven ??= {})[by.id] ??= {}
+    // Mirrors 019: points are given for a reason on the list; taking back needs typed words.
+    if (amount > 0 && !(await this.pointReasons())!.some((r) => r.on && r.label.toLowerCase() === reason.trim().toLowerCase())) throw new Error('Choose a reason from the list.')
     const err = topUpError({ superAdmin: !!by.isSuperAdmin, myStock: stock[by.id] ?? 0, given: given[u.id] ?? 0, balance: bal[u.id] ?? 0, self: u.id === by.id, amount, reason, pin })
     if (err) throw new Error(err)
     bal[u.id] = (bal[u.id] ?? 0) + amount
@@ -338,17 +369,17 @@ export const demoBackend: Backend = {
     await need(db, 'changelog.view')
     return db.changes ?? []
   },
-  // Mirrors supabase/migrations/010_news.sql: approved members read, admins post, edit and delete.
+  // Mirrors the news rules in 010, 014 and 017: members read while News is on, staff who write it always.
   async listNews() {
     const db = await load()
-    await me(db)
+    if (!readsNews(db, await me(db))) return []
     if (!db.news) { db.news = demoNews(); save(db) }
     return sortNews(db.news)
   },
   async latestNewsAt() {
     const db = await load()
     const u = db.users.find((x) => x.id === db.sessionUserId)
-    if (!u || statusOf(u) !== 'approved') return null
+    if (!u || statusOf(u) !== 'approved' || !readsNews(db, u)) return null
     if (!db.news) { db.news = demoNews(); save(db) }
     return db.news.map((n) => n.createdAt).sort().at(-1) ?? null
   },
@@ -425,7 +456,25 @@ export const demoBackend: Backend = {
     }
     return changes.length ? applyPermissions(db, by, changes, reason) : 0
   },
-}
+  // Mirrors features_list / feature_set in 017.
+  async listFeatures() {
+    const db = await load()
+    await need(db, 'features.manage')
+    return FEATURES.map(({ key, label, about }) => {
+      const f = db.features?.[key]
+      return { key, label, about, on: f?.on ?? true, changedAt: f?.at ?? null, changedBy: f?.by ?? null, reason: f?.reason ?? null }
+    })
+  },
+  async setFeature(key, on, reason) {
+    const db = await load()
+    const by = await need(db, 'features.manage')
+    if (reason.trim().length < 3 || reason.length > 200) throw new Error('Give a reason (3 to 200 characters).')
+    if (!FEATURES.some((f) => f.key === key)) throw new Error('Unknown feature.')
+    if ((db.features?.[key]?.on ?? true) === on) return
+    ;(db.features ??= {})[key] = { on, at: now(), by: by.email, reason: reason.trim() }
+    save(db)
+  },
+}))()
 
 function gridFor(db: Db, by: Db['users'][number]): PermissionGrid {
   const editor = roleOfUser(by)!

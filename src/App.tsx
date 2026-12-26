@@ -4,12 +4,20 @@ import { backend } from './data/backend'
 import { resetDemoData } from './data/demoBackend'
 import type { Profile } from './data/types'
 import { Button } from './ui/kit'
-import { BottomNav, MobileTopBar, SideNav } from './ui/nav'
+import { BottomNav, MobileTopBar, SideNav, type MyRewards } from './ui/nav'
 import { Account, AdminClients, AdminPromos, AdminSettings, Home, Login, Privacy, ProfilePage, Register, SetNewPassword } from './ui/pages'
 import { whatsappLink } from './domain/whatsapp'
 import { hasUnseenNews, lastSeenNews, markNewsSeen } from './domain/news'
 import { NewsPage } from './ui/news'
+import { FeaturesPage } from './ui/featuresPage'
+import { CompaniesPage } from './ui/companies'
+import { DealsPage } from './ui/deals'
+import { IntroductionsPage } from './ui/introductions'
+import type { Business } from './domain/introductions'
+import { RewardsPage } from './ui/rewards'
+import { ReasonsPage } from './ui/rewardsManage'
 import { PermissionsPage } from './ui/permissionsPage'
+import { memberStart, opensCompanies, opensNews, seesOffers } from './domain/features'
 import { can, isStaff, settingsKeys, type PermissionKey } from './domain/permissions'
 
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
@@ -43,26 +51,58 @@ export default function App() {
   }, [me, path])
   const onNewsSeen = useCallback((latest: string | null) => { if (me) markNewsSeen(me.id, latest); setNewsDot(false) }, [me])
 
+  // Red dot on Member companies for staff while a company waits for a check. Asked again on every page they open.
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    if (!me || !can(me, 'companies.check')) { setWaiting(0); return }
+    let live = true
+    backend.companiesWaiting().then((n) => { if (live) setWaiting(n) }).catch(() => {})
+    return () => { live = false }
+  }, [me, path])
+
+  // What this member still has to use and whether they confirm codes. The menu keeps Rewards for them while it is turned off.
+  const [mine, setMine] = useState<MyRewards | undefined>()
+  const askMine = useCallback(() => { if (me && !me.mustChangePassword) backend.rewardsMe().then(setMine).catch(() => {}); else setMine(undefined) }, [me])
+  useEffect(askMine, [askMine, path])
+
+  // Introductions and deals that wait for this person, and whether they have any at all, for the menu.
+  const [business, setBusiness] = useState<Business | undefined>()
+  const askBusiness = useCallback(() => { if (me && !me.mustChangePassword) backend.introductionsMe().then(setBusiness).catch(() => {}); else setBusiness(undefined) }, [me])
+  useEffect(askBusiness, [askBusiness, path])
+
   const go = useCallback((p: string) => { window.location.hash = p.replace(/^\//, '') }, [])
-  const logout = async () => { await backend.logout(); setMe(null); setLoginPassword(null); go('/') }
+  const logout = async (everywhere = false) => { await backend.logout(everywhere); setMe(null); setLoginPassword(null); go('/') }
   const onLogin = (p: Profile, password: string) => { setMe(p); setLoginPassword(p.mustChangePassword ? password : null) }
 
   // An admin page for those who hold any of these permissions (the database checks each action again).
   const allowed = (keys: PermissionKey[], el: ReactNode) => me ? (keys.some((k) => can(me, k)) ? el : <p>You don't have permission to open this page.</p>) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+
+  // A link or an open page may still lead to a feature that was turned off.
+  const switchedOff = <p>This part of the club is turned off for now. <a href="#" className="font-medium text-brand-600 underline">Go to Home</a></p>
+  // After a switch: this person's own menu follows at once. Others see it when they next open the site.
+  const reloadMe = useCallback(() => backend.currentProfile().then((p) => { if (p) setMe(p) }).catch(() => {}), [])
 
   let page
   if (!ready) page = <p className="text-slate-500">Loading…</p>
   else if (path === '/register') page = <Register go={go} onAuth={setMe} waNumber={waNumber} />
   else if (path === '/login') page = <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/privacy') page = <Privacy />
-  else if (path === '/account') page = me ? <Account key={me.id + me.membershipType} me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
-  else if (path === '/news') page = me ? <NewsPage me={me} onSeen={onNewsSeen} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
-  else if (path === '/profile') page = me ? <ProfilePage me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/account') page = me ? (seesOffers(me) ? <Account key={me.id + me.membershipType} me={me} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/news') page = me ? (opensNews(me) ? <NewsPage me={me} onSeen={onNewsSeen} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/companies' || path.startsWith('/companies/')) page = me ? (opensCompanies(me) ? <CompaniesPage me={me} path={path} waiting={waiting} business={business} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  // These always open and say themselves when they are turned off, because somebody may have one from before.
+  else if (path === '/introductions' || path.startsWith('/introductions/')) page = me ? <IntroductionsPage key={me.id} me={me} path={path} business={business} onChanged={askBusiness} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/deals' || path.startsWith('/deals/')) page = me ? <DealsPage key={me.id} me={me} path={path} business={business} onChanged={askBusiness} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  // Always opens, and says itself when it is turned off: somebody who uses their last one then must still see that it is used.
+  else if (path === '/rewards' || path.startsWith('/rewards/')) page = me ? <RewardsPage key={me.id} me={me} path={path} onChanged={askMine} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/profile') page = me ? <ProfilePage me={me} onLogoutEverywhere={() => logout(true)} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = allowed(['clients.view'], me && <AdminClients me={me} />)
   else if (path === '/admin/promos') page = allowed(['promos.manage'], me && <AdminPromos me={me} />)
   else if (path === '/admin/settings') page = allowed(settingsKeys, me && <AdminSettings me={me} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
+  else if (path === '/admin/features') page = allowed(['features.manage'], <FeaturesPage onChanged={reloadMe} />)
+  else if (path === '/admin/reasons') page = allowed(['points.reasons'], <ReasonsPage />)
   else if (path === '/admin/permissions') page = allowed(['permissions.manage'], <PermissionsPage />)
-  else page = <Home go={go} me={me} />
+  else page = <Home go={go} me={me} mine={mine} business={business} />
 
   const demoBanner = isDemoMode && (
     <div className="bg-amber-100 px-4 py-2 text-center text-xs text-amber-900">
@@ -85,12 +125,12 @@ export default function App() {
         <header className="border-b border-slate-200 bg-white">
           <nav className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
             <span className="font-bold text-brand-900">{config.brandName}</span>
-            <Button variant="ghost" onClick={logout}>Log out</Button>
+            <Button variant="ghost" onClick={() => logout()}>Log out</Button>
           </nav>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
           <SetNewPassword me={me} knownPassword={loginPassword}
-            onDone={() => { setMe({ ...me, mustChangePassword: false }); setLoginPassword(null); go(isStaff(me) ? '/admin' : '/account') }} />
+            onDone={() => { setMe({ ...me, mustChangePassword: false }); setLoginPassword(null); go(isStaff(me) ? '/admin' : memberStart(me)) }} />
         </main>
         {footer}
       </div>
@@ -101,14 +141,14 @@ export default function App() {
   if (me) {
     return (
       <div className="md:flex">
-        <SideNav me={me} path={path} onLogout={logout} newsDot={newsDot} />
+        <SideNav me={me} path={path} onLogout={() => logout()} dots={{ news: newsDot, companies: waiting, business }} mine={mine} />
         <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
           {demoBanner}
-          <MobileTopBar me={me} path={path} onLogout={logout} />
+          <MobileTopBar me={me} path={path} onLogout={() => logout()} />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-10">{page}</main>
           <div className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">{footer}</div>
         </div>
-        <BottomNav me={me} path={path} newsDot={newsDot} />
+        <BottomNav me={me} path={path} dots={{ news: newsDot, companies: waiting, business }} mine={mine} />
       </div>
     )
   }

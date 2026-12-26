@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'server_message.dart';
+
 /// The answer to every points call. The server decides everything; the app
 /// only shows [message] when [ok] is false.
 class PointsResult {
@@ -42,6 +44,15 @@ class Perms {
     if (admin) return !_adminNever.contains(key);
     return _member.contains(key);
   }
+}
+
+/// A reason for giving points, from the club's list (website: Settings).
+class PointReason {
+  const PointReason(this.label, {this.usualPoints});
+  final String label;
+
+  /// Filled in when the reason is chosen. Null: none.
+  final int? usualPoints;
 }
 
 class LedgerEntry {
@@ -92,6 +103,8 @@ class LedgerEntry {
         'stock_remove' => 'Top-up stock taken back by ${counterparty ?? ''}',
         'topup_out' => 'Topped up ${counterparty ?? ''}',
         'topup_return' => 'Top-up taken back from ${counterparty ?? ''}',
+        'reward_spend' => 'Swapped for a reward',
+        'reward_return' => 'Points back for a cancelled reward',
         _ => kind,
       };
 }
@@ -126,7 +139,11 @@ abstract class PointsApi {
   /// Admins: a code the Super Admin scans to give top-up stock.
   Future<PointsResult> createStockRequest(int amount, String? note, String key);
   /// Admins and the Super Admin: top up a scanned code (from stock, or new points for the Super Admin).
-  Future<PointsResult> topupPay(String qr, String pin, String key);
+  /// [reason] is one from [reasons], or null for a stock request and while the club has no list.
+  Future<PointsResult> topupPay(String qr, String pin, String key, {String? reason});
+
+  /// The reasons for giving points. Null while the database has no list: then any words will do. Throws when it can't answer.
+  Future<List<PointReason>?> reasons();
   Future<String?> codeStatus(String codeId);
   Future<List<LedgerEntry>> history();
 
@@ -142,6 +159,16 @@ abstract class PointsApi {
   Future<PointsResult> adminSweep();
 }
 
+/// The answer when a call threw instead of answering. The database's own words are never shown.
+PointsResult failedCall(Object e) {
+  // A bare web status (2xx or 5xx) is from something between us and the database, such as a gateway that
+  // stopped waiting. The points may have moved, so it counts as a lost connection, not as an answer.
+  if (e is! PostgrestException || RegExp(r'^[25]\d\d$').hasMatch(e.code ?? '')) {
+    return PointsResult.failure('network', noConnection);
+  }
+  return PointsResult.failure('server', serverMessage(e.code));
+}
+
 class SupabasePointsApi implements PointsApi {
   SupabasePointsApi(this.client);
   final SupabaseClient client;
@@ -150,10 +177,8 @@ class SupabasePointsApi implements PointsApi {
     try {
       final r = await client.rpc(fn, params: params);
       return PointsResult(Map<String, dynamic>.from(r as Map));
-    } on PostgrestException catch (e) {
-      return PointsResult.failure('server', e.message);
-    } catch (_) {
-      return PointsResult.failure('network', 'Couldn\'t reach AnchorClub. Check your connection and try again.');
+    } catch (e) {
+      return failedCall(e);
     }
   }
 
@@ -196,8 +221,25 @@ class SupabasePointsApi implements PointsApi {
       _rpc('points_create_stock_request', {'amount': amount, 'note': note, 'idem_key': key});
 
   @override
-  Future<PointsResult> topupPay(String qr, String pin, String key) =>
-      _rpc('points_topup_pay', {'code': qr, 'pin': pin, 'idem_key': key});
+  Future<PointsResult> topupPay(String qr, String pin, String key, {String? reason}) =>
+      // Left out when there is none, for a database that doesn't know it yet.
+      _rpc('points_topup_pay', {'code': qr, 'pin': pin, 'idem_key': key, 'reason': ?reason});
+
+  @override
+  Future<List<PointReason>?> reasons() async {
+    final Object? r;
+    try {
+      r = await client.rpc('point_reasons_list');
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202') return null;
+      rethrow;
+    }
+    if (r is! Map || r['ok'] != true) return const [];
+    return [
+      for (final x in (r['reasons'] as List).cast<Map>())
+        if (x['on'] == true) PointReason('${x['label']}', usualPoints: (x['usual_points'] as num?)?.toInt()),
+    ];
+  }
 
   @override
   Future<String?> codeStatus(String codeId) async {

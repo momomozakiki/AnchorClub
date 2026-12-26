@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnchorClub app mockup</title>
+<meta name="claude:search" content="Clickable design mockup of the AnchorClub points phone app. It shows three different home layouts with a five-icon bottom bar and four anchor logo ideas. Tap inside the phones to try top up, scan, send, receive, history, news and offers as a member or admin.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--bg:#f8fafc;--fg:#10294f;--mute:#475569;--card:#fff;--line:#d9eaff;--accent:#1d5fd6;--on:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1526;--fg:#eef6ff;--mute:#b4c4dc;--card:#13213a;--line:#2a3f66;--accent:#7db4f5;--on:#0b1526}}
+:root[data-theme="dark"]{--bg:#0b1526;--fg:#eef6ff;--mute:#b4c4dc;--card:#13213a;--line:#2a3f66;--accent:#7db4f5;--on:#0b1526}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1280px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:24px;margin:0 0 4px}
+h2{font-size:20px;margin:48px 0 16px}
+h3{font-size:17px;margin:16px 0 4px}
+p{margin:0 0 4px}
+.small{font-size:13px;color:var(--mute)}
+button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #ffc83d;outline-offset:2px}
+.controls{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin:20px 0}
+.seg{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.seg span{font-size:14px;color:var(--mute);margin-right:4px}
+.seg button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:12px;font-size:14px;font-weight:600}
+.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+#tabs{display:none}
+.row{display:flex;gap:20px;align-items:flex-start;justify-content:center}
+.col{flex:1 1 0;min-width:0;max-width:376px}
+.cap{margin-top:14px;font-size:14px}
+.cap h3{margin-top:0}
+.cap p{margin-bottom:6px}
+.cap b{font-weight:700}
+@media (max-width:1099px){
+  #tabs{display:flex}
+  .row{justify-content:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;gap:32px;scrollbar-width:thin;padding-bottom:8px;position:relative}
+  .col{flex:0 0 100%;max-width:none;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center}
+  .cap{width:100%;max-width:376px}
+}
+
+/* phone: the app stays light in both page themes */
+.phone{color-scheme:light;width:100%;max-width:376px;height:776px;padding:8px;border-radius:48px;background:#0c1220;box-shadow:0 0 0 1px #475569,0 24px 48px -20px rgb(10 30 80 / .45)}
+.glass{position:relative;width:100%;height:760px;border-radius:40px;overflow:hidden;background:#f8fafc;color:#10294f;font-size:14px;line-height:1.4;display:flex;flex-direction:column}
+.status{position:absolute;z-index:5;left:0;right:0;top:0;height:34px;display:flex;justify-content:space-between;align-items:center;padding:0 24px;font-size:13px;font-weight:700;color:#10294f;pointer-events:none}
+.status.w{color:#fff}
+.status i{position:absolute;left:50%;top:9px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#0c1220}
+.status svg{width:44px;height:12px}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:34px 16px 24px}
+.scroll::-webkit-scrollbar{display:none}
+.glass h4,.glass p{margin:0}
+.glass button.card{padding:16px;background:#fff}
+.glass button{color:inherit;border:0;background:none;padding:0}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.num{font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:-.01em}
+.logo{width:34px;height:34px;border-radius:10px;display:block;flex:none}
+.top{display:flex;align-items:center;gap:10px;padding:10px 2px 14px;font-weight:800;font-size:18px}
+.glass .avatar{margin-left:auto;width:40px;height:40px;border-radius:50%;background:#d9eaff;color:#0a3c96;font-weight:800;display:grid;place-items:center}
+.card{background:#fff;border-radius:22px;padding:16px;box-shadow:0 6px 18px -8px rgb(16 41 79 / .18),0 0 0 1px rgb(16 41 79 / .04);margin-bottom:14px}
+.blue{color:#fff;background:linear-gradient(180deg,#0a3c96,#1d5fd6);text-shadow:0 2px 10px rgb(10 50 120 / .35)}
+.bal{display:flex;align-items:center;gap:8px}
+.glass .eye{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgb(6 30 80 / .35)}
+.glass .white{background:#fff;color:#0a3c96;text-shadow:none}
+.pill{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:16px;font-weight:700;flex:1}
+.btns{display:flex;gap:10px}
+.coin{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font:700 20px/1 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#41240e;background:linear-gradient(135deg,#ead8c6 10%,#c9a883 50%,#815326);box-shadow:inset 0 0 0 2px #815326,inset 0 0 0 3.5px rgb(255 255 255 / .8);text-shadow:none}
+.stock{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:99px;background:rgb(6 30 80 / .45);font-size:12px;font-weight:600}
+.quick{display:flex;justify-content:space-around;margin:4px 0 18px}
+.glass .quick button,.glass .tile{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:600;min-width:64px}
+.dot{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#d9eaff;color:#0a3c96;flex:none}
+.dot.b{background:#1d5fd6;color:#fff}
+.dot.n{background:#10294f;color:#fff}
+.dot.s{width:40px;height:40px}
+.dot.g{background:#ffc83d;color:#10294f}
+.head{display:flex;justify-content:space-between;align-items:center;margin:4px 2px 8px}
+.glass .head h4{font-size:15px}
+.glass .link{color:#1d5fd6;font-weight:700;font-size:13px;min-height:32px}
+.tx{display:flex;align-items:center;gap:12px;padding:9px 0}
+.tx+.tx{border-top:1px solid #eef2f7}
+.tx div{flex:1;min-width:0;overflow-wrap:anywhere}
+.tx b{display:block;font-size:14px}
+.tx small,.mute{font-size:12px;color:#526079}
+.tx .amt{font-size:16px;white-space:nowrap}
+.in{color:#1d5fd6}.out{color:#10294f}
+.list{padding:6px 16px}
+.glass .news{display:block;width:100%;text-align:left}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#0a3c96;background:#d9eaff;border-radius:99px;padding:3px 9px;margin-bottom:8px}
+.tag svg.i{width:13px;height:13px}
+
+/* layout A */
+.a .hero{border-radius:24px;padding:18px}
+.a .hero .num{font-size:46px;line-height:1.15}
+
+/* layout B */
+.sky{position:relative;margin:-34px -16px 0;padding:44px 20px 78px;text-align:center;color:#fff;background:linear-gradient(180deg,#0a3c96 0,#1d5fd6 72%,#50a0eb 100%);text-shadow:0 2px 10px rgb(10 50 120 / .35);overflow:hidden}
+.sky .clouds{position:absolute;left:0;bottom:-1px;width:100%;height:64px}
+.sky>:not(.clouds){position:relative}
+.sky .who{display:flex;align-items:center;gap:10px;text-align:left;font-weight:700}
+.sky .num{font-size:58px;line-height:1.1}
+.sky .bal{justify-content:center;padding-left:48px}
+.tiles{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:-40px 0 18px}
+.glass .tiles .tile{background:#fff;border-radius:18px;padding:10px 0;box-shadow:0 8px 18px -8px rgb(16 41 79 / .3);min-width:0}
+.tiles .dot{width:42px;height:42px}
+.tiles.flat{margin-top:0}
+.side{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 16px;padding:2px 16px 10px}
+.glass .side button{flex:0 0 210px;text-align:left;border-radius:20px;padding:14px;background:#10294f;color:#fff}
+.glass .side button:nth-child(2){background:#d9eaff;color:#10294f}
+.side strong{display:block;font-size:24px}
+
+/* layout C */
+.c .scroll{background:#eef6ff}
+.member{position:relative;overflow:hidden;border-radius:20px;padding:16px;margin-bottom:12px;min-height:204px;color:#fff;background:linear-gradient(160deg,#10294f,#0a3c96 55%,#1d5fd6);box-shadow:0 14px 26px -12px rgb(10 40 100 / .6),inset 0 0 0 1px rgb(255 255 255 / .18);display:flex;flex-direction:column}
+.member .globe{position:absolute;right:-50px;top:-44px;width:190px;height:190px;opacity:.14}
+.member>:not(.globe){position:relative}
+.member .r{display:flex;align-items:center;gap:10px}
+.member .num{font-size:38px;line-height:1.1}
+.member .stock{align-self:flex-start}
+.glass .c-wide{background:#fff;box-shadow:0 6px 16px -10px rgb(16 41 79 / .4);min-height:56px}
+
+/* bottom bar */
+.bar{flex:none;display:grid;grid-template-columns:repeat(5,1fr);height:74px;padding:6px 4px 12px;background:#fff;box-shadow:0 -6px 20px -12px rgb(16 41 79 / .3);position:relative;z-index:2}
+.glass .bar button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;font-size:11px;font-weight:600;color:#526079}
+.glass .bar button[aria-current="page"]{color:#1d5fd6}
+.bar .ic{display:grid;place-items:center;width:52px;height:30px;border-radius:99px}
+.b .bar [aria-current="page"] .ic{background:#d9eaff}
+.glass .bar button.mid{color:#10294f}
+.bar .mid .ic{width:60px;height:60px;margin-top:-30px;border-radius:50%;background:#1d5fd6;color:#fff;box-shadow:0 0 0 5px #fff,0 10px 18px -6px rgb(29 95 214 / .7);overflow:hidden}
+.bar .mid .ic svg.i{width:28px;height:28px}
+.bar .mid .ic .logo{width:60px;height:60px;border-radius:50%}
+
+/* sub-screens */
+.hdr{display:flex;align-items:center;gap:10px;padding:8px 0 14px;font-size:18px;font-weight:800}
+.glass .back{width:40px;height:40px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 2px 8px -2px rgb(16 41 79 / .25);flex:none}
+.center{text-align:center}
+.glass input{font:inherit;width:100%;color:#10294f;background:#fff;border:1px solid #c4d3ea;border-radius:14px;padding:12px 14px;margin:4px 0 12px}
+.glass input.big{font-size:44px;font-weight:800;text-align:center;border:0;padding:4px;margin:4px 0;font-variant-numeric:tabular-nums}
+.glass label{display:block;font-size:12px;font-weight:700;color:#526079}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.glass .chips button{min-height:44px;border-radius:14px;background:#fff;border:1px solid #c4d3ea;font-weight:700;font-variant-numeric:tabular-nums}
+.glass .chips button[aria-pressed="true"]{background:#1d5fd6;border-color:#1d5fd6;color:#fff}
+.glass .main{width:100%;min-height:52px;border-radius:18px;background:#1d5fd6;color:#fff;font-weight:800;font-size:15px}
+.glass .quiet{width:100%;min-height:44px;margin-top:8px;color:#1d5fd6;font-weight:700;font-size:13px}
+.qr{width:208px;height:208px;margin:12px auto;display:block}
+.okdot{width:96px;height:96px;border-radius:50%;background:#1d5fd6;color:#fff;display:grid;place-items:center;margin:64px auto 20px;box-shadow:0 0 0 14px #d9eaff}
+.okdot svg.i{width:48px;height:48px;stroke-width:2.4}
+.cam{flex:1;background:#081122;color:#fff;display:flex;flex-direction:column;align-items:center;padding:42px 24px 34px;text-align:center}
+.cam .hdr{align-self:stretch}
+.glass .cam .back{display:none}
+.frame{width:230px;height:230px;margin:70px 0 28px;position:relative}
+.frame i{position:absolute;width:48px;height:48px;border:4px solid #fff;border-radius:6px}
+.frame i:nth-child(1){left:0;top:0;border-width:4px 0 0 4px;border-radius:20px 0 0}
+.frame i:nth-child(2){right:0;top:0;border-width:4px 4px 0 0;border-radius:0 20px 0 0}
+.frame i:nth-child(3){left:0;bottom:0;border-width:0 0 4px 4px;border-radius:0 0 0 20px}
+.frame i:nth-child(4){right:0;bottom:0;border-width:0 4px 4px 0;border-radius:0 0 20px}
+.glass .cam .prev{margin-top:auto;min-height:44px;padding:0 20px;border-radius:99px;background:#fff;color:#0a3c96;font-weight:700}
+.pins{display:flex;justify-content:center;gap:12px;margin:14px 0}
+.pins i{width:14px;height:14px;border-radius:50%;border:2px solid #1d5fd6}
+.pins i.f{background:#1d5fd6}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.glass .pad button{height:48px;border-radius:14px;background:#fff;font-size:20px;font-weight:700;display:grid;place-items:center}
+.ticket{display:flex;background:#fff;border-radius:18px;margin-bottom:12px;box-shadow:0 6px 16px -10px rgb(16 41 79 / .35);position:relative}
+.ticket .v{width:92px;flex:none;border-radius:18px 0 0 18px;background:linear-gradient(180deg,#0a3c96,#1d5fd6);color:#fff;display:grid;place-content:center;text-align:center;font-weight:800;font-size:22px;border-right:3px dashed #f8fafc}
+.c .ticket .v{border-right-color:#eef6ff}
+.ticket .t{padding:12px 14px;flex:1}
+.glass .ticket button{margin-top:8px;min-height:36px;padding:0 18px;border-radius:99px;background:#1d5fd6;color:#fff;font-weight:700}
+.glass .ticket button:disabled{background:#e2e8f0;color:#475569;cursor:default}
+.glass .item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 0;font-weight:700;min-height:56px}
+.glass .item+.item{border-top:1px solid #eef2f7}
+.item .mute{display:block;font-weight:500}
+.item>svg.i:last-child{margin-left:auto;color:#526079}
+.shade{position:absolute;inset:0;z-index:4;background:rgb(8 17 34 / .5);display:flex;align-items:flex-end}
+.sheet{background:#fff;width:100%;border-radius:28px 28px 0 0;padding:14px 20px 24px}
+.toast{position:absolute;z-index:6;left:20px;right:20px;bottom:90px;background:#10294f;color:#fff;border-radius:14px;padding:12px 14px;font-size:13px;text-align:center}
+.toast:empty{display:none}
+
+/* logos */
+.logos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:20px}
+.logocard{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:20px;text-align:center}
+.logocard .big{width:220px;height:220px;max-width:100%;border-radius:22%;box-shadow:0 10px 24px -12px rgb(10 30 80 / .5)}
+.homestrip{display:flex;justify-content:space-around;gap:6px;background:linear-gradient(160deg,#334155,#64748b);border-radius:20px;padding:14px 8px;margin:14px 0;color:#fff;font-size:13px}
+.homestrip div{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.homestrip .ph{width:56px;height:56px;border-radius:14px;background:rgb(255 255 255 / .22)}
+.homestrip svg{width:56px;height:56px;border-radius:14px}
+.sizes{display:flex;justify-content:center;align-items:flex-end;gap:20px;font-size:13px;color:var(--mute)}
+.sizes div{display:flex;flex-direction:column;align-items:center;gap:4px}
+.s48{width:48px;height:48px;border-radius:11px}.s24{width:24px;height:24px;border-radius:6px}
+.tell{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;max-width:640px}
+@media (prefers-reduced-motion:no-preference){
+  .row{scroll-behavior:smooth}
+  .sheet{animation:up .22s ease-out}
+  .glass button:active{transform:scale(.97)}
+  @keyframes up{from{transform:translateY(100%)}}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="l1g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a3c96"/><stop offset="1" stop-color="#50a0eb"/></linearGradient></defs><symbol id="logo1" viewBox="0 0 1024 1024">
+
+<rect width="1024" height="1024" fill="url(#l1g)"/>
+<g fill="none" stroke="#ffffff" stroke-width="68" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="512" cy="272" r="62"/>
+<path d="M512 336V766M392 420H632M284 596C300 700 390 768 512 768S724 700 740 596"/>
+</g>
+<path fill="#ffffff" stroke="#ffffff" stroke-width="24" stroke-linejoin="round" d="M266 522L360 620L214 650ZM758 522L810 650L664 620Z"/>
+</symbol><defs><linearGradient id="l2b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9eaff"/></linearGradient>
+<linearGradient id="l2s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#50a0eb"/><stop offset="1" stop-color="#1d5fd6"/></linearGradient>
+<clipPath id="l2c"><circle cx="512" cy="312" r="114"/></clipPath></defs><symbol id="logo2" viewBox="0 0 1024 1024">
+
+<rect width="1024" height="1024" fill="url(#l2b)"/>
+<g fill="none" stroke="#10294f" stroke-width="56" stroke-linecap="round" stroke-linejoin="round">
+<path d="M512 440V778M396 500H628M290 628C310 724 398 780 512 780S714 724 734 628"/>
+</g>
+<path fill="#10294f" stroke="#10294f" stroke-width="22" stroke-linejoin="round" d="M272 560L358 648L228 682ZM752 560L796 682L666 648Z"/>
+<circle cx="512" cy="312" r="114" fill="url(#l2s)"/>
+<g clip-path="url(#l2c)" fill="#3fb873">
+<path d="M404 250C438 205 500 196 540 214C548 240 520 252 500 262C490 286 512 298 492 318C466 330 462 300 434 300C414 298 396 276 404 250Z"/>
+<path d="M528 318C560 298 604 310 632 336C622 372 596 398 566 410C546 396 566 372 544 360C526 352 512 332 528 318Z"/>
+<path d="M578 220C600 226 616 246 624 268C604 272 576 260 578 220Z"/>
+</g>
+<circle cx="512" cy="312" r="126" fill="none" stroke="#10294f" stroke-width="28"/>
+</symbol><defs><linearGradient id="l3g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#10294f"/><stop offset="1" stop-color="#1d5fd6"/></linearGradient></defs><symbol id="logo3" viewBox="0 0 1024 1024">
+
+<rect width="1024" height="1024" fill="url(#l3g)"/>
+<g fill="none" stroke="#ffffff" stroke-width="54" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="512" cy="266" r="62"/>
+<path d="M512 330V784M420 394H604"/>
+<path d="M512 784C420 718 260 652 260 556C260 500 300 472 346 474C382 476 408 494 420 522"/>
+<path d="M512 784C604 718 764 652 764 556C764 500 724 472 678 474C642 476 616 494 604 522"/>
+</g>
+<path fill="#ffffff" stroke="#ffffff" stroke-width="20" stroke-linejoin="round" d="M444 594L380 536L462 500ZM580 594L562 500L644 536Z"/>
+<path fill="#e5484d" d="M512 291C500 280 484 270 484 255C484 236 504 233 512 247C520 233 540 236 540 255C540 270 524 280 512 291Z"/>
+</symbol><defs><linearGradient id="l4g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a3c96"/><stop offset="1" stop-color="#50a0eb"/></linearGradient>
+<linearGradient id="l4s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#50a0eb"/><stop offset="1" stop-color="#1d5fd6"/></linearGradient>
+<clipPath id="l4c"><circle cx="512" cy="312" r="114"/></clipPath></defs><symbol id="logo4" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="url(#l4g)"/>
+<g fill="none" stroke="#ffffff" stroke-width="56" stroke-linecap="round" stroke-linejoin="round">
+<path d="M512 430V826M426 470H598"/>
+<path d="M512 826C436 756 256 716 256 614C256 566 292 540 332 540C374 540 400 566 402 612"/>
+<path d="M512 826C588 756 768 716 768 614C768 566 732 540 692 540C650 540 624 566 622 612"/>
+</g>
+<path fill="#ffffff" stroke="#ffffff" stroke-width="20" stroke-linejoin="round" d="M404 690L354 612L450 608ZM620 690L574 608L670 612Z"/>
+<g transform="translate(42.4 14.4) scale(.917)">
+<circle cx="512" cy="312" r="114" fill="url(#l4s)"/>
+<g clip-path="url(#l4c)" fill="#3fb873">
+<path d="M404 250C438 205 500 196 540 214C548 240 520 252 500 262C490 286 512 298 492 318C466 330 462 300 434 300C414 298 396 276 404 250Z"/>
+<path d="M528 318C560 298 604 310 632 336C622 372 596 398 566 410C546 396 566 372 544 360C526 352 512 332 528 318Z"/>
+<path d="M578 220C600 226 616 246 624 268C604 272 576 260 578 220Z"/>
+</g>
+<circle cx="512" cy="312" r="124" fill="none" stroke="#ffffff" stroke-width="31"/>
+</g>
+</symbol></svg>
+<main>
+<h1>AnchorClub app mockup</h1>
+<p>Tap the icons in any phone.</p>
+<p class="small">All names and numbers are made up. Nothing here is saved or sent.</p>
+<div class="controls">
+  <div class="seg" role="group" aria-label="View as" id="roles">
+    <span>View as</span>
+    <button type="button" data-role="member" aria-pressed="true">Member</button>
+    <button type="button" data-role="admin" aria-pressed="false">Admin</button>
+    <button type="button" data-role="super" aria-pressed="false">Super Admin</button>
+  </div>
+  <div class="seg" role="group" aria-label="Show layout" id="tabs">
+    <span>Layout</span>
+    <button type="button" data-tab="0" aria-pressed="true">A</button>
+    <button type="button" data-tab="1" aria-pressed="false">B</button>
+    <button type="button" data-tab="2" aria-pressed="false">C</button>
+  </div>
+</div>
+<div class="row" id="row"></div>
+
+<h2>Anchor logos</h2>
+<div class="logos" id="logos"></div>
+
+<h2>Your choice</h2>
+<div class="tell">
+  <p>Picked: layout C with the four tiles from layout B, and logo 4.</p>
+  <p>Tell me if anything in phone C should look different in the app.</p>
+</div>
+</main>
+<script>
+(function(){
+"use strict";
+try{
+var P={
+home:'<path d="M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10"/>',
+news:'<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-3 2M8 9h5M8 13h5"/>',
+offers:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v2M14 11v2M14 15v2"/>',
+me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+scan:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>',
+topup:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+history:'<path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4l3 2"/>',
+send:'<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+receive:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+pin:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v1"/>',
+eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+eyeoff:'<path d="M3 3l18 18M10 5.2C10.6 5.1 11.3 5 12 5c6 0 10 7 10 7a18 18 0 0 1-3 3.7M6.5 6.8C3.700 8.700 2 12 2 12s4 7 10 7c1.600 0 3-.400 4.200-1M10 10a3 3 0 0 0 4 4"/>',
+back:'<path d="M15 5l-7 7 7 7"/>',
+next:'<path d="M9 5l7 7-7 7"/>',
+tick:'<path d="M5 13l4 4L19 7"/>',
+del:'<path d="M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6"/>',
+pinned:'<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/>',
+member:'<circle cx="9" cy="8" r="3.500"/><path d="M3 20c.500-4 3-6 6-6s5.500 2 6 6M17 8v6M14 11h6"/>',
+box:'<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>',
+tools:'<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM9 12l2 2 4-4"/>',
+out:'<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>'
+};
+function I(n){return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+P[n]+'</svg>';}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+function logo(n,cls){return '<svg class="'+(cls||'logo')+'" viewBox="0 0 1024 1024" role="img" aria-label="Anchor logo '+n+'"><use href="#logo'+n+'"/></svg>';}
+
+var role='member';
+var TITLES={news:'News',offers:'My offers',history:'History',me:'Me',topup:'Top up',send:'Send points',receive:'Receive points',pin:'Points PIN',confirm:'Confirm',code:'Your code',members:'Choose a member',stockask:'Ask for top-up stock',admin:'Admin: points'};
+var BARS={
+a:[['home','Home'],['news','News'],['scan','Scan',1],['offers','Offers'],['me','Me']],
+b:[['home','Home'],['topup','Top up'],['scan','Scan'],['history','History'],['me','Me']],
+c:[['topup','Top up'],['scan','Scan'],['home','Home',1],['offers','Offers'],['me','Me']]
+};
+var NEWS=[
+['Club dinner on 9 January','Dinner starts at 7 pm. Please tell an admin if you are coming.',true,'Today'],
+['Office closed on 1 January','We open again on 2 January. Happy new year!',false,'22 December'],
+['Year-end gathering','All members are welcome. Bring your Earth Card for the lucky draw.',false,'18 December']
+];
+var OFFERS=[
+['10%','Welcome gift','For every member. Code WELCOME10'],
+['$5','$5 off over $30','For Earth members. Code EARTH5'],
+['15%','Year-end treat','For Earth members. Code EARTH15']
+];
+
+function fresh(){return {screen:'home',stack:[],balance:1000,stock:2500,hidden:false,redeemed:{},sheet:false,toast:'',
+  amount:500,note:'',to:'',forId:'',pin:'',pin2:'',pass:'',pay:null,code:null,done:null,
+  hist:[['Today','Top-up from Gallen','09:12',500],['Yesterday','Paid Bob','18:40',-200],['Yesterday','Received from Mei','12:05',150],['18 December','Top-up from Gallen','10:30',550]]};}
+
+/* shared pieces */
+function num(s){return s.hidden?'••••':fmt(s.balance);}
+function eye(s){return '<button type="button" class="eye" data-act="eye" aria-label="'+(s.hidden?'Show balance':'Hide balance')+'">'+I(s.hidden?'eyeoff':'eye')+'</button>';}
+function roleLine(s){
+  if(role==='admin')return '<div class="stock">Top-up stock: '+fmt(s.stock)+' points</div>';
+  if(role==='super')return '<div class="stock">Your top-ups create new points</div>';
+  return '';
+}
+function coin(){return role==='super'?'':'<span class="coin" role="img" aria-label="Element Earth">土</span>';}
+function tx(r){
+  var plus=r[3]>0;
+  return '<div class="tx"><span class="dot s'+(plus?'':' n')+'">'+I(plus?'receive':'send')+'</span><div><b>'+esc(r[1])+'</b><small>'+esc(r[0]+', '+r[2])+(r[4]?' · '+esc(r[4]):'')+'</small></div><span class="num amt '+(plus?'in':'out')+'">'+(plus?'+':'-')+fmt(Math.abs(r[3]))+'</span></div>';
+}
+function recent(s){return '<div class="head"><h4>Recent activity</h4><button type="button" class="link" data-go="history">See all</button></div><div class="card list">'+s.hist.slice(0,3).map(tx).join('')+'</div>';}
+function act(go,label,cls){return '<button type="button" data-go="'+go+'"><span class="dot'+(cls?' '+cls:'')+'">'+I(go)+'</span>'+label+'</button>';}
+
+function tiles(c){return '<div class="tiles'+c+'">'+['send','receive','news','offers'].map(function(k,i){return '<button type="button" class="tile" data-go="'+k+'"><span class="dot'+['',' n',' g',' b'][i]+'">'+I(k)+'</span>'+k.charAt(0).toUpperCase()+k.slice(1)+'</button>';}).join('')+'</div>';}
+
+var HOME={
+a:function(s){return '<div class="top">'+logo(4)+'<span>AnchorClub</span><button type="button" class="avatar" data-go="me" aria-label="Me">A</button></div>'+
+ '<div class="card blue hero"><div class="bal"><div style="flex:1"><p>Balance</p><p><span class="num" data-bal>'+num(s)+'</span> points</p></div>'+eye(s)+'</div>'+
+ '<div class="bal" style="margin:8px 0 14px"><div style="flex:1"><p><b>Alice</b></p><p style="font-size:12px">Earth Card ID No. 00000007</p></div>'+coin()+'</div>'+
+ '<div class="btns"><button type="button" class="pill white" data-go="topup">'+I('topup')+'Top up</button><button type="button" class="pill white" data-go="history">'+I('history')+'History</button></div>'+roleLine(s)+'</div>'+
+ '<div class="quick">'+act('send','Send','b')+act('receive','Receive','n')+act('pin','PIN')+'</div>'+
+ '<button type="button" class="card news" data-go="news"><span class="tag">'+I('pinned')+'Latest news</span><p><b>'+NEWS[0][0]+'</b></p><p class="mute">'+NEWS[0][1]+'</p></button>'+recent(s);},
+b:function(s){return '<div class="sky"><svg class="clouds" viewBox="0 0 360 64" preserveAspectRatio="none" aria-hidden="true"><path fill="#cde1f5" d="M0 36Q20 14 50 30Q72 8 108 34Q140 24 160 44Q200 30 224 42Q256 10 292 32Q324 12 360 30V64H0z"/><path fill="#f8fafc" d="M0 50Q28 32 62 48Q96 34 132 54Q178 42 214 56Q258 34 296 50Q330 36 360 48V64H0z"/></svg>'+
+ '<div class="who">'+logo(4)+'<span style="flex:1">Hello, Alice<br><small style="font-weight:500">Earth Card ID No. 00000007</small></span>'+coin()+'</div>'+
+ '<p style="margin-top:18px">Balance</p><div class="bal"><span class="num" data-bal>'+num(s)+'</span>'+eye(s)+'</div><p>points</p>'+roleLine(s)+'</div>'+
+ tiles('')+
+ '<div class="head"><h4>Offers for you</h4></div><div class="side">'+OFFERS.map(function(o){return '<button type="button" data-go="offers"><strong>'+o[0]+'</strong>'+o[1]+'</button>';}).join('')+'</div>'+recent(s);},
+c:function(s){return '<div class="top">'+logo(4)+'<span>AnchorClub</span></div>'+
+ '<div class="member"><svg class="globe" viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="50" cy="50" r="46"/><ellipse cx="50" cy="50" rx="22" ry="46"/><path d="M4 50h92M11 27h78M11 73h78"/></svg>'+
+ '<div class="r">'+logo(4)+'<div style="flex:1"><b style="font-size:17px">地球证</b><br><span style="font-size:12px">Earth Card</span></div>'+coin()+'</div>'+
+ '<div class="r" style="margin-top:14px"><div style="flex:1"><span class="num" data-bal>'+num(s)+'</span> points</div>'+eye(s)+'</div>'+
+ ''+roleLine(s)+'<div style="margin-top:auto;padding-top:12px"><b style="font-size:17px">Alice</b><br><span style="font-size:12px;font-variant-numeric:tabular-nums">Earth Card ID No. 00000007</span></div></div>'+
+ tiles(' flat')+
+ recent(s);}
+};
+
+function hdr(title){return '<div class="hdr"><button type="button" class="back" data-act="back" aria-label="Back">'+I('back')+'</button><span>'+title+'</span></div>';}
+function input(f,label,s,extra){return '<label>'+label+'<input data-f="'+f+'" value="'+esc(s[f])+'" '+(extra||'')+'></label>';}
+function amountBox(s){
+  return '<div class="card center"><label>Points<input class="big" data-f="amount" inputmode="numeric" maxlength="6" value="'+(s.amount||'')+'"></label></div><div class="chips">'+
+  [100,200,500,1000,2000,5000].map(function(n){return '<button type="button" data-chip="'+n+'" aria-pressed="'+(s.amount===n)+'">'+fmt(n)+'</button>';}).join('')+'</div>'+
+  input('note','Note (optional)',s,'maxlength="50"');
+}
+function item(attr,icon,title,sub){return '<button type="button" class="item" '+attr+'><span class="dot s">'+I(icon)+'</span><span>'+title+(sub?'<span class="mute">'+sub+'</span>':'')+'</span>'+I('next')+'</button>';}
+function qr(){
+  /* decorative only: a fixed pattern that encodes nothing */
+  var o='',x,y;
+  for(y=0;y<25;y++)for(x=0;x<25;x++){
+    var finder=(x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16);
+    if(!finder&&((x*7+y*13+x*y*3)%5<2))o+='<rect x="'+x+'" y="'+y+'" width="1" height="1"/>';
+  }
+  [[0,0],[18,0],[0,18]].forEach(function(p){o+='<path fill-rule="evenodd" d="M'+p[0]+' '+p[1]+'h7v7h-7zM'+(p[0]+1)+' '+(p[1]+1)+'v5h5v-5z"/><rect x="'+(p[0]+2)+'" y="'+(p[1]+2)+'" width="3" height="3"/>';});
+  return '<svg class="qr" viewBox="0 0 25 25" fill="#10294f" role="img" aria-label="Pretend code, not a real QR code">'+o+'</svg>';
+}
+function clock(t){return Math.floor(t/60)+':'+('0'+t%60).slice(-2);}
+
+var SUB={
+topup:function(s){return amountBox(s)+'<button type="button" class="main" data-act="showcode">Show my code</button>';},
+topmember:function(s){return '<p class="mute">To '+esc(s.to)+'</p>'+amountBox(s)+'<button type="button" class="main" data-act="topmember">Continue</button>';},
+stockask:function(s){return amountBox(s)+'<button type="button" class="main" data-act="askstock">Show my code</button>';},
+members:function(){return '<div class="card list">'+[['Bob','00000012'],['Mei','00000019'],['Gallen','00000003']].map(function(m){return item('data-member="'+m[0]+'"','me',m[0],'Earth Card ID No. '+m[1]);}).join('')+'</div>';},
+admin:function(){return '<div class="card list">'+item('data-go="members"','member','Choose a member','Top up or take back points')+item('data-act="topsheet"','topup','Top up','Scan or choose a member')+'</div>';},
+code:function(s){var c=s.code;return '<div class="card center"><h4 style="font-size:18px">'+esc(c.head)+'</h4>'+qr()+'<p><b data-count>Expires in '+clock(c.left)+'</b></p><p class="mute">'+esc(c.explain)+'</p></div>'+
+ (c.preview?'<button type="button" class="quiet" data-act="scanned">'+c.preview+'</button>':'')+'<button type="button" class="quiet" data-act="cancel">Cancel code</button>';},
+confirm:function(s){var p=s.pay,dots='',pad='';for(var i=0;i<6;i++)dots+='<i class="'+(i<s.pin.length?'f':'')+'"></i>';
+ [1,2,3,4,5,6,7,8,9,'',0,'del'].forEach(function(k){pad+=k===''?'<span></span>':'<button type="button" data-key="'+k+'"'+(k==='del'?' aria-label="Delete"':'')+'>'+(k==='del'?I('del'):k)+'</button>';});
+ return '<div class="card center"><h4 style="font-size:22px">'+(p.top?'Top up ':'Pay ')+fmt(p.amount)+' points</h4><p>to <b>'+esc(p.to)+'</b></p>'+(p.note?'<p class="mute">Note: '+esc(p.note)+'</p>':'')+'</div>'+
+ '<p class="center">Enter your 6-digit points PIN</p><div class="pins" aria-label="'+s.pin.length+' of 6 digits entered">'+dots+'</div><div class="pad">'+pad+'</div><button type="button" class="main" data-act="confirm">Confirm</button>';},
+send:function(s){return '<p class="mute" style="margin-bottom:12px">Balance: '+fmt(s.balance)+' points</p>'+input('amount','Points to send',s,'inputmode="numeric" maxlength="6"')+input('note','Note (optional)',s,'maxlength="50"')+input('forId','Only for Earth Card ID No. (optional, safer)',s,'inputmode="numeric" maxlength="8"')+input('pin2','6-digit points PIN',s,'type="password" inputmode="numeric" maxlength="6"')+'<button type="button" class="main" data-act="send">Make Send code</button>';},
+receive:function(s){return input('amount','Points to receive',s,'inputmode="numeric" maxlength="6"')+input('note','Note (optional)',s,'maxlength="50"')+'<button type="button" class="main" data-act="receive">Show my code</button>';},
+pin:function(s){return '<p class="mute" style="margin-bottom:12px">You need this 6-digit PIN to pay a code or make a Send code. Your login password confirms it is you.</p>'+input('pass','Login password',s,'type="password"')+input('pin','New 6-digit PIN',s,'type="password" inputmode="numeric" maxlength="6"')+input('pin2','New PIN again',s,'type="password" inputmode="numeric" maxlength="6"')+'<button type="button" class="main" data-act="savepin">Save PIN</button>';},
+history:function(s){var out='',day=null;s.hist.forEach(function(r){if(r[0]!==day){if(day!==null)out+='</div>';day=r[0];out+='<div class="head"><h4>'+esc(day)+'</h4></div><div class="card list">';}out+=tx(r);});return out+'</div>';},
+news:function(){return NEWS.map(function(n){return '<div class="card">'+(n[2]?'<span class="tag">'+I('pinned')+'Pinned</span>':'')+'<p><b>'+n[0]+'</b></p><p style="margin:4px 0">'+n[1]+'</p><p class="mute">'+n[3]+'</p></div>';}).join('');},
+offers:function(s){return OFFERS.map(function(o,i){var r=s.redeemed[i];return '<div class="ticket"><div class="v">'+o[0]+'<small style="font-size:12px">off</small></div><div class="t"><p><b>'+o[1]+'</b></p><p class="mute">'+o[2]+'</p><button type="button" data-redeem="'+i+'"'+(r?' disabled':'')+'>'+(r?'Redeemed':'Redeem')+'</button></div></div>';}).join('');},
+me:function(){return '<div class="card center"><span class="dot b" style="margin:0 auto 8px;width:72px;height:72px;font-size:28px;font-weight:800">A</span><h4 style="font-size:20px">Alice</h4><p class="mute">Earth Card ID No. 00000007</p><p style="display:flex;gap:8px;justify-content:center;align-items:center;margin-top:8px">'+(role==='super'?'Super Admin, all elements':coin()+'Element: Earth'+(role==='admin'?', Admin':''))+'</p></div>'+
+ '<div class="card list">'+item('data-go="pin"','pin','Change points PIN')+item('data-go="history"','history','History')+item('data-go="news"','news','News')+item('data-go="offers"','offers','My offers')+(role!=='member'?item('data-go="admin"','tools','Admin tools'):'')+item('data-act="logout"','out','Log out')+'</div>';}
+};
+
+function body(ph){
+  var s=ph.s,l=ph.l,sc=s.screen;
+  if(sc==='home')return HOME[l](s);
+  if(sc==='success'){var d=s.done;return '<div class="center"><div class="okdot">'+I('tick')+'</div><h4 class="num" style="font-size:34px">'+d.big+'</h4><p style="margin:8px 0">'+esc(d.line)+'</p><p class="mute" style="margin-bottom:28px">'+esc(d.sub)+'</p></div><button type="button" class="main" data-act="done">Done</button>';}
+  return hdr(sc==='topmember'?'Top up a member':TITLES[sc])+SUB[sc](s);
+}
+function sheet(){
+  return '<div class="shade" data-act="close"><div class="sheet" role="dialog" aria-label="Top up"><div class="head"><h4>Top up</h4><button type="button" class="link" data-act="close">Close</button></div>'+
+  item('data-act="scanmember"','scan','Scan a member\'s code')+item('data-go="members"','member','Choose a member')+
+  (role==='admin'?item('data-go="stockask"','box','Ask for top-up stock')+item('data-act="topown"','topup','Top up my own points'):'')+'</div></div>';
+}
+function bar(ph){
+  return '<nav class="bar" aria-label="Main">'+BARS[ph.l].map(function(t){
+    var ic=(ph.l==='c'&&t[0]==='home')?logo(4):I(t[0]);
+    return '<button type="button" data-tabgo="'+t[0]+'"'+(t[2]?' class="mid"':'')+(ph.s.screen===t[0]?' aria-current="page"':'')+'><span class="ic">'+ic+'</span>'+t[1]+'</button>';
+  }).join('')+'</nav>';
+}
+var BARRED={home:1,news:1,offers:1,history:1,me:1,topup:1};
+function render(ph){
+  var s=ph.s,old=ph.g.querySelector('.scroll'),keep=old&&ph.last===s.screen?old.scrollTop:0;
+  var scan=s.screen==='scan';
+  var f=document.activeElement,fsel='';
+  if(f&&ph.g.contains(f))Array.prototype.some.call(f.attributes,function(a){if(a.name.indexOf('data-')===0){fsel='['+a.name+'="'+a.value+'"]';return true;}return false;});
+  var white=scan||(ph.l==='b'&&s.screen==='home');
+  var h='<div class="status'+(white?' w':'')+'" aria-hidden="true"><span>9:41</span><i></i><svg viewBox="0 0 44 12" fill="currentColor"><path d="M0 9h2v3H0zM4 6h2v6H4zM8 3h2v9H8zM12 0h2v12h-2zM24 1h16v10H24zM41 4h2v4h-2z"/></svg></div>';
+  if(scan)h+='<div class="cam">'+hdr('Scan a code')+'<div class="frame"><i></i><i></i><i></i><i></i></div><p>Point the camera at the other member\'s AnchorClub code.</p><button type="button" class="prev" data-act="found">Preview: code found</button></div>'+bar(ph);
+  else h+='<div class="scroll">'+body(ph)+'</div>'+(BARRED[s.screen]?bar(ph):'');
+  if(s.sheet)h+=sheet();
+  h+='<div class="toast" role="status">'+esc(s.toast)+'</div>';
+  ph.g.innerHTML=h;
+  if(keep){var n=ph.g.querySelector('.scroll');if(n)n.scrollTop=keep;}
+  if(fsel){var again=ph.g.querySelector(fsel);if(again)again.focus({preventScroll:true});}
+  ph.last=s.screen;
+}
+
+function toast(ph,msg){
+  ph.s.toast=msg;clearTimeout(ph.t);
+  ph.t=setTimeout(function(){ph.s.toast='';var t=ph.g.querySelector('.toast');if(t)t.textContent='';},2600);
+}
+function home(s){s.screen='home';s.stack=[];s.sheet=false;s.code=null;s.pay=null;s.pin='';s.pin2='';s.pass='';}
+function push(s,sc){s.stack.push(s.screen);s.screen=sc;s.sheet=false;}
+function clearForm(s){s.amount='';s.note='';s.forId='';s.pin='';s.pin2='';s.pass='';}
+function go(ph,sc){
+  var s=ph.s;
+  if(sc==='topup'&&role!=='member'){s.sheet=true;return;}
+  clearForm(s);
+  if(sc==='topup'||sc==='stockask')s.amount=500;
+  push(s,sc);
+}
+function row(s,title,amt,note){var d=new Date();s.hist.unshift(['Today',title,('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2),amt,note||'']);}
+function amountOk(ph){
+  var n=ph.s.amount=parseInt(ph.s.amount,10)||0;
+  if(n<1){toast(ph,'Enter the number of points.');return false;}
+  return true;
+}
+function makeCode(s,c){c.left=298;s.code=c;push(s,'code');}
+function success(s,big,line,sub){s.done={big:big,line:line,sub:sub};s.screen='success';s.stack=[];}
+
+var ACT={
+eye:function(ph){ph.s.hidden=!ph.s.hidden;},
+back:function(ph){var s=ph.s;s.screen=s.stack.pop()||'home';s.sheet=false;},
+close:function(ph){ph.s.sheet=false;},
+done:function(ph){home(ph.s);},
+cancel:function(ph){
+  var s=ph.s;if(s.code&&s.code.kind==='send'){s.balance+=s.code.amount;row(s,'Send code cancelled',s.code.amount);}
+  home(s);toast(ph,'Cancelled. Nothing was moved by this code.');
+},
+topsheet:function(ph){ph.s.sheet=true;},
+topown:function(ph){clearForm(ph.s);ph.s.amount=500;push(ph.s,'topup');},
+scanmember:function(ph){ph.s.scanTop=true;push(ph.s,'scan');},
+logout:function(ph){toast(ph,'Preview only: the real app would log you out here.');},
+showcode:function(ph){var s=ph.s;if(!amountOk(ph))return;makeCode(s,{kind:'topup',amount:s.amount,note:s.note,head:'Top up '+fmt(s.amount)+' points',explain:'Show this to a club admin',preview:'Preview: admin has scanned it'});},
+askstock:function(ph){var s=ph.s;if(!amountOk(ph))return;makeCode(s,{kind:'stock',amount:s.amount,head:'Top-up stock: '+fmt(s.amount)+' points',explain:'Ask the Super Admin to scan this and confirm with their PIN. It works once.',preview:'Preview: Super Admin has scanned it'});},
+receive:function(ph){var s=ph.s;if(!amountOk(ph))return;makeCode(s,{kind:'receive',amount:s.amount,head:'Receive '+fmt(s.amount)+' points',explain:'Ask the other member to scan this and confirm with their PIN. It works once.'});},
+send:function(ph){
+  var s=ph.s;if(!amountOk(ph))return;
+  if(s.amount>s.balance)return toast(ph,'You do not have that many points.');
+  if(!/^\d{6}$/.test(s.pin2))return toast(ph,'Enter your 6-digit points PIN.');
+  s.balance-=s.amount;row(s,'Send code made',-s.amount,s.note);s.pin2='';
+  makeCode(s,{kind:'send',amount:s.amount,head:'Send '+fmt(s.amount)+' points',explain:'Anyone who scans this first collects the points, so show it only to the right person.'});
+},
+scanned:function(ph){
+  var s=ph.s,c=s.code;if(!c)return;
+  if(c.kind==='topup'){s.balance+=c.amount;row(s,'Top-up from Gallen',c.amount,c.note);success(s,'+'+fmt(c.amount)+' points','Top-up from Gallen','New balance: '+fmt(s.balance)+' points');}
+  else{s.stock+=c.amount;success(s,'+'+fmt(c.amount)+' points','Top-up stock added','Your top-up stock now: '+fmt(s.stock)+' points');}
+},
+found:function(ph){var s=ph.s;s.pay={amount:200,to:'Bob',top:!!s.scanTop,note:''};s.pin='';s.screen='confirm';},
+topmember:function(ph){var s=ph.s;if(!amountOk(ph))return;s.pay={amount:s.amount,to:s.to,top:true,note:s.note};s.pin='';push(s,'confirm');},
+confirm:function(ph){
+  var s=ph.s,p=s.pay;if(!p)return;
+  if(s.pin.length!==6)return toast(ph,'Enter your 6-digit points PIN.');
+  if(p.top){
+    if(role==='admin'){if(p.amount>s.stock)return toast(ph,'Not enough top-up stock.');s.stock-=p.amount;}
+    success(s,fmt(p.amount)+' points','Topped up '+fmt(p.amount)+' points to '+p.to+'.',role==='admin'?'Your top-up stock now: '+fmt(s.stock)+' points':'New points were created.');
+  }else{
+    if(p.amount>s.balance)return toast(ph,'You do not have that many points.');
+    s.balance-=p.amount;row(s,'Paid '+p.to,-p.amount);success(s,'-'+fmt(p.amount)+' points','Paid '+fmt(p.amount)+' points to '+p.to+'.','Balance now: '+fmt(s.balance)+' points');
+  }
+  s.pin='';
+},
+savepin:function(ph){
+  var s=ph.s;
+  if(!s.pass)return toast(ph,'Enter your login password.');
+  if(!/^\d{6}$/.test(s.pin))return toast(ph,'The PIN must be 6 digits.');
+  if(s.pin!==s.pin2)return toast(ph,'The two PINs do not match.');
+  s.pin=s.pin2=s.pass='';s.screen=s.stack.pop()||'home';toast(ph,'Your points PIN is set.');
+}
+};
+
+function onClick(ph,e){
+  var b=e.target.closest('button,[data-act]');if(!b||!ph.g.contains(b))return;
+  /* a tap inside the sheet must not count as a tap on the dark area behind it */
+  if(b.classList.contains('shade')&&e.target!==b)return;
+  var s=ph.s,d=b.dataset;
+  if(d.tabgo){
+    s.sheet=false;s.scanTop=false;
+    if(d.tabgo==='home')home(s);
+    else if(d.tabgo==='topup'&&role!=='member')s.sheet=true;
+    else{home(s);go(ph,d.tabgo);}
+  }else if(d.go){if(d.go==='scan')s.scanTop=false;go(ph,d.go);}
+  else if(d.chip){s.amount=+d.chip;}
+  else if(d.member){s.to=d.member;clearForm(s);s.amount=500;push(s,'topmember');}
+  else if(d.redeem){s.redeemed[d.redeem]=true;}
+  else if(d.key){if(d.key==='del')s.pin=s.pin.slice(0,-1);else if(s.pin.length<6)s.pin+=d.key;}
+  else if(d.act){ACT[d.act](ph);}
+  else return;
+  render(ph);
+}
+function onInput(ph,e){
+  var el=e.target,f=el.dataset.f;if(!f)return;
+  if(f==='amount'){
+    el.value=el.value.replace(/\D/g,'');ph.s.amount=el.value===''?'':+el.value;
+    ph.g.querySelectorAll('[data-chip]').forEach(function(c){c.setAttribute('aria-pressed',String(+c.dataset.chip===ph.s.amount));});
+  }else ph.s[f]=el.value;
+}
+
+var INFO=[
+['a','A: Wallet','Home, News, Scan (raised), Offers, Me','Balance, Top up and the latest news are all on the first screen.','Top up is not in the bottom bar, so from other screens it takes two taps.'],
+['b','B: Top up first','Home, Top up, Scan, History, Me','Top up is one tap from every main screen and the balance is very big.','News and Offers are only on the Home screen and Me, and the tall banner pushes activity lower.'],
+['c','C: Home in the middle (your pick)','Top up, Scan, Home (raised), Offers, Me','The Earth Card looks like a real membership card, with the four tiles from layout B under it.','News is a tile, not a bar icon, and Home in the centre is unusual next to other wallet apps.']
+];
+var row_=document.getElementById('row'),phones=[];
+INFO.forEach(function(i){
+  var col=document.createElement('section');col.className='col';
+  col.innerHTML='<div class="phone"><div class="glass '+i[0]+'"></div></div><div class="cap"><h3>'+i[1]+'</h3><p><b>Bottom bar:</b> '+i[2]+'</p><p><b>Good:</b> '+i[3]+'</p><p><b>Trade-off:</b> '+i[4]+'</p></div>';
+  row_.appendChild(col);
+  var ph={l:i[0],g:col.querySelector('.glass'),s:fresh(),col:col};
+  ph.g.addEventListener('click',function(e){try{onClick(ph,e);}catch(x){console.error(x);}});
+  ph.g.addEventListener('input',function(e){try{onInput(ph,e);}catch(x){console.error(x);}});
+  phones.push(ph);render(ph);
+});
+setInterval(function(){phones.forEach(function(ph){
+  var c=ph.s.code;if(!c||ph.s.screen!=='code'||c.left<=0)return;
+  c.left--;var el=ph.g.querySelector('[data-count]');if(el)el.textContent='Expires in '+clock(c.left);
+});},1000);
+
+document.getElementById('roles').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  role=b.dataset.role;
+  this.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});
+  phones.forEach(function(ph){home(ph.s);render(ph);});
+});
+var tabs=document.getElementById('tabs');
+function mark(n){tabs.querySelectorAll('button').forEach(function(x,i){x.setAttribute('aria-pressed',String(i===n));});}
+tabs.addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  var n=+b.dataset.tab;row_.scrollTo({left:phones[n].col.offsetLeft-phones[0].col.offsetLeft});mark(n);
+});
+row_.addEventListener('scroll',function(){
+  var w=phones[1].col.offsetLeft-phones[0].col.offsetLeft;if(w)mark(Math.round(row_.scrollLeft/w));
+});
+var LOGOS=[
+['4. Earth and heart anchor (new)','Your mix: the Earth from logo 2, the heart arms from logo 3 and the sky blue from logo 1. The phones above use it.'],
+['1. Classic anchor','A bold white anchor on the club sky, the clearest one at small sizes.'],
+['2. Globe anchor','The ring is a little Earth, which links the app to the Earth Card.'],
+['3. Heart anchor','The arms make a heart, for Love Peace & Joy.']
+];
+document.getElementById('logos').innerHTML=LOGOS.map(function(l,i){
+  var n=[4,1,2,3][i];
+  return '<div class="logocard">'+logo(n,'big')+'<h3>'+l[0]+'</h3><p class="small">'+l[1]+'</p><div class="homestrip"><div><span class="ph"></span>Photos</div><div>'+logo(n,'x')+'AnchorClub</div><div><span class="ph"></span>Bank</div><div><span class="ph"></span>Maps</div></div><div class="sizes"><div>'+logo(n,'s48')+'48 px</div><div>'+logo(n,'s24')+'24 px</div></div></div>';
+}).join('');
+}catch(err){
+  console.error(err);
+  var m=document.createElement('p');m.textContent='The mockup could not start: '+err.message;document.body.prepend(m);
+}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+# Changelog
+
+Changes to the AnchorClub phone app. Newest first.
+
+## [0.7.0+8] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Introductions: introduce two members to each other, or ask the owner of a member company for one from the company's page. Both say yes first, and each chooses which contact details to share. Then call, WhatsApp or email with one tap, and say thank you.
+- Deals: record a deal with somebody you were introduced to. The other member confirms it or says what is wrong. Amounts are kept exactly as typed.
+- Companies, Introductions and Deals share one page with three tabs. A number shows what waits for you, and Home has a line about it.
+
+### Needs
+- Works after database step `020_introductions_deals.sql`. Until then the app doesn't show it.
+- Staff see all introductions, and note the club's commission, on the website.
+
+## [0.6.0+7] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Use your points: swap points for a reward from the club or an offer from a partner, with the points PIN. It has a row on Home and in Me, and shares the Offers tab with My offers, whose codes use no points.
+- What you swapped for has a code and a QR to show at the counter. You can cancel a club reward until it is used, and mark a partner's offer as used while the partner watches.
+- Staff, and the owner of a partner company for its own offers, scan or type a member's code, see what it is and confirm it once.
+- Topping up a member asks for a reason from the club's list. Taking points back still asks for typed words.
+- Admin, Check shows how many points are used up for rewards and offers.
+
+### Needs
+- All of this works after database step `019_club_rewards.sql`. Until then the app doesn't show it, and a top-up asks for no reason.
+- Staff add rewards, partners and reasons, and cancel a member's reward, on the website.
+
+## [0.5.0+6] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Member companies: find a member by profession or service, open the company, then call, WhatsApp, email or open its website with one tap. It has its own row on Home and in Me.
+- My companies: list your own companies, see what staff wrote, change, hide or delete them. Staff check them on the website.
+- A member whose password an admin reset is asked for a new one before anything else opens, as on the website.
+
+### Fixed
+- Long labels wrap inside their tag, where they ran out of it on a narrow phone with large text.
+
+### Needs
+- Member companies work after database step `018_member_companies.sql`. Until then the app doesn't show them.
+
+## [0.4.0+5] - 2026-12-26
+Test build, signed with the debug key. Not for giving to members.
+
+### Added
+- The club can turn News, My offers and points between members on or off for everybody, on the website under Settings > Features. The app hides a feature that is off. While My offers is off, its place in the bar shows History.
+- Scanning another member's Receive code while sending is off says so before asking for the PIN. Topping up a member goes on.
+
+### Changed
+- In Admin, the switch that stops all points by QR says that it stops top-ups too.
+
+### Needs
+- The switches work after database step `017_feature_switches.sql`. Until then every feature shows as before.
+
+## [0.3.1+4] - 2026-12-26
+Test build, signed with the debug key. Not for giving to members.
+
+### Changed
+- The app uses the club's database in Singapore. Log in again once, with the same password. Versions before this one still use the old database in Ireland, so remove them.
+
+## [0.3.0+3] - 2026-12-25
+Test build, signed with the debug key. Not for giving to members.
+
+### Added
+- New look in the club's sky blue, with the new anchor logo and app icon.
+- A bar at the bottom with Top up, Scan, Home, Offers and Me. It stays on all five pages. The camera is on only while Scan is open.
+- Home shows your Earth Card, four shortcuts (Send, Receive, News, Offers) and your last five point movements. The eye button hides your balance everywhere in the app until you close it.
+- Top up: choose an amount and show the code to a club admin, then see your new balance. Admins choose between topping up a member, asking for stock, and their own points.
+- News from the club, with links that open in your browser.
+- My offers: the promo codes for your element, with Redeem.
+- Display name: choose the name on your own card. Other members still see your registered name and Earth Card ID when points move.
+- Card design: choose one of five looks for your card.
+
+### Changed
+- Me is a page of its own, in sections: My card, Points, Club, Admin and Account. Log out asks first.
+- History is grouped by day.
+- When something is switched off, a tap on it says why. Without a points PIN, Send leads you to setting one.
+
+### Fixed
+- After paying a scanned code, the balance on Home is up to date straight away.
+- A code used in its last seconds no longer says it expired. "Expired" is shown only when the club's server says so, and if the app can't check, it tells you to look at History.
+- Paying, topping up or giving stock again after a lost connection can't move the points twice. The app says when something may have gone through.
+- A payment that is under way can't be changed or left halfway.
+- Leaving while a code is being made cancels it. If a Send code couldn't be cancelled, the app says when your points come back.
+- Home and Admin say when the figures or the list may be old.
+- Admins without permission to top up members can no longer end up paying from their own points through "Scan a member's code".
+- News links that hide their real address behind an @ are shown as plain text.
+- The camera stops when the app goes to the background.
+
+### Needs
+- Display name and Card design work after database step `016_member_card.sql`. Until then the app says they aren't switched on yet.
+
+## [0.2.0+2] - 2026-12-25
+Test build, signed with the debug key. Not for giving to members.
+
+### Added
+- Admins who scan a member's Receive code can top it up from their top-up stock, or pay from their own points. A Super Admin's top-up creates new points.
+- Admins see their top-up stock on the home screen and can ask a Super Admin for more with a code.
+- A Super Admin can give or take back an admin's top-up stock.
+- History shows top-ups, top-up stock and membership points.
+- The points check also shows who created points and how many are in admins' top-up stock.
+
+### Changed
+- An admin needs their 6-digit points PIN to add or take back points or stock.
+- Actions you don't have permission for are hidden or switched off.
+
+## [0.1.0+1] - 2026-12-19
+### Added
+- First version of the phone app: points transfers by QR code, with balance, Receive and Send codes, scanning, history and admin tools.

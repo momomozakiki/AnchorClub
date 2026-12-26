@@ -1,0 +1,23 @@
+{
+  "companies": [
+    { "name": "Amy Law LLC", "fields": ["legal"], "about": "Company set-up and wills.", "services": [{ "name": "Contract review", "about": "Within 3 days" }], "area": "Singapore" },
+    { "name": "Build & Co", "fields": ["construction"], "about": "We also know a good lawyer.", "services": [{ "name": "Kitchen renovation" }], "area": "Johor" },
+    { "name": "Café Señor", "fields": ["food"], "about": "Lunch for offices.", "services": [{ "name": "Catering", "about": "20 to 200 people" }] },
+    { "name": "张律师 Zhang Legal", "fields": ["legal", "it"], "about": "Software contracts.", "services": [{ "name": "合同" }], "area": "Singapore" }
+  ],
+  "searches": [
+    { "typed": "", "finds": ["Amy Law LLC", "Build & Co", "Café Señor", "张律师 Zhang Legal"] },
+    { "typed": "lawyer", "finds": ["Amy Law LLC", "张律师 Zhang Legal", "Build & Co"] },
+    { "typed": " LAWYERS ", "finds": ["Amy Law LLC", "张律师 Zhang Legal", "Build & Co"] },
+    { "typed": "lawyer", "field": "legal", "finds": ["Amy Law LLC", "张律师 Zhang Legal"] },
+    { "typed": "lawyer johor", "finds": ["Build & Co"] },
+    { "typed": "contract, singapore", "finds": ["Amy Law LLC", "张律师 Zhang Legal"] },
+    { "typed": "cafe senor", "finds": ["Café Señor"] },
+    { "typed": "buffet", "finds": [] },
+    { "typed": "200 people", "finds": ["Café Señor"] },
+    { "typed": "律师", "finds": ["张律师 Zhang Legal"] },
+    { "typed": "programmer", "finds": ["张律师 Zhang Legal"] },
+    { "typed": "", "field": "food", "finds": ["Café Señor"] },
+    { "typed": "plumber", "field": "legal", "finds": [] }
+  ]
+}

@@ -3,7 +3,7 @@ import { backend } from '../data/backend'
 import { columnsFor, groupLabel, ROLES, roleLabel, roleShort, type PermGroup, type PermissionChange, type PermissionGrid, type Role } from '../domain/permissions'
 import { Alert, Button, Card } from './kit'
 
-// Settings > Permissions: 28 permissions by 4 roles, like the Permissions page in ScaleDisplay-Army.
+// Settings > Permissions: 31 permissions by 4 roles, like the Permissions page in ScaleDisplay-Army.
 // On a PC it is one table, a column per role. On a phone it shows one role at a time (a role picker at the top,
 // one tick box per row), so nothing scrolls sideways and the text wraps.
 // Nothing is saved until Save, which asks for a reason and sends only the cells that changed.

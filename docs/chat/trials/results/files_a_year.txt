@@ -1,0 +1,30 @@
+
+100 files a month, one year: 1200 sends of 583 different files
+  on the server: copy each time 779 MB | one stored file 291 MB | pass on, average waiting: 3 days 6 MB, 7 days 15 MB, 14 days 29 MB, 30 days 57 MB
+  on an average phone: copy each time 195 MB | one copy 123 MB (37% less)
+  downloads a month: every copy 3.2 GB | skip what the phone has 2.0 GB (37% less)
+  uploads a month: 65 MB, or 34 MB if the server kept files
+  not fetched in time, people who still use the app: 3 days 9.4%, 7 days 4.2%, 14 days 1.8%, 30 days 0.5%
+
+600 files a month, one year: 7200 sends of 3531 different files
+  on the server: copy each time 4403 MB | one stored file 1671 MB | pass on, average waiting: 3 days 37 MB, 7 days 85 MB, 14 days 161 MB, 30 days 313 MB
+  on an average phone: copy each time 1101 MB | one copy 700 MB (36% less)
+  downloads a month: every copy 18.0 GB | skip what the phone has 11.5 GB (36% less)
+  uploads a month: 367 MB, or 191 MB if the server kept files
+  not fetched in time, people who still use the app: 3 days 9.4%, 7 days 4.3%, 14 days 1.8%, 30 days 0.5%
+
+3000 files a month, one year: 36000 sends of 17926 different files
+  on the server: copy each time 20801 MB | one stored file 8306 MB | pass on, average waiting: 3 days 173 MB, 7 days 400 MB, 14 days 764 MB, 30 days 1486 MB
+  on an average phone: copy each time 5200 MB | one copy 3371 MB (35% less)
+  downloads a month: every copy 84.9 GB | skip what the phone has 55.3 GB (35% less)
+  uploads a month: 1733 MB, or 912 MB if the server kept files
+  not fetched in time, people who still use the app: 3 days 9.3%, 7 days 4.3%, 14 days 1.8%, 30 days 0.5%
+
+Both phones must be online together (3 minute visits): never within 30 days 41%, on the first day 9%
+  with 10 minute visits: never 25%, first day 23%
+  with 30 minute visits: never 16%, first day 39%
+
+How often a file is sent again changes the saving (600 files a month):
+  mostly new photos, 20% sent again: phone 877 to 758 MB a year, 14% less
+  half sent again: phone 1101 to 700 MB a year, 36% less
+  notices sent on a lot, 75% sent again: phone 1092 to 466 MB a year, 57% less
