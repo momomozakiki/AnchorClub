@@ -1,6 +1,7 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import { config } from '../config'
 import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import type { FeatureSwitch } from '../domain/features'
 import { defaultPermissions, PERMISSION_KEYS, roleOf, type PermissionGrid, type PermissionKey } from '../domain/permissions'
 import { loginRefusal, MSG, type Backend, type MemberChange, type MemberStatus, type NewsPost, type PointAccount, type Profile, type Promo, type Redemption, type SiteSettings } from './types'
 
@@ -35,6 +36,7 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
   return res.data as T
 }
 
+const STEP_017 = 'Database update needed: run supabase/migrations/017_feature_switches.sql in the Supabase SQL Editor.'
 const STEP_014 = 'Database update needed: run supabase/migrations/014_roles_permissions.sql in the Supabase SQL Editor.'
 const STEP_012 = 'Database update needed: run supabase/migrations/012_nationality.sql in the Supabase SQL Editor.'
 const STEP_008 = 'Database update needed: run supabase/migrations/008_earth_card_and_membership.sql in the Supabase SQL Editor.'
@@ -54,7 +56,7 @@ export function makeSupabaseBackend(): Backend {
     return { ...p, permissions: keys.filter((k): k is PermissionKey => (PERMISSION_KEYS as string[]).includes(k)) }
   }
 
-  // The permission functions answer { ok, message, ... } and never raise.
+  // The permission and feature functions answer { ok, message, ... } and never raise.
   async function permissionsCall(fn: string, args?: Record<string, unknown>) {
     const res = await sb.rpc(fn, args)
     if (res.error?.code === 'PGRST202') return null
@@ -286,6 +288,15 @@ export function makeSupabaseBackend(): Backend {
       const r = await permissionsCall('permissions_reset', { reason })
       if (!r) throw new Error(STEP_014)
       return Number(r.changed ?? 0)
+    },
+    async listFeatures() {
+      const r = await permissionsCall('features_list')
+      if (!r) return null
+      type Row = Omit<FeatureSwitch, 'changedAt' | 'changedBy'> & { changed_at: string | null; changed_by: string | null }
+      return (r.features as Row[]).map((f) => ({ key: f.key, label: f.label, about: f.about, on: f.on, changedAt: f.changed_at, changedBy: f.changed_by, reason: f.reason }))
+    },
+    async setFeature(key, on, reason) {
+      if (!await permissionsCall('feature_set', { feature_key: key, turn_on: on, reason })) throw new Error(STEP_017)
     },
   }
 }

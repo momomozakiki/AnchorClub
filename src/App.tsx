@@ -9,7 +9,9 @@ import { Account, AdminClients, AdminPromos, AdminSettings, Home, Login, Privacy
 import { whatsappLink } from './domain/whatsapp'
 import { hasUnseenNews, lastSeenNews, markNewsSeen } from './domain/news'
 import { NewsPage } from './ui/news'
+import { FeaturesPage } from './ui/featuresPage'
 import { PermissionsPage } from './ui/permissionsPage'
+import { memberStart, opensNews, seesOffers } from './domain/features'
 import { can, isStaff, settingsKeys, type PermissionKey } from './domain/permissions'
 
 // Hash routing (#register) so the site works on any static host, incl. GitHub Pages.
@@ -50,17 +52,23 @@ export default function App() {
   // An admin page for those who hold any of these permissions (the database checks each action again).
   const allowed = (keys: PermissionKey[], el: ReactNode) => me ? (keys.some((k) => can(me, k)) ? el : <p>You don't have permission to open this page.</p>) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
 
+  // A link or an open page may still lead to a feature that was turned off.
+  const switchedOff = <p>This part of the club is turned off for now. <a href="#" className="font-medium text-brand-600 underline">Go to Home</a></p>
+  // After a switch: this person's own menu follows at once. Others see it when they next open the site.
+  const reloadMe = useCallback(() => backend.currentProfile().then((p) => { if (p) setMe(p) }).catch(() => {}), [])
+
   let page
   if (!ready) page = <p className="text-slate-500">Loading…</p>
   else if (path === '/register') page = <Register go={go} onAuth={setMe} waNumber={waNumber} />
   else if (path === '/login') page = <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/privacy') page = <Privacy />
-  else if (path === '/account') page = me ? <Account key={me.id + me.membershipType} me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
-  else if (path === '/news') page = me ? <NewsPage me={me} onSeen={onNewsSeen} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/account') page = me ? (seesOffers(me) ? <Account key={me.id + me.membershipType} me={me} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/news') page = me ? (opensNews(me) ? <NewsPage me={me} onSeen={onNewsSeen} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/profile') page = me ? <ProfilePage me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = allowed(['clients.view'], me && <AdminClients me={me} />)
   else if (path === '/admin/promos') page = allowed(['promos.manage'], me && <AdminPromos me={me} />)
   else if (path === '/admin/settings') page = allowed(settingsKeys, me && <AdminSettings me={me} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
+  else if (path === '/admin/features') page = allowed(['features.manage'], <FeaturesPage onChanged={reloadMe} />)
   else if (path === '/admin/permissions') page = allowed(['permissions.manage'], <PermissionsPage />)
   else page = <Home go={go} me={me} />
 
@@ -90,7 +98,7 @@ export default function App() {
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
           <SetNewPassword me={me} knownPassword={loginPassword}
-            onDone={() => { setMe({ ...me, mustChangePassword: false }); setLoginPassword(null); go(isStaff(me) ? '/admin' : '/account') }} />
+            onDone={() => { setMe({ ...me, mustChangePassword: false }); setLoginPassword(null); go(isStaff(me) ? '/admin' : memberStart(me)) }} />
         </main>
         {footer}
       </div>

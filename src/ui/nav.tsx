@@ -1,3 +1,4 @@
+import { opensNews, seesOffers } from '../domain/features'
 import { can, settingsKeys } from '../domain/permissions'
 import type { ReactNode } from 'react'
 import { config } from '../config'
@@ -13,14 +14,15 @@ type NavItem = { href: string; label: string; short: string; icon: IconName; act
 function navItems(me: Profile, newsDot = false): { main: NavItem[]; admin: NavItem[] } {
   const main: NavItem[] = [
     { href: '#', label: 'Home', short: 'Home', icon: 'home', active: (p) => p === '/' },
-    { href: '#news', label: 'News & Affairs', short: 'News', icon: 'news', active: (p) => p === '/news', dot: newsDot },
-    { href: '#account', label: 'My offers', short: 'Offers', icon: 'offers', active: (p) => p === '/account' },
+    // Gone while the feature is off (Settings > Features).
+    ...(opensNews(me) ? [{ href: '#news', label: 'News & Affairs', short: 'News', icon: 'news', active: (p: string) => p === '/news', dot: newsDot } as NavItem] : []),
+    ...(seesOffers(me) ? [{ href: '#account', label: 'My offers', short: 'Offers', icon: 'offers', active: (p: string) => p === '/account' } as NavItem] : []),
   ]
   // Each admin page shows only for those who may use it (Settings > Permissions).
   const admin: NavItem[] = [
     ...(can(me, 'clients.view') ? [{ href: '#admin/clients', label: 'Clients', short: 'Clients', icon: 'clients', active: (p: string) => p === '/admin' || p === '/admin/clients' } as NavItem] : []),
     ...(can(me, 'promos.manage') ? [{ href: '#admin/promos', label: 'Promo codes', short: 'Promos', icon: 'promos', active: (p: string) => p === '/admin/promos' } as NavItem] : []),
-    ...(settingsKeys.some((k) => can(me, k)) ? [{ href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p: string) => p === '/admin/settings' || p === '/admin/permissions' } as NavItem] : []),
+    ...(settingsKeys.some((k) => can(me, k)) ? [{ href: '#admin/settings', label: 'Settings', short: 'Settings', icon: 'settings', active: (p: string) => ['/admin/settings', '/admin/features', '/admin/permissions'].includes(p) } as NavItem] : []),
   ]
   return { main, admin }
 }

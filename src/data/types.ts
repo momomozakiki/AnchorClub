@@ -1,4 +1,5 @@
 import type { MembershipType } from '../domain/membership'
+import type { FeatureSwitch } from '../domain/features'
 import type { PermissionChange, PermissionGrid, PermissionKey } from '../domain/permissions'
 import type { NewsDraft } from '../domain/news'
 import type { RegistrationInput } from '../domain/validation'
@@ -171,4 +172,9 @@ export interface Backend {
   savePermissions(changes: PermissionChange[], reason: string): Promise<number>
   /** Puts the columns this person may change back to their defaults. Returns how many changed. */
   resetPermissions(reason: string): Promise<number>
+  // feature switches (database step 017)
+  /** Every switch, in order. Null when database step 017 hasn't been run yet. */
+  listFeatures(): Promise<FeatureSwitch[] | null>
+  /** Turns one feature on or off for everybody, with a reason (3 to 200 characters). */
+  setFeature(key: string, on: boolean, reason: string): Promise<void>
 }

@@ -2,6 +2,7 @@
 // between devices — it exists so you can click through the whole site with zero setup.
 // It mirrors the database rules in supabase/schema.sql using the same domain functions.
 import { MEMBERSHIP_TYPES, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import { FEATURES, featureOf } from '../domain/features'
 import { cannotEdit, columnsFor, defaultGrant, lockOf, PERMISSIONS, PERMISSION_KEYS, ROLES, roleOf, type PermissionChange, type PermissionGrid, type PermissionKey, type Role } from '../domain/permissions'
 import { isForMember, sortElements } from '../domain/tiers'
 import { config } from '../config'
@@ -28,6 +29,8 @@ interface Db {
   news?: NewsPost[] // optional: older demo data in a browser may not have it
   /** The Permissions page grid: `${role}|${key}` -> on/off (database step 014). Missing cells use the defaults. */
   rolePerms?: Record<string, boolean>
+  /** Feature switches that somebody changed (database step 017). A missing one is on. */
+  features?: Record<string, { on: boolean; at: string; by: string; reason: string }>
 }
 
 // v3: the element is the membership tier and promo codes list their elements (database step 015).
@@ -121,15 +124,18 @@ async function me(db: Db) {
   return u
 }
 const roleOfUser = (u: Db['users'][number]): Role | null => roleOf({ status: statusOf(u), isAdmin: u.isAdmin, isSuperAdmin: !!u.isSuperAdmin, isDeveloper: !!u.isDeveloper })
-// Mirrors has_perm() in 014: locked cells first, then the grid, then the defaults.
+// Mirrors has_perm() in 017: the feature's switch first, then locked cells, then the grid, then the defaults.
 function holds(db: Db, u: Db['users'][number], key: PermissionKey): boolean {
   const role = roleOfUser(u)
   if (!role) return false
+  const feature = featureOf(key)
+  if (feature && db.features?.[feature]?.on === false) return false
   const lock = lockOf(role, key)
   if (lock !== null) return lock
   return db.rolePerms?.[`${role}|${key}`] ?? defaultGrant(role, key)
 }
 const withPerms = (db: Db, u: Db['users'][number]): Profile => ({ ...strip(u), permissions: PERMISSION_KEYS.filter((k) => holds(db, u, k)) })
+const readsNews = (db: Db, u: Db['users'][number]) => (['news.read', 'news.post', 'news.edit'] as const).some((k) => holds(db, u, k))
 async function need(db: Db, key: PermissionKey) {
   const u = await me(db)
   if (!holds(db, u, key)) throw new Error("You don't have permission to do this.")
@@ -202,7 +208,7 @@ export const demoBackend: Backend = {
   async myPromos() {
     const db = await load()
     const u = await me(db)
-    return db.promos.filter((p) => holds(db, u, 'promos.manage') || isForMember(p, u))
+    return db.promos.filter((p) => holds(db, u, 'promos.manage') || (holds(db, u, 'offers.use') && isForMember(p, u)))
   },
   async myRedemptions() {
     const db = await load()
@@ -338,17 +344,17 @@ export const demoBackend: Backend = {
     await need(db, 'changelog.view')
     return db.changes ?? []
   },
-  // Mirrors supabase/migrations/010_news.sql: approved members read, admins post, edit and delete.
+  // Mirrors the news rules in 010, 014 and 017: members read while News is on, staff who write it always.
   async listNews() {
     const db = await load()
-    await me(db)
+    if (!readsNews(db, await me(db))) return []
     if (!db.news) { db.news = demoNews(); save(db) }
     return sortNews(db.news)
   },
   async latestNewsAt() {
     const db = await load()
     const u = db.users.find((x) => x.id === db.sessionUserId)
-    if (!u || statusOf(u) !== 'approved') return null
+    if (!u || statusOf(u) !== 'approved' || !readsNews(db, u)) return null
     if (!db.news) { db.news = demoNews(); save(db) }
     return db.news.map((n) => n.createdAt).sort().at(-1) ?? null
   },
@@ -424,6 +430,24 @@ export const demoBackend: Backend = {
       if (now !== defaultGrant(r, k) && !cannotEdit(editor, r, k, holds(db, by, k))) changes.push({ role: r, key: k, on: defaultGrant(r, k) })
     }
     return changes.length ? applyPermissions(db, by, changes, reason) : 0
+  },
+  // Mirrors features_list / feature_set in 017.
+  async listFeatures() {
+    const db = await load()
+    await need(db, 'features.manage')
+    return FEATURES.map(({ key, label, about }) => {
+      const f = db.features?.[key]
+      return { key, label, about, on: f?.on ?? true, changedAt: f?.at ?? null, changedBy: f?.by ?? null, reason: f?.reason ?? null }
+    })
+  },
+  async setFeature(key, on, reason) {
+    const db = await load()
+    const by = await need(db, 'features.manage')
+    if (reason.trim().length < 3 || reason.length > 200) throw new Error('Give a reason (3 to 200 characters).')
+    if (!FEATURES.some((f) => f.key === key)) throw new Error('Unknown feature.')
+    if ((db.features?.[key]?.on ?? true) === on) return
+    ;(db.features ??= {})[key] = { on, at: now(), by: by.email, reason: reason.trim() }
+    save(db)
   },
 }
 

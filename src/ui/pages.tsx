@@ -4,6 +4,7 @@ import { backend } from '../data/backend'
 import { notifyNewRegistration } from '../data/notify'
 import { MSG, type MemberChange, type MemberStatus, type PointAccount, type Profile, type Promo, type Redemption } from '../data/types'
 import { ALL_ELEMENTS, earthCardLabel, earthCardNo, elementName, formatPoints, MEMBERSHIP_TYPES, membershipLabel, STARTING_TYPE, type MembershipType } from '../domain/membership'
+import { memberStart, seesOffers } from '../domain/features'
 import { can, isStaff } from '../domain/permissions'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
 import { elementsText, formatDiscount, isForAllElements, isForMember, sortElements } from '../domain/tiers'
@@ -39,7 +40,7 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
           <p className="mt-1 text-3xl font-extrabold sm:text-4xl">Earth Card</p>
           <p className="mt-4 max-w-sm text-xl font-semibold text-sky-50">{config.tagline}</p>
           <div className="mt-5 flex gap-3 [text-shadow:none]">
-            {me ? <Button onClick={() => go('/account')} className="!bg-white !text-brand-900">Go to my offers</Button>
+            {me ? <Button onClick={() => go(seesOffers(me) ? '/account' : '/profile')} className="!bg-white !text-brand-900">{seesOffers(me) ? 'Go to my offers' : 'Go to my profile'}</Button>
               : <><Button onClick={() => go('/register')} className="!bg-white !text-brand-900">Join free</Button>
                 <Button variant="ghost" onClick={() => go('/login')} className="!border-white/60 !bg-transparent !text-white hover:!bg-white/10">Log in</Button></>}
           </div>
@@ -49,7 +50,7 @@ export function Home({ go, me }: { go: Go; me: Profile | null }) {
       {/* The membership tiers are the five elements (database step 015); each has its own offers. */}
       <section>
         <h2 className="text-lg font-semibold">Five elements, five memberships</h2>
-        <p className="mt-1 text-sm text-slate-600">Your element is your membership. Each element has its own member offers.</p>
+        <p className="mt-1 text-sm text-slate-600">Your element is your membership.{(!me || seesOffers(me)) && ' Each element has its own member offers.'}</p>
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
           {MEMBERSHIP_TYPES.map((t) => (
             <Card key={t} className="flex flex-col items-center !p-4 text-center">
@@ -199,7 +200,7 @@ export function Login({ go, onAuth, waNumber }: { go: Go; onAuth: (p: Profile, p
   const [busy, setBusy] = useState(false)
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('')
-    try { const p = await backend.login(email, password); onAuth(p, password); go(isStaff(p) ? '/admin' : '/account') }
+    try { const p = await backend.login(email, password); onAuth(p, password); go(isStaff(p) ? '/admin' : memberStart(p)) }
     catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
   return (
@@ -824,6 +825,7 @@ export function AdminPromos({ me }: { me: Profile }) {
   return (
     <div className="space-y-6">
       <AdminHeading title="Promo codes" sub="Turn offers on or off, add new ones and choose which elements each code is for." />
+      {!seesOffers(me) && <Alert kind="info">My offers is off, so members can't see or redeem these codes. You can still get them ready.</Alert>}
       {err && <Alert kind="error">{err}</Alert>}
 
       {/* Phone: one card per code */}
@@ -896,6 +898,13 @@ export function AdminSettings({ me, waNumber, onWaNumberSaved }: { me: Profile; 
     <div className="space-y-6">
       <AdminHeading title="Settings" sub="Business details used across the site." />
       {can(me, 'settings.whatsapp') && <WhatsappSetting current={waNumber} onSaved={onWaNumberSaved} />}
+      {can(me, 'features.manage') && (
+        <Card>
+          <h2 className="text-lg font-semibold">Features</h2>
+          <p className="mt-1 text-sm text-slate-600">Turn a feature on or off for everybody, on the website and in the phone app.</p>
+          <a href="#admin/features" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline">Open Features</a>
+        </Card>
+      )}
       {can(me, 'permissions.manage') && (
         <Card>
           <h2 className="text-lg font-semibold">Permissions</h2>

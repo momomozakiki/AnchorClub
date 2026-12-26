@@ -22,7 +22,7 @@ export const groupLabel: Record<PermGroup, string> = {
 type Defaults = { super_admin: boolean; admin: boolean; member: boolean }
 const d = (super_admin: boolean, admin: boolean, member: boolean): Defaults => ({ super_admin, admin, member })
 
-/** The 30 permissions, in the order the Permissions page shows them. A key is never renamed. */
+/** The 29 permissions, in the order the Permissions page shows them. A key is never renamed. */
 export const PERMISSIONS = [
   { key: 'clients.view', group: 'members', label: 'See the Clients list and member details', defaults: d(true, true, false) },
   { key: 'clients.export', group: 'members', label: 'Export the Clients list as a CSV file', defaults: d(true, true, false) },
@@ -51,6 +51,7 @@ export const PERMISSIONS = [
   { key: 'promos.manage', group: 'promos', label: 'See, add and turn promo codes on or off, and choose their elements', defaults: d(true, true, false) },
   { key: 'offers.use', group: 'promos', label: 'Use promo codes for their element on My offers', defaults: d(true, true, true) },
   { key: 'settings.whatsapp', group: 'settings', label: 'Business WhatsApp number', defaults: d(true, true, false) },
+  { key: 'features.manage', group: 'settings', label: 'Turn features on or off', defaults: d(true, false, false) },
   { key: 'permissions.manage', group: 'settings', label: 'Permissions page', defaults: d(true, false, false) },
 ] as const satisfies readonly { key: string; group: PermGroup; label: string; defaults: Defaults }[]
 
@@ -116,7 +117,7 @@ export const can = (me: { permissions?: readonly string[] } | null | undefined, 
 export const isStaff = (me: { permissions?: readonly string[] } | null | undefined) =>
   can(me, 'clients.view') || can(me, 'promos.manage') || settingsKeys.some((k) => can(me, k))
 
-export const settingsKeys: PermissionKey[] = ['settings.whatsapp', 'permissions.manage']
+export const settingsKeys: PermissionKey[] = ['settings.whatsapp', 'features.manage', 'permissions.manage']
 
 export interface PermissionCell {
   on: boolean
