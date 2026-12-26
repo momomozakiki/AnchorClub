@@ -1,0 +1,96 @@
+# Builds a TEST version of the phone app, for when the usual computer isn't at hand.
+# Runs only on the branch named below. Publishes nothing: the file is kept with the run for 7 days.
+#
+# - Same checks as mobile/scripts/build_apk.ps1: package, version, signature, database address and key.
+# - Signed with a debug key that this run makes and then throws away, so the app from another computer (or
+#   another run) must be uninstalled first. For testing only, never for members.
+# - Uses no secrets. Accepts no Android licence: it stops if the runner lacks one.
+name: Test APK
+
+on:
+  push:
+    branches: [claude/singapore-database-move-0zwudt]
+    paths: ['mobile/**', '.env.production', '.github/workflows/test-apk.yml']
+
+permissions: {}
+
+concurrency:
+  group: test-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.check.outputs.sha256 }}
+      name: ${{ steps.check.outputs.name }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Flutter from Google, the version in .fvmrc, checked against Google's list
+        run: |
+          version=$(jq -re .flutter .fvmrc)
+          base=https://storage.googleapis.com/flutter_infra_release/releases
+          curl -fsS "$base/releases_linux.json" -o "$RUNNER_TEMP/list.json"
+          read -r archive sha < <(jq -re --arg v "$version" '[.releases[] | select(.version == $v and .channel == "stable" and .dart_sdk_arch == "x64")][0] | "\(.archive) \(.sha256)"' "$RUNNER_TEMP/list.json")
+          curl -fsS "$base/$archive" -o "$RUNNER_TEMP/flutter.tar.xz"
+          echo "$sha  $RUNNER_TEMP/flutter.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
+      - name: Licences this runner already has
+        run: |
+          ls "$ANDROID_HOME/licenses"
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) > "$RUNNER_TEMP/licences"
+
+      - name: Packages, exactly as in pubspec.lock
+        run: flutter --disable-analytics > /dev/null && flutter --version && flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+
+      - name: Build
+        run: |
+          set -a; . <(grep -E '^VITE_SUPABASE_(URL|ANON_KEY)=[A-Za-z0-9:/._-]+$' ../.env.production); set +a
+          flutter build apk --release "--dart-define=SUPABASE_URL=$VITE_SUPABASE_URL" "--dart-define=SUPABASE_KEY=$VITE_SUPABASE_ANON_KEY"
+
+      - name: Check the file
+        id: check
+        run: |
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) | diff "$RUNNER_TEMP/licences" -
+          echo "No licence was added"
+          . <(grep -E '^VITE_SUPABASE_(URL|ANON_KEY)=[A-Za-z0-9:/._-]+$' ../.env.production)
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+\+[0-9]+)$/\1/p' pubspec.yaml)
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt2" dump badging "$apk" | tee "$RUNNER_TEMP/badging" | grep -E '^(package|minSdk|sdkVersion|targetSdk|native-code)|uses-permission'
+          grep -q "^package: name='club.anchorclub.anchorclub_mobile' versionCode='${version#*+}' versionName='${version%+*}'" "$RUNNER_TEMP/badging"
+          "$tools/apksigner" verify --print-certs "$apk"
+          mkdir "$RUNNER_TEMP/x" && unzip -q "$apk" -d "$RUNNER_TEMP/x"
+          for so in "$RUNNER_TEMP"/x/lib/*/libapp.so; do
+            grep -qaF "$VITE_SUPABASE_URL" "$so" && grep -qaF "$VITE_SUPABASE_ANON_KEY" "$so" || { echo "$so: address or key missing"; exit 1; }
+            echo "${so#"$RUNNER_TEMP"/x/}: address and key found"
+          done
+          if grep -rlaF eeqctpkymuyeldxgiedi "$RUNNER_TEMP/x"; then echo "The old database is in the app"; exit 1; fi
+          if grep -rlaE 'sb_secret_[A-Za-z0-9]{8}|service_role' "$RUNNER_TEMP/x"/lib/*/libapp.so; then echo "A secret key may be in the app"; exit 1; fi
+          name="anchorclub-android-$version-test.apk"
+          cp "$apk" "$RUNNER_TEMP/$name"
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          ls -l "$RUNNER_TEMP/$name"; echo "SHA-256 $sha"
+          echo "name=$name" >> "$GITHUB_OUTPUT"; echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anchorclub-test-apk
+          path: ${{ runner.temp }}/${{ steps.check.outputs.name }}
+          retention-days: 7
+          if-no-files-found: error
