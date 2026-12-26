@@ -122,7 +122,8 @@ export interface Backend {
   /** profile is null when the new member has to wait for an admin to approve them. */
   register(input: RegistrationInput): Promise<{ profile: Profile | null }>
   login(email: string, password: string): Promise<Profile>
-  logout(): Promise<void>
+  /** Ends the login in this browser. everywhere: also in the phone app and every other browser. */
+  logout(everywhere?: boolean): Promise<void>
   /** The logged-in member changes their own password (checks the current one first). Clears mustChangePassword. */
   changePassword(currentPassword: string, newPassword: string): Promise<void>
   /** Returns only promos the current user is allowed to see: for their element, or all of them for promo managers. */

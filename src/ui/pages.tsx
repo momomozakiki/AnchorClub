@@ -275,7 +275,7 @@ export function Account({ me }: { me: Profile }) {
 }
 
 /** #profile: the member's details and Change password. */
-export function ProfilePage({ me }: { me: Profile }) {
+export function ProfilePage({ me, onLogoutEverywhere }: { me: Profile; onLogoutEverywhere: () => Promise<void> }) {
   // The member's one points balance (points come from top-ups). Undefined while loading, null if not available.
   const [points, setPoints] = useState<number | null | undefined>(undefined)
   useEffect(() => { backend.myPointsBalance().then(setPoints).catch(() => setPoints(null)) }, [])
@@ -305,7 +305,27 @@ export function ProfilePage({ me }: { me: Profile }) {
         </dl>
       </Card>
       <ChangePassword />
+      <LogoutEverywhere onLogout={onLogoutEverywhere} />
     </div>
+  )
+}
+
+/** Log out in the menu ends only this browser's login. This is for a lost phone or a shared computer. */
+function LogoutEverywhere({ onLogout }: { onLogout: () => Promise<void> }) {
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function run() {
+    if (!window.confirm('Log out everywhere? You will need your password to log in again on every phone and computer, this one too.')) return
+    setBusy(true); setErr('')
+    try { await onLogout() } catch (e) { setErr((e as Error).message); setBusy(false) }
+  }
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold">Log out everywhere</h2>
+      <p className="mt-1 text-sm text-slate-600">Lost a phone, or used a shared computer? This ends your login on every phone and computer within an hour.</p>
+      {err && <div className="mt-3"><Alert kind="error">{err}</Alert></div>}
+      <Button variant="ghost" className="mt-4" disabled={busy} onClick={run}>{busy ? 'Logging out…' : 'Log out everywhere'}</Button>
+    </Card>
   )
 }
 

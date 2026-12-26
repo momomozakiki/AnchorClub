@@ -46,7 +46,7 @@ export default function App() {
   const onNewsSeen = useCallback((latest: string | null) => { if (me) markNewsSeen(me.id, latest); setNewsDot(false) }, [me])
 
   const go = useCallback((p: string) => { window.location.hash = p.replace(/^\//, '') }, [])
-  const logout = async () => { await backend.logout(); setMe(null); setLoginPassword(null); go('/') }
+  const logout = async (everywhere = false) => { await backend.logout(everywhere); setMe(null); setLoginPassword(null); go('/') }
   const onLogin = (p: Profile, password: string) => { setMe(p); setLoginPassword(p.mustChangePassword ? password : null) }
 
   // An admin page for those who hold any of these permissions (the database checks each action again).
@@ -64,7 +64,7 @@ export default function App() {
   else if (path === '/privacy') page = <Privacy />
   else if (path === '/account') page = me ? (seesOffers(me) ? <Account key={me.id + me.membershipType} me={me} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/news') page = me ? (opensNews(me) ? <NewsPage me={me} onSeen={onNewsSeen} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
-  else if (path === '/profile') page = me ? <ProfilePage me={me} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
+  else if (path === '/profile') page = me ? <ProfilePage me={me} onLogoutEverywhere={() => logout(true)} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = allowed(['clients.view'], me && <AdminClients me={me} />)
   else if (path === '/admin/promos') page = allowed(['promos.manage'], me && <AdminPromos me={me} />)
   else if (path === '/admin/settings') page = allowed(settingsKeys, me && <AdminSettings me={me} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)
@@ -93,7 +93,7 @@ export default function App() {
         <header className="border-b border-slate-200 bg-white">
           <nav className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
             <span className="font-bold text-brand-900">{config.brandName}</span>
-            <Button variant="ghost" onClick={logout}>Log out</Button>
+            <Button variant="ghost" onClick={() => logout()}>Log out</Button>
           </nav>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
@@ -109,10 +109,10 @@ export default function App() {
   if (me) {
     return (
       <div className="md:flex">
-        <SideNav me={me} path={path} onLogout={logout} newsDot={newsDot} />
+        <SideNav me={me} path={path} onLogout={() => logout()} newsDot={newsDot} />
         <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
           {demoBanner}
-          <MobileTopBar me={me} path={path} onLogout={logout} />
+          <MobileTopBar me={me} path={path} onLogout={() => logout()} />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-10">{page}</main>
           <div className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">{footer}</div>
         </div>

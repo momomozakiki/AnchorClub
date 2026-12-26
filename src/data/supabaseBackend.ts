@@ -44,6 +44,9 @@ const STEP_008 = 'Database update needed: run supabase/migrations/008_earth_card
 export function makeSupabaseBackend(): Backend {
   const sb = createClient(config.supabaseUrl!, config.supabaseAnonKey!)
 
+  // Ends the login in this browser only. Without a scope, Supabase also ends the member's login in the phone app.
+  const endLogin = () => sb.auth.signOut({ scope: 'local' })
+
   async function profileFor(userId: string) {
     return toProfile(check(await sb.from('profiles').select('*').eq('id', userId).single()) as ProfileRow)
   }
@@ -82,7 +85,7 @@ export function makeSupabaseBackend(): Backend {
       if (!data.user) return null
       const p = await profileFor(data.user.id)
       // A member who isn't approved (or was rejected later) is signed out.
-      if (p.status !== 'approved') { await sb.auth.signOut(); return null }
+      if (p.status !== 'approved') { await endLogin(); return null }
       return withPermissions(p)
     },
     async getSettings(): Promise<SiteSettings> {
@@ -110,7 +113,7 @@ export function makeSupabaseBackend(): Backend {
       // With "Confirm email" on there is no session yet; approving the member confirms their email.
       if (!data.session || !data.user) return { profile: null }
       const profile = await profileFor(data.user.id)
-      if (profile.status !== 'approved') { await sb.auth.signOut(); return { profile: null } }
+      if (profile.status !== 'approved') { await endLogin(); return { profile: null } }
       return { profile: await withPermissions(profile) }
     },
     async login(email, password) {
@@ -122,11 +125,13 @@ export function makeSupabaseBackend(): Backend {
         throw new Error(error.message)
       }
       const p = await profileFor(data.user.id)
-      if (p.status !== 'approved') { await sb.auth.signOut(); throw new Error(loginRefusal(p.status)) }
+      if (p.status !== 'approved') { await endLogin(); throw new Error(loginRefusal(p.status)) }
       return withPermissions(p)
     },
-    async logout() {
-      await sb.auth.signOut()
+    async logout(everywhere = false) {
+      if (!everywhere) { await endLogin(); return }
+      const { error } = await sb.auth.signOut({ scope: 'global' })
+      if (error) throw new Error("Couldn't log out everywhere. Check your connection and try again.")
     },
     async changePassword(currentPassword, newPassword) {
       const { data } = await sb.auth.getUser()
