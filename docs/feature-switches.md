@@ -12,6 +12,7 @@ Every switch starts **on** (the owner, 26 December 2026: "Default turn on all th
 | **News** | Members can't see News | Staff still write posts, with a note that members can't see them |
 | **My offers** | Members can't see or redeem promo codes | Staff still prepare codes. Codes already redeemed are kept |
 | **Points between members** | Nobody can send points to another member | Top-ups, balances, History, and collecting a Send code made before |
+| **Member companies** (step 018) | Members can't see or list companies | Staff still check companies. Everything typed is kept: [member-companies.md](member-companies.md) |
 
 Points have a second, bigger switch: **Pause all transfers** in the phone app (Admin). It stops every QR code at once, top-ups too. It is for an emergency.
 
@@ -19,8 +20,7 @@ Points have a second, bigger switch: **Pause all transfers** in the phone app (A
 
 | Feature | Its switch comes with | Off means |
 |---|---|---|
-| Member companies and their services | [stage 4](roadmap.md) | Members can't see the list. Staff still check companies |
-| Club rewards | stage 5 | No new swap. A reward already claimed can still be used |
+| Club rewards | [stage 5](roadmap.md) | No new swap. A reward already claimed can still be used |
 | Partner offers | stage 5 | Same |
 | Introductions | stage 6 | No new introduction. Old ones are kept |
 | Deal records | stage 6 | No new record. Old ones are kept for the club |

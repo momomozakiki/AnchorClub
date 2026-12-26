@@ -139,7 +139,8 @@ membership types; members who already exist are numbered in the order they joine
 roles, permissions, Earth Card ID 0 and the five elements (see `docs/roles-permissions.md`), then the go-live steps in `supabase/go-live/`,
 then `015_elements_as_tier.sql` (the element is the membership tier, promo codes by element) and go-live step
 `3_remove_sample_promos.sql`, then `016_member_card.sql` for the display name and card design members choose in the phone app
-(see `docs/roles-permissions.md`), then `017_feature_switches.sql` for the on/off switches (see `docs/feature-switches.md`).
+(see `docs/roles-permissions.md`), then `017_feature_switches.sql` for the on/off switches (see `docs/feature-switches.md`), then `018_member_companies.sql`
+for member companies and their services (see `docs/member-companies.md`).
 
 ## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`
@@ -163,6 +164,15 @@ a post the member hasn't seen yet on that phone or computer.
 Visitors who aren't logged in and members waiting for approval don't see the news.
 
 Rule tests on a throwaway local database (never the live project): `supabase/tests/run_news_tests.sh`.
+
+## Member companies
+Members list their companies and services under **Companies**, staff check them there, and other members search by profession,
+service or name and contact the company directly. It has its own switch. What members see, who decides, and why:
+[docs/member-companies.md](docs/member-companies.md). It needs `018_member_companies.sql`; without it the menu doesn't show it.
+
+## Logging out
+**Log out** ends the login on this browser only, so the phone app stays logged in. **Profile → Log out everywhere** ends every
+login of the member, for example after losing a phone (a page already open can work on until its login token runs out, 1 hour by default).
 
 ## Colours and logos
 All logos and page pictures follow one colour theme, written down in [docs/brand/colours.md](docs/brand/colours.md).
