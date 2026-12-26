@@ -148,8 +148,8 @@ then `021_safety_fixes.sql` for the safety fixes (see `docs/safety-fixes.md`), t
 (see `docs/two-step-login.md`; locked out? `supabase/rescue/`), then `023_chat.sql` for chat on the server (see `docs/chat-server.md`),
 then `024_chat_care.sql` for reports, stops and the chat rules (see `docs/chat-care.md`), then `025_chat_alerts.sql` for "New message" on closed phones
 (see `docs/chat-alerts.md`), then `026_phone_app.sql` for the phone app page and its update notice (see `docs/first-member-app.md`), then `027_chat_trial.sql`
-for chat's trial group (see `docs/chat-trial.md`), then `028_chat_files.sql` for photos and documents in chat (see `docs/chat-files.md`), then `029_chat_voice.sql` for voice messages (see `docs/chat-voice.md`), then `030_chat_direct.sql` for the club chat and one to one (see `docs/chat-direct.md`), then `031_chat_more.sql` for editing, names and the pinned message (see `docs/chat-more.md`). The order, the checks
-and the way back: `docs/go-live-features.md` for 017 to 020, `docs/go-live-stages.md` for 021 to 025.
+for chat's trial group (see `docs/chat-trial.md`), then `028_chat_files.sql` for photos and documents in chat (see `docs/chat-files.md`), then `029_chat_voice.sql` for voice messages (see `docs/chat-voice.md`), then `030_chat_direct.sql` for the club chat and one to one (see `docs/chat-direct.md`), then `031_chat_more.sql` for editing, names and the pinned message (see `docs/chat-more.md`), then `032_close_account.sql` for asking for an account to be deleted (see `docs/close-account.md`). The order, the checks
+and the way back: `docs/go-live-features.md` for 017 to 020, `docs/go-live-stages.md` for 021 to 025, `docs/go-live-chat-files.md` for 026 to 032.
 
 ## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`

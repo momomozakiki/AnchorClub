@@ -6,6 +6,8 @@ page links to them. If another file gives a different order, this one wins.
 
 - **Live since 26 December 2026:** stages 7, 8 and 12 to 16 on the database and the website: [go-live-stages.md](go-live-stages.md). The app's parts come
   with the next APK, so members see no chat yet.
+- **Built since then, not live:** stages 10, 11 and 17 to 22, and 23 as far as it goes without a Mac. The order and the way back:
+  [go-live-chat-files.md](go-live-chat-files.md). It waits for the owner's yes.
 - **You** means the owner. Things only you can do are in [For the owner](#for-the-owner). They don't stop the building.
 - **Item numbers** (1 to 83) are listed under [Every item](#every-item).
 - **Google Play and every fee:** [google-play/](google-play/README.md).
@@ -35,8 +37,8 @@ page links to them. If another file gives a different order, this one wins.
 | [19. Voice messages](#stage-19-voice-messages) | 18 | **Built**, not live |
 | [20. Club chat and one to one](#stage-20-club-chat-and-one-to-one) | 17, owner's answer | **Built**, not live |
 | [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | **Built**, not live |
-| [22. Google Play](#stage-22-google-play) | 11 | Not started |
-| [23. iPhone app](#stage-23-iphone-app) | 16, 17, 19 | Not started. Last of all |
+| [22. Google Play](#stage-22-google-play) | 11 | **Prepared.** Account deletion is built, not live. The account and sending it are yours |
+| [23. iPhone app](#stage-23-iphone-app) | 16, 17, 19 | **Prepared in the code.** It can only be built on a Mac |
 
 **Assumed, not confirmed by the owner:** chat comes **after** the first member version. If it should come before, stages 12 to 17 move up and 11 follows them.
 
@@ -49,9 +51,14 @@ Nothing here stops the building. Newest first.
 
 | What | For |
 |---|---|
+| Say yes or not yet to [the go-live of stages 10, 11 and 17 to 23](go-live-chat-files.md) | 10, 11, 17 to 23 |
+| Three choices made for you, which you can change: the [file limits](chat-files.md), the [voice limits](chat-voice.md), and that chats with members [go from the phone of somebody who leaves staff](chat-direct.md) | 18, 19, 20 |
+| Try on two real phones: photo from the picker and the camera, a document, a voice message, a call during a recording, erase and full removal | 18, 19 |
+| Google Play, only when you want it: the account, US$25 once ([start here](google-play/README.md)) | 22 |
+| iPhone, only when you want it: Apple's account, US$99 a year, and a Mac or a build service ([what](iphone.md#what-only-you-can-do)) | 23 |
 | Before members get the app: turn on chat's trial group and add about 5 members. After 2 weeks open chat to everybody ([how](chat-trial.md#what-you-do)) | 17 |
 | Make the signing key and keep two copies, before the first member gets the app. Then the paid database plan with the leaked-password check ([list](first-member-app.md#the-owners-list)) | 11 |
-| Ask for the newest APK (0.7.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
+| Ask for the newest APK (0.19.0) or build it on the PC, set a points PIN, try one top-up and one payment between two phones | 2, 3 |
 | Try the new features on the live website with your TEST members: list a company, introduce two members, record a deal | 4, 5, 6 |
 | After go-live: set up two-step login on your Profile page, keep the recovery codes away from the phone, then say whether all staff must use it ([how](two-step-login.md#what-you-do)) | 8 |
 | With the chat's first APK: force-stop the app right after Send and while messages come in, restart the phone, install an update over it. Every message must be there, once | 13 |
@@ -254,12 +261,15 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Proof:** a phone with the APK version updates from Google Play without removing the app.
 - **Why here:** the owner's order, so that it can't block anything. Members use the APK until then. With chat in the app, Google also asks for terms,
   reporting and blocking (42).
+- **Built** on `claude/stage-22-google-play`, on top of stage 21: asking for an account to be deleted ([close-account.md](close-account.md)), database step 032,
+  app 0.18.0; the bundle Google wants; [draft answers for the forms](google-play/4-forms.md); [the store page with pictures](google-play/5-store-page.md).
 
 #### Stage 23: iPhone app
 - **Goal:** iPhone members join. **In it:** 44, 70. **First:** 16, 17, 19.
 - **You:** an Apple account (US$99 a year), an iPhone to test on, and a Mac or a paid build service.
 - **Proof:** the tests of 13 and 16 pass on an iPhone, also with the screen locked; phone backup leaves the chat folder out.
 - **Why here:** last of all, because Apple charges for it. Voice between Android and iPhone is tried here.
+- **Prepared** on `claude/stage-23-iphone`, on top of stage 22: [iphone.md](iphone.md), app 0.19.0. Checked without a Mac, never run on an iPhone.
 
 ## Things with waiting time
 
@@ -332,7 +342,8 @@ order by member_no;
 - 023 has the tables `chats` and `chat_*`, and its own last lines: [chat-server.md](chat-server.md#putting-it-live).
 - 024 has the table `chat_reports`, and its own last lines: [chat-care.md](chat-care.md#putting-it-live).
 - 025 has the table `chat_alerts`, and its own last lines: [chat-alerts.md](chat-alerts.md#putting-it-live).
-- **Next free database step: 026** (checked on every branch). Each stage takes the next free number when it is built.
+- 026 to 032 each end with their own lines too: [go-live-chat-files.md](go-live-chat-files.md#the-order).
+- **Next free database step: 033** (checked on every branch). Each stage takes the next free number when it is built.
 
 ## Chat flows and rules, by stage
 
@@ -417,8 +428,8 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 27 | Own signing key, with a safe copy | earlier APK plan `:158`, `build.gradle.kts:34`, `mobile/README.md:33` | **built**: `mobile/scripts/make_key.ps1`; the owner runs it | 1 | 11 |
 | 28 | How Android members install the app | `chat.md:361` | **decided:** APK first | - | 11 |
 | 29 | "Please update" notice in the app | new: an APK has no store to update it | **built**, step 026, app 0.13.0 | - | 11 |
-| 30 | Google Play | the owner, 25 Dec 2026 | open | 1, 5, 27 | 22 |
-| 31 | A way to ask for account deletion (none exists) | new: Google's rules | open | - | 22 |
+| 30 | Google Play | the owner, 25 Dec 2026 | **prepared**; the account is yours | 1, 5, 27 | 22 |
+| 31 | A way to ask for account deletion | new: Google's rules | **built** in 032, app 0.18.0 | - | 22 |
 | 32 | Test project for chat | `chat.md:329-330` | **done**, on a throwaway local one | 23 | 12 |
 | 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | **built** in 023, 024 and 030 | 8 | 12 |
 | 34 | Weak point 1: chat's own speed counter | `weak-points.md:8` | **built** in 023 | - | 12 |
@@ -431,7 +442,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 41 | Reports, stop, pause, log, staff web pages | `chat.md:258-262,239` | **built** in 024 | 35 | 15 |
 | 42 | Member blocks a member; terms before the first message | `chat.md:328`, no flow for either | **built** in 024: [chat-care.md](chat-care.md) | - | 15 |
 | 43 | Alerts | `chat.md:325,328` | **built** in 025, Android only | 1 | 16 |
-| 44 | iPhone app. Never built; needs a Mac and an Apple account | `chat.md:361`, `mobile/ios/` | open | 1 | 23 |
+| 44 | iPhone app. Never built; needs a Mac and an Apple account | `chat.md:361`, `mobile/ios/` | **prepared**: [iphone.md](iphone.md) | 1 | 23 |
 | 45 | Photos, documents, My files, F7 | `chat.md:218-239,264` | **built** | 15 | 18 |
 | 46 | File limits, "Erase from this phone", 10 KB preview | `chat.md:101,229-236` | **built** with the suggested numbers, until you answer | - | 18 |
 | 47 | Voice messages, 2 minutes | `chat.md:187-216` | **built** | 45 | 19 |
@@ -457,7 +468,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 67 | App lock, "Log out everywhere" in the app, speed goals | `chat.md:301,315-318` | **built**. Speed measured on a computer, not on a phone | 36 | 14 |
 | 68 | Published contact, asked for by the stores | `chat.md:328-329` | **built**: you write it on the website, under Chat > Settings | you | 15 |
 | 69 | Put chat's database steps, functions and staff pages live | new: no stage had it | open | 32 to 35, 41 | 17 |
-| 70 | How iPhone members install the app | `chat.md:361` | open | 44 | 23 |
+| 70 | How iPhone members install the app | `chat.md:361` | **decided:** from the App Store. Until then the website on the home screen | 44 | 23 |
 | 71 | Statement on recorded sound | `chat.md:329` | **built**: a line in the website's privacy notice | 4 | 19 |
 | 72 | On/off switch for each feature | the owner, 26 Dec 2026 | **live** 26 Dec 2026 | 14 | 3 |
 | 73 | Member companies and their services: a list in the website and the app, checked by staff | the owner, 26 Dec 2026; club guide | **live** 26 Dec 2026 | 72 | 4 |

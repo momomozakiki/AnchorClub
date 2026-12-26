@@ -52,3 +52,4 @@ app.*.map.json
 
 # The club's Firebase file, for chat alerts (docs/chat-alerts.md)
 /android/app/google-services.json
+/ios/Runner/GoogleService-Info.plist

@@ -6,6 +6,9 @@ import 'package:anchorclub_mobile/src/chat/chat_api.dart';
 import 'package:anchorclub_mobile/src/chat/chat_box.dart';
 import 'package:anchorclub_mobile/src/chat/chat_store.dart';
 import 'package:anchorclub_mobile/src/chat/chat_sync.dart';
+import 'package:anchorclub_mobile/src/chat/phone_folder.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -470,6 +473,29 @@ void main() {
       expect(words((o = await box.open('amy')).store), ['Hi']);
       o.store.close();
       expect((await box.open('bob')).store.groups, isEmpty);
+    });
+
+    test('the chat folder is left out of the phone\'s backups, before anything is written into it', () async {
+      final hidden = <String>[], box = ChatBox(keys: FakeBox(), folder: () async => base, hide: (f) async => hidden.add('$f ${Directory('$f/amy').existsSync()}'));
+      (await box.open('amy')).store.close();
+      expect(hidden, ['${base.path}/chat false']);
+      // On an iPhone the app asks the phone; a phone that can't do it doesn't stop chat.
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final asked = <Object?>[], phone = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const files = MethodChannel('anchorclub/files');
+      phone.setMockMethodCallHandler(files, (c) async => asked.add('${c.method} ${c.arguments}'));
+      await keepOutOfBackups('/x/chat');
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await keepOutOfBackups('/x/chat');
+      final said = FlutterError.onError;
+      final told = <Object>[];
+      FlutterError.onError = (d) => told.add(d.exception);
+      phone.setMockMethodCallHandler(files, (c) async => throw PlatformException(code: 'files'));
+      await keepOutOfBackups('/x/chat');
+      FlutterError.onError = said;
+      debugDefaultTargetPlatformOverride = null;
+      phone.setMockMethodCallHandler(files, null);
+      expect([asked, told.length], [['private /x/chat'], 1]);
     });
 
     test('a lost key: the chats are set aside, not deleted, and the member is told', () async {

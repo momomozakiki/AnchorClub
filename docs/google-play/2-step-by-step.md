@@ -32,10 +32,10 @@ the screen may differ a little.
 
 ## Step 2. Get the app ready
 
-- [ ] Claude: build the `.aab` file, signed with our own key, with a higher version number than any APK given out.
-- [ ] Claude: link the privacy policy inside the app. The web page must be public and not a PDF.
-- [ ] Claude: a public web page where a member can ask for deletion.
-- [ ] Claude: one approved test member for Google's reviewer, not an admin.
+- [ ] Build the `.aab` file on the PC: `scripts\build_apk.ps1 -Bundle` in `mobile`. It stops without our own key, and when the version was built before.
+- [x] The privacy policy is linked inside the app, and its page is public: `#privacy`.
+- [x] A public web page where a member can ask for deletion: `#delete-account`.
+- [ ] You: one approved test member for Google's reviewer, not an admin ([how](4-forms.md#sign-in-details-for-the-reviewer)).
 - [ ] You: open both web pages on a phone, without logging in.
 
 **It worked when:** both pages open for anyone, and the test member can log in to the app.
@@ -60,12 +60,12 @@ the screen may differ a little.
 
 ## Step 5. Fill in the forms
 
-They are under **App content**, and on the Dashboard's list. Claude drafts the answers, you check and send them.
+They are under **App content**, and on the Dashboard's list. The draft answers are in [4-forms.md](4-forms.md). You check and send them.
 
 - [ ] **Privacy policy:** the web address from step 2.
 - [ ] **Sign-in details:** the test member's email and password, and how to try the app.
 - [ ] **Ads:** none.
-- [ ] **Age rating:** answer the questions. No chat yet.
+- [ ] **Age rating:** answer the questions. Members can write to each other.
 - [ ] **Target audience:** adults, unless the club has younger members.
 - [ ] **[Data safety](https://support.google.com/googleplay/android-developer/answer/10787469):** what the app collects, such as name, email, member number and points history.
       Claude checks the code and the libraries again first, also the one that reads QR codes.
@@ -78,6 +78,8 @@ They are under **App content**, and on the Dashboard's list. Claude drafts the a
 ## Step 6. Make the store page
 
 [Google's sizes](https://support.google.com/googleplay/android-developer/answer/9866151):
+
+Words and pictures are ready in [5-store-page.md](5-store-page.md).
 
 - [ ] Icon: 512 x 512, PNG, up to 1 MB.
 - [ ] Banner ("feature graphic"): 1024 x 500, JPEG or PNG without see-through parts.
@@ -119,8 +121,8 @@ They are under **App content**, and on the Dashboard's list. Claude drafts the a
 With the owner's order of 26 December 2026, chat is in the app before the first review ([stage 17](../roadmap.md#stage-17-chat-opens-to-android-members)).
 So do this together with steps 5 and 6.
 
-- [ ] The app has terms to accept before the first message, **Report**, **Block**, and staff who handle reports
+- [x] The app has terms to accept before the first message, **Report**, **Block**, and staff who handle reports
       ([Google's rule](https://support.google.com/googleplay/android-developer/answer/9876937)).
 - [ ] Do the age rating again, because members can now write to each other.
-- [ ] Update Data safety and the privacy policy: messages, later photos, files and voice.
+- [x] Data safety and the privacy policy name messages, photos, files and voice.
 - [ ] Give the reviewer's test member a group to look at.

@@ -6,7 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 
 /// "New message" on a phone whose app is closed. Google's Firebase brings it and the phone shows it by itself: no code of this app runs
-/// then, and the chats stay closed. This one does nothing: for iPhones, and an app that was built without the club's Firebase file.
+/// then, and the chats stay closed. This one does nothing: for an app that was built without the club's Firebase file.
 class PhoneAlerts {
   const PhoneAlerts();
 
@@ -41,15 +41,16 @@ class PhoneAlerts {
 class FirebaseAlerts extends PhoneAlerts {
   FirebaseAlerts();
 
-  static const _phone = MethodChannel('anchorclub/alerts'); // MainActivity.kt
+  static const _phone = MethodChannel('anchorclub/alerts'); // MainActivity.kt, AppDelegate.swift
   FirebaseMessaging get _google => FirebaseMessaging.instance;
   String? _group(RemoteMessage? m) => m?.data['chat'] as String?;
 
-  // Android only for now. Without the club's file (android/app/google-services.json) Firebase says no, and the app goes on without alerts.
+  // Without the club's file (android/app/google-services.json, on iPhones GoogleService-Info.plist) the app goes on without alerts. Android's
+  // Firebase says so itself. On an iPhone the app looks first, because Firebase may stop the whole app without its file.
   @override
   late final Future<bool> possible = () async {
-    if (!Platform.isAndroid) return false;
     try {
+      if (Platform.isIOS ? await _phone.invokeMethod<bool>('ready') != true : !Platform.isAndroid) return false;
       await Firebase.initializeApp();
       return true;
     } catch (_) {
