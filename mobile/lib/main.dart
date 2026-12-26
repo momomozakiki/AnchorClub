@@ -7,6 +7,7 @@ import 'src/app_scope.dart';
 import 'src/club_api.dart';
 import 'src/companies_api.dart';
 import 'src/introductions_api.dart';
+import 'src/login_store.dart';
 import 'src/points_api.dart';
 import 'src/rewards_api.dart';
 import 'src/screens/login_screen.dart';
@@ -30,6 +31,7 @@ Future<void> main() async {
   await Supabase.initialize(
     url: _url,
     publishableKey: _key,
+    authOptions: FlutterAuthClientOptions(localStorage: LoginStore(_url)),
     // Without a limit a stalled connection never answers, and Confirm can't be left while it waits.
     // Running out of time counts as "network": the points may have moved, so the request key is kept.
     postgrestOptions: const PostgrestClientOptions(requestTimeout: Duration(seconds: 30)),

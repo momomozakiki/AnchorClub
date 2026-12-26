@@ -139,7 +139,7 @@ const roleOfUser = (u: Db['users'][number]): Role | null => roleOf({ status: sta
 // Mirrors has_perm() in 017: the feature's switch first, then locked cells, then the grid, then the defaults.
 function holds(db: Db, u: Db['users'][number], key: PermissionKey): boolean {
   const role = roleOfUser(u)
-  if (!role) return false
+  if (!role || u.mustChangePassword) return false // a temporary password opens nothing (021)
   const feature = featureOf(key)
   if (feature && db.features?.[feature]?.on === false) return false
   const lock = lockOf(role, key)

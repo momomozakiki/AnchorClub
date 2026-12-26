@@ -33,9 +33,10 @@ fi
 echo "PASS a member from before 016 gets deep_sky and no display name"
 POINTS_TEST_DSN="dbname=$DB" python3 supabase/tests/test_member_card.py
 
-# A new install: the whole schema.sql, then the same tests.
+# A new install, then the same tests. Without 021, which writes display names down and allows 10 a day: run_safety_tests.sh has those.
+sed '/^-- Safety fixes (same as/,$d' supabase/schema.sql > "$BASE"
 dropdb "$DB"
 createdb "$DB"
-$PSQL -f supabase/tests/supabase_stub.sql -f supabase/schema.sql > /dev/null
+$PSQL -f supabase/tests/supabase_stub.sql -f "$BASE" > /dev/null
 $PSQL -c "grant select on public.profiles to authenticated" > /dev/null
 POINTS_TEST_DSN="dbname=$DB" python3 supabase/tests/test_member_card.py

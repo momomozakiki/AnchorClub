@@ -2,6 +2,16 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.8.0+9] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Changed
+- The login is kept in the phone's key store. It moves over at the first start, so nobody has to log in again.
+- Android no longer copies the app's data to a backup or to a new phone. On a new phone you log in.
+
+### Needs
+- Nothing. Database step `021_safety_fixes.sql` works with this version and with every older one.
+
 ## [0.7.0+8] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

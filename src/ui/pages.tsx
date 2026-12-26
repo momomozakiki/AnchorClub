@@ -740,7 +740,7 @@ export function AdminClients({ me }: { me: Profile }) {
       {changes && (
         <Card className="!p-4 md:!p-6">
           <h2 className="text-lg font-semibold">Recent changes</h2>
-          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, element, nationality, admin and password changes.</p>
+          <p className="mt-1 text-sm text-slate-600">The last 50 sign-ups, approvals, element, nationality, name, admin and password changes.</p>
           <ul className="mt-4 divide-y divide-slate-100 text-sm">
             {changes.map((ch) => (
               <li key={ch.id} className="py-2">
@@ -838,6 +838,9 @@ function changeText(ch: MemberChange, who: string) {
   if (ch.field === 'developer') return ch.newValue === 'true' ? `${who} was made the Developer` : `${who} is no longer the Developer`
   if (ch.field === 'card_id') return `${who}: Earth Card ID No. ${ch.oldValue ?? ''} → ${ch.newValue ?? ''}`
   if (ch.field === 'nationality') return `${who}: nationality ${countryName(ch.oldValue) || 'not set'} → ${countryName(ch.newValue) || 'not set'}`
+  // Names, from database step 021 on. An empty display name means the registered name.
+  if (ch.field === 'name') return `${who}: registered name ${ch.oldValue ?? ''} → ${ch.newValue ?? ''}`
+  if (ch.field === 'display_name') return `${who}: display name ${ch.oldValue ?? 'not set'} → ${ch.newValue ?? 'not set'}`
   return `${who}: tier ${label(ch.oldValue)} → ${label(ch.newValue)}`
 }
 

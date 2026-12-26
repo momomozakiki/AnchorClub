@@ -55,7 +55,7 @@ export interface MemberChange {
   memberEmail: string
   /** For 'password', newValue is 'reset' (by an admin) or 'changed' (the member replaced the temporary one).
    *  'tier' lines are from before database step 015, when there was a Basic / Silver / Gold tier. */
-  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality' | 'super_admin' | 'developer' | 'card_id'
+  field: 'joined' | 'status' | 'admin' | 'tier' | 'password' | 'type' | 'nationality' | 'super_admin' | 'developer' | 'card_id' | 'name' | 'display_name'
   oldValue: string | null
   newValue: string | null
 }
