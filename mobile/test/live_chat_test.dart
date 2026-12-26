@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:anchorclub_mobile/src/chat/chat_api.dart';
 import 'package:anchorclub_mobile/src/chat/chat_store.dart';
 import 'package:anchorclub_mobile/src/chat/chat_sync.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -81,10 +82,55 @@ void main() {
     await until(() => words(bob, club).where((w) => w != null && w.startsWith('While')).length == 15, '15 received');
     expect(words(bob, club).whereType<String>().skip(1).toList(), [for (var i = 0; i < 15; i++) 'While you were away $i']);
 
+    // Photos and documents, through the real storage: they arrive, and nothing stays behind.
+    final photo = Uint8List.fromList([0xff, 0xd8, 0xff, ...List.generate(200000, (i) => i * 7 % 251), 0xff, 0xd9]), sum = ChatStore.printOf(photo);
+    final about = {'print': sum, 'type': 'image/jpeg', 'size': photo.length, 'w': 40, 'h': 30, 'preview': 'QUJD'};
+    amy.store.keepFile(sum, 'image/jpeg', photo);
+    watch.reset();
+    final pic = amy.sendFile(club, about, body: 'A photo');
+    await until(() => bob.store.file(pic)?.here == true && admin.store.file(pic)?.here == true, 'the photo on both other phones');
+    debugPrint('A photo of 200 KB on both phones: ${watch.elapsedMilliseconds} ms');
+    expect(bob.store.file(pic)!.file.readAsBytesSync(), photo);
+    final api = SupabaseChatApi(amyClient);
+    await until(() => bob.store.filesToTell.isEmpty && admin.store.filesToTell.isEmpty, 'both have said so');
+    // Fetched and thrown away: the storage is empty after the next look.
+    final pdf = Uint8List.fromList([...'%PDF-1.7 '.codeUnits, ...List.filled(3000000, 65)]), paper = ChatStore.printOf(pdf);
+    bob.store.keepFile(paper, 'application/pdf', pdf);
+    final doc = bob.sendFile(club, {'print': paper, 'type': 'application/pdf', 'size': pdf.length, 'name': 'Rules.pdf'});
+    await until(() => amy.store.file(doc) != null, 'the document\'s message');
+    expect([amy.store.file(doc)!.state, amy.store.message(doc)!.fileName], ['waiting', 'Rules.pdf']);
+    expect(await amy.files.fetch(doc), isNull);
+    expect(amy.store.file(doc)!.here, isTrue);
+    // Erased, and asked for again: Amy's phone brings the photo once more.
+    expect(bob.store.eraseFile(sum), isTrue);
+    expect(await bob.files.fetch(pic), isNull);
+    await until(() => bob.store.file(pic)!.here, 'the photo, asked for again');
+    // Staff remove it: it goes from every phone.
+    expect(await admin.act('chat_file_remove', {'message': pic, 'reason': 'A test', 'never': true}), isNull);
+    await until(() => [admin, amy, bob].every((p) => p.store.file(pic)!.state == 'removed' && !p.store.fileAt(sum, 'image/jpeg').existsSync()), 'the removal on all phones');
+    amy.store.keepFile(sum, 'image/jpeg', photo);
+    final never = amy.sendFile(club, about);
+    await until(() => amy.store.message(never)!.state == 'refused', 'the club says no');
+    // A reported document goes along, and staff see that one.
+    final report = ChatStore.newId();
+    expect(await amy.act('chat_report', {'id': report, 'chat': club, 'message': doc, 'reason': 'spam', 'note': '', 'items': amy.store.evidence(doc)}), isNull);
+    expect(await amy.files.report(report, doc), isNull);
+    final looked = await admin.files.reported(report);
+    expect([looked.problem, looked.bytes?.length], [null, pdf.length]);
+    expect(await admin.act('chat_report_close', {'id': report, 'outcome': 'Fine'}), isNull);
+    // What nobody needs any more is thrown away by the phones.
+    for (var i = 0; i < 6; i++) {
+      for (final p in [admin, amy, bob]) {
+        await p.sync();
+        await p.files.idle;
+      }
+    }
+    expect(((await api.call('chat_pull', {'phone': amy.store.phoneId, 'have': amy.store.numbers}))['care'] as Map)['files'], containsPair('trash', 0));
+
     // A report from the app: every word it sends along is proven to be the one that was sent. The website's test handles it.
     bob.send(club, 'Something rude');
     await until(() => words(amy, club).contains('Something rude'), 'the rude words');
-    final rude = amy.store.messages(club).last;
+    final rude = amy.store.messages(club).lastWhere((m) => m.body == 'Something rude');
     expect(await amy.act('chat_report', {'id': ChatStore.newId(), 'chat': club, 'message': rude.id, 'reason': 'rude', 'note': '', 'items': amy.store.evidence(rude.id)}), isNull);
     expect(await amy.act('chat_block', {'person': bob.store.me, 'hide': true}), isNull);
     expect(((jsonDecode(amy.store.note('care')!) as Map)['blocked'] as List).single['name'], 'Bob Five');
