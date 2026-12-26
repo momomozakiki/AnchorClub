@@ -225,7 +225,7 @@ void main() {
     await tapKey(tester, 'mine-menu-$print');
     await tapKey(tester, 'do-erase');
     await tapKey(tester, 'yes');
-    expect(find.textContaining('No photos or documents yet.'), findsOneWidget);
+    expect(find.textContaining('No photos, documents or voice messages yet.'), findsOneWidget);
     await back(tester);
     await back(tester);
     await tapKey(tester, 'group-g');

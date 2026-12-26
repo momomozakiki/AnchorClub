@@ -237,6 +237,9 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Goal:** a member can write to the club. **In it:** 49. **First:** 17. **You:** may staff phones keep these chats after a person leaves staff?
 - **Proof:** the member is told that all staff receive it; an unticked box is refused by the database.
 - **Why here:** it needs your answer, and groups should run well first.
+- **Built** on `claude/stage-20-club-chat`, on top of stage 19: [chat-direct.md](chat-direct.md), database step 030, app 0.16.0. Real phones are left.
+- **Your question has the safer answer until you say otherwise:** these chats go from the phone of somebody who isn't staff any more. The website has
+  the other choice, under Chat > Settings.
 
 #### Stage 21: Edit, mentions, pinned message
 - **Goal:** comfort. **In it:** 50. **First:** 17. **You:** nothing.
@@ -416,7 +419,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 30 | Google Play | the owner, 25 Dec 2026 | open | 1, 5, 27 | 22 |
 | 31 | A way to ask for account deletion (none exists) | new: Google's rules | open | - | 22 |
 | 32 | Test project for chat | `chat.md:329-330` | **done**, on a throwaway local one | 23 | 12 |
-| 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | **4 built** in 023 and 024; 1 comes in 20 | 8 | 12 |
+| 33 | 5 chat permissions | `chat.md:49-62`, `weak-points.md:17-19` | **built** in 023, 024 and 030 | 8 | 12 |
 | 34 | Weak point 1: chat's own speed counter | `weak-points.md:8` | **built** in 023 | - | 12 |
 | 35 | Server tables and passing on, R rules | `chat.md:141-185` | **built** in 023 | 32, 33 | 12 |
 | 36 | Phone's store for words, P rules | `chat.md:64-139` | **built** | - | 13 |
@@ -432,7 +435,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 46 | File limits, "Erase from this phone", 10 KB preview | `chat.md:101,229-236` | **built** with the suggested numbers, until you answer | - | 18 |
 | 47 | Voice messages, 2 minutes | `chat.md:187-216` | **built** | 45 | 19 |
 | 48 | Voice limits; `record` and `just_audio` | `chat.md:194,212` | **built** with the suggested numbers, until you answer | - | 19 |
-| 49 | Club chat, one to one | `chat.md:326,363` | open | you | 20 |
+| 49 | Club chat, one to one | `chat.md:326,363` | **built** in 030 | you | 20 |
 | 50 | Edit, mentions, pinned message | `chat.md:326`, `other-apps.md:16` | decided | - | 21 |
 | 51 | Google Drive backup; iCloud question | `chat.md:347-359`, `backup-later.md` | decided as later | 18 | Later |
 | 52 | End-to-end encryption | `chat.md:362` | open | - | Later |

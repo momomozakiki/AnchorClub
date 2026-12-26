@@ -280,12 +280,15 @@ class _ChatScreenState extends State<ChatScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Row(children: [
-                  GroupPic(g.name, g.colour, picture: g.picture, size: 40),
+                  ChatPic(g, hub.me, size: 40),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                       Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                      Text(size == 0 ? 'Tap for info' : '${peopleCount(size)}, tap for info',
+                      Text(
+                          size == 0
+                              ? 'Tap for info'
+                              : switch (g.sort) { 'club' when g.withId == hub.me => 'All staff read this, tap for info', 'club' => 'Club chat, tap for info', 'direct' => 'One to one, tap for info', _ => '${peopleCount(size)}, tap for info' },
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: AppColors.mute)),
                     ]),
                   ),

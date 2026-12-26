@@ -2,6 +2,17 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.16.0+17] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Chat: members write to the club. Before the chat opens the app says that all staff can read it and answer in it.
+- Chat: staff write to one person, from the list or from a name in a group. Members can't write to each other this way.
+- When somebody isn't on the staff any more, the club chats go from their phone, with their photos and the safety copy.
+
+### Needs
+- Database step `030_chat_direct.sql`. Until then the new buttons don't show.
+
 ## [0.15.0+16] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

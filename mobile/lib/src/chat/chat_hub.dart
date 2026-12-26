@@ -80,6 +80,9 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   /// The club has photos and documents turned on (database step 028).
   bool get filesOn => (care['files'] as Map?)?['on'] == true;
   bool get voiceOn => (care['files'] as Map?)?['voice'] == true;
+  /// The club chat and one to one are on (database step 030), and whether I may write to one person.
+  bool get talkOn => (care['talk'] as Map?)?['on'] == true;
+  bool get mayWriteToOne => (care['talk'] as Map?)?['may'] == true;
   int get reports => (care['reports'] as num?)?.toInt() ?? 0;
   List<Map<String, dynamic>> get blocked => ((care['blocked'] as List?) ?? const []).cast<Map<String, dynamic>>();
   bool isBlocked(String? id) => id != null && blocked.any((b) => b['id'] == id);

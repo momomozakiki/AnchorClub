@@ -310,7 +310,7 @@ class ChatSendOnScreen extends StatelessWidget {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 60),
                           child: Row(children: [
-                            GroupPic(g.name, g.colour, picture: g.picture, size: 40),
+                            ChatPic(g, hub.me, size: 40),
                             const SizedBox(width: 12),
                             Expanded(child: Text(g.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700))),
                           ]),

@@ -16,6 +16,8 @@ const blockedWords = 'Message from somebody you blocked.';
 const unknownKind = 'Update the app to see this.';
 const missingWords = 'Some messages are missing here. They waited too long for this phone.';
 
+const clubReads = 'Everybody on the club\'s staff can read this chat and answer in it.';
+
 String peopleCount(int n) => n == 1 ? '1 person' : '$n people';
 
 /// "Photo", or a document's name.
@@ -46,11 +48,12 @@ extension ChatWords on ChatHub {
 
   /// Why the member can't write in this group, or null. The server checks again.
   String? whyNot(ChatGroup g) => switch (g.state) {
-        'left' => 'You left this group. What is on this phone stays.',
+        'left' => 'You left this ${g.isGroup ? 'group' : 'chat'}. What is on this phone stays.',
         'removed' => 'You are not in this group any more. What is on this phone stays.',
-        'over' => 'This group is gone. What is on this phone stays.',
-        'closed' => 'This group is closed.',
+        'over' => 'This ${g.isGroup ? 'group' : 'chat'} is gone. What is on this phone stays.',
+        'closed' => g.isGroup ? 'This group is closed.' : 'This chat is closed.',
         _ when halt != null => halt,
+        _ when !g.isGroup && !talkOn => 'Writing to one person or to the club is turned off right now.',
         _ when g.who == 'staff' && !rights.staff => 'Only staff can write here.',
         _ => null,
       };

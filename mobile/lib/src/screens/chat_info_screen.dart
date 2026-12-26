@@ -37,18 +37,18 @@ class ChatInfoScreen extends StatelessWidget {
           if (g == null) return Scaffold(appBar: AppBar(), body: const SizedBox());
           final people = g.isIn ? hub.store!.people(chat) : const <ChatPerson>[];
           // Staff with "Open chat groups". It counts only in groups they are in.
-          final runs = hub.rights.openGroups && g.isIn, open = runs && g.state == 'open';
+          final runs = hub.rights.openGroups && g.isIn && g.isGroup, open = runs && g.state == 'open';
           void go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
           Future<void> act(String function, {Map<String, dynamic> more = const {}, String? done}) => tell(context, hub.sync!.act(function, {'chat': chat, ...more}), done: done);
           return Scaffold(
-            appBar: AppBar(title: const Text('Group info')),
+            appBar: AppBar(title: Text(g.isGroup ? 'Group info' : 'Chat info')),
             body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
               SoftCard(
                 child: Column(children: [
-                  GroupPic(g.name, g.colour, picture: g.picture, size: 64),
+                  ChatPic(g, hub.me, size: 64),
                   const SizedBox(height: 8),
                   Text(g.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  Text((g.state == 'open' ? null : hub.whyNot(g)) ?? (g.who == 'staff' ? 'Only staff can write' : 'Everyone can write'),
+                  Text((g.state == 'open' ? null : hub.whyNot(g)) ?? switch (g.sort) { 'club' => clubReads, 'direct' => 'Only the two of you read this chat.', _ => g.who == 'staff' ? 'Only staff can write' : 'Everyone can write' },
                       textAlign: TextAlign.center, style: const TextStyle(color: AppColors.mute)),
                   if (open)
                     TextButton.icon(
@@ -77,15 +77,16 @@ class ChatInfoScreen extends StatelessWidget {
                     ]),
                   ),
                 ),
-                OutlinedButton(
+                if (g.sort != 'club')
+                  OutlinedButton(
                     key: const Key('group-leave'),
                     style: OutlinedButton.styleFrom(foregroundColor: AppColors.red),
                     onPressed: () async {
-                      if (await askFirst(context, title: 'Leave this group?', text: 'Nothing new reaches you. What is on this phone stays. You can come back within 24 hours.', yes: 'Leave group')) {
-                        await act('chat_leave', done: 'You left ${g.name}.');
+                      if (await askFirst(context, title: g.isGroup ? 'Leave this group?' : 'Leave this chat?', text: g.isGroup ? 'Nothing new reaches you. What is on this phone stays. You can come back within 24 hours.' : 'Then nobody can write in it any more. What is on this phone stays.', yes: g.isGroup ? 'Leave group' : 'Leave chat')) {
+                        await act('chat_leave', done: g.isGroup ? 'You left ${g.name}.' : 'You left this chat.');
                       }
                     },
-                    child: const Text('Leave group')),
+                    child: Text(g.isGroup ? 'Leave group' : 'Leave chat')),
                 const SizedBox(height: 10),
               ] else if (g.state == 'left' && g.canUndo)
                 OutlinedButton(key: const Key('group-undo'), onPressed: () => act('chat_undo', done: 'You are back.'), child: const Text('Come back to this group')),

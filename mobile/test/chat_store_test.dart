@@ -331,6 +331,22 @@ void main() {
       expect([s.message(id)!.state, s.message(id)!.why, s.outbox], ['refused', 'Still no', isEmpty]);
     });
 
+    test('a chat that goes from this phone: all of it or nothing, and the rest stays', () {
+      final srv = club()..group('h', 'Garden', ['amy', 'bob']);
+      each((s) {
+        s.savePage(page(srv, s));
+        s.send('g', 'Goes');
+        s.send('h', 'Stays');
+        s.setNote('copied at', '0');
+        s.copyIfDue();
+      }, (s) => s.wipeChats(['g']), (s, step) {
+        expect([for (final m in s.messages('h').where((m) => m.kind == 'text')) m.body], ['Stays'], reason: step);
+        expect(words(s).contains('Goes'), s.group('g') != null, reason: step);
+        s.wipeChats(['g']);
+        expect([s.group('g'), s.messages('g'), s.outbox.length], [null, isEmpty, 1], reason: step);
+      });
+    });
+
     test('the daily copy', () {
       final srv = club();
       each((s) {

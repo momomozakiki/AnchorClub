@@ -450,7 +450,7 @@ void main() {
       say('bob', 'Kept', id: 'k');
       server.drop(server.chats['g']!, 1);
       api.offline = false;
-      server.put(server.chats['g']!, 'v', 'bob', 'voice', null);
+      server.put(server.chats['g']!, 'v', 'bob', 'poll', null);
       await news(tester);
       expect(find.text('Bobby: $unknownKind'), findsOneWidget);
       await tapKey(tester, 'group-g');

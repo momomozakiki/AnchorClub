@@ -177,6 +177,7 @@ class FakeChatServer {
         return {'ok': true};
       case 'chat_leave':
         leave(g!, me, 'left');
+        if (!g.isGroup) g.closed = true;
         return {'ok': true};
       case 'chat_undo':
         final p = g!.people[me]!;
@@ -226,13 +227,47 @@ class FakeChatServer {
       'paused': paused, 'contact': contact, 'halt': h == null || h['error'] == 'rules' ? null : h['message'], 'rules': agreed.contains(me) ? null : rules, //
       'blocked': [for (final b in blocks[me] ?? const <String>{}) {'id': b, 'name': people[b]!['name']}],
       'files': files.care(me),
+      'talk': {'on': talk, 'may': talk && people[me]!['staff'] == true, 'wipe': [...?wipes[me]]},
       'reports': people[me]!['staff'] == true ? reports.where((r) => r['closed'] == null).length : null,
     };
+  }
+
+  /// The club chat and one to one (database step 030), and the chats that go from somebody's phones.
+  bool talk = false;
+  final wipes = <String, Set<String>>{};
+
+  void notStaff(String who) {
+    people[who]!['staff'] = false;
+    for (final g in chats.values.where((g) => g.sort == 'club' && g.withId != who && g.people.containsKey(who))) {
+      g.people.remove(who);
+      g.rev++;
+      wipes.putIfAbsent(who, () => {}).add(g.id);
+      for (final f in phones.values.where((f) => f.member == who)) {
+        f.got.remove(g.id);
+      }
+    }
+  }
+
+  Map<String, dynamic> _talk(String me, String fn, Map<String, dynamic> a) {
+    if (!talk) return no('off', 'Writing to the club is turned off right now.');
+    if (halt(me) != null) return halt(me)!;
+    final club = fn == 'chat_club', who = club ? me : a['person'] as String;
+    final old = chats.values.where((g) => club ? g.sort == 'club' && g.withId == me : g.sort == 'direct' && {g.withId, g.openedBy}.containsAll({me, who})).firstOrNull;
+    if (old != null) return {'ok': true, 'id': old.id};
+    final staff = [for (final p in people.values) if (p['staff'] == true && p['id'] != me) p['id'] as String];
+    final g = group(a['chat'] as String, club ? 'Club chat' : 'One to one', [me, if (club) ...staff else who])
+      ..sort = club ? 'club' : 'direct'
+      ..withId = who
+      ..openedBy = club ? null : me;
+    put(g, ChatStore.newId(), me, 'system', club ? 'Everybody on the club\'s staff can read this chat and answer in it' : '${people[me]!['name']} started this chat');
+    return {'ok': true, 'id': g.id};
   }
 
   Map<String, dynamic>? _careAnswer(String me, String fn, Map<String, dynamic> a) {
     final r = reports.where((r) => r['id'] == a['id']).firstOrNull;
     switch (fn) {
+      case 'chat_club' || 'chat_direct':
+        return _talk(me, fn, a);
       case 'chat_agree':
         agreed.add(me);
       case 'chat_block':
@@ -310,7 +345,7 @@ class FakeChatServer {
       list.add({
         'id': g.id, 'stay': p.stay, 'state': p.how ?? (g.closed ? 'closed' : 'open'), 'last': last, 'read': p.read, 'from': from,
         'missing': p.how == null && from < g.dropped, 'gone': h?['gone'] ?? g.goneNo, 'undo': p.how == 'left' ? now + 86400000 : null, //
-        if (p.how == null && open && h?['rev'] != g.rev) 'info': {'name': g.name, 'colour': g.colour, 'who': g.who, 'owner': g.owner, 'rev': g.rev, 'people': [for (final m in g.inside) people[m]]},
+        if (p.how == null && open && h?['rev'] != g.rev) 'info': {'sort': g.sort, 'with': g.withId, 'name': g.sort == 'group' ? g.name : g.sort == 'club' && g.withId == me ? 'The club' : people[g.withId == me ? g.openedBy : g.withId]!['name'], 'colour': g.colour, 'who': g.who, 'owner': g.owner, 'rev': g.rev, 'people': [for (final m in g.inside) people[m]]},
       });
       if (open && p.how == null) events.addAll(g.waiting.entries.where((w) => w.key > from).map((w) => w.value));
       gone.addAll([for (final x in g.gone.entries) if (x.value.no > (h?['gone'] as int? ?? g.goneNo) && g.facts[x.key]!.no <= last) {'chat': g.id, 'id': x.key, 'gone': x.value.no, 'by': x.value.by}]);
@@ -328,10 +363,13 @@ class FakeGroup {
   String name, owner, who;
   int colour, last = 0, dropped = 0, goneNo = 0, rev = 1;
   bool closed = false;
+  String sort = 'group';
+  String? withId, openedBy;
   final people = <String, FakePlace>{};
   final facts = <String, ({int no, String? by, int at})>{};
   final waiting = <int, Map<String, dynamic>>{};
   final gone = <String, ({int no, String by})>{};
+  bool get isGroup => sort == 'group';
   List<String> get inside => [for (final p in people.entries) if (p.value.how == null) p.key];
 }
 

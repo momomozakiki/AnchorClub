@@ -10,6 +10,7 @@ import '../element.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'chat_screen.dart';
 
 /// Pieces that more than one chat screen uses.
 
@@ -33,6 +34,27 @@ class GroupPic extends StatelessWidget {
               textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size * .38, fontWeight: FontWeight.w800, color: Colors.white)),
         ),
       );
+}
+
+/// The picture of a chat in a list or on top of it.
+class ChatPic extends StatelessWidget {
+  const ChatPic(this.group, this.me, {super.key, this.size = 48});
+
+  final ChatGroup group;
+  final String me;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      group.sort == 'club' && group.withId == me ? IconDot(Icons.support_agent, size: size) : GroupPic(group.name, group.colour, picture: group.picture, size: size);
+}
+
+/// Opens the chat with the club or with one person, and goes there.
+Future<void> openTalk(BuildContext context, ChatHub hub, String function, Map<String, dynamic> args) async {
+  final r = await hub.sync!.openChat(function, args);
+  if (!context.mounted) return;
+  if (r.id == null) return showMessage(context, r.problem!);
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(r.id!)));
 }
 
 /// A person's coin, or a plain dot for staff without an element.
@@ -178,11 +200,12 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
   if (p == null) return;
   final inGroup = group != null && hub.store!.people(group.id).any((x) => x.id == id);
   // Whoever runs this open group may take the person out or hand the group over.
-  final runs = hub.rights.openGroups && group?.state == 'open', other = id != hub.me && !p.former;
+  final runs = hub.rights.openGroups && group?.state == 'open' && group!.isGroup, other = id != hub.me && !p.former;
   final what = await askWhat(
     context,
     p.name,
     [
+      if (other && hub.mayWriteToOne && group?.sort != 'direct') (key: 'direct', icon: Icons.chat_outlined, label: 'Write to them one to one'),
       if (runs && inGroup && id != hub.me) ...[
         if (p.staff && group.owner != id) (key: 'owner', icon: Icons.manage_accounts_outlined, label: 'Let them run this group'),
         (key: 'remove', icon: Icons.person_remove_outlined, label: 'Remove from this group'),
@@ -212,6 +235,7 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
     ),
   );
   if (what == null || !context.mounted) return;
+  if (what == 'direct') return openTalk(context, hub, 'chat_direct', {'person': id});
   if (what == 'stop') {
     await stopPerson(context, hub, id, p.name);
     return;

@@ -81,6 +81,8 @@ insert or ignore into files(print, size, type, state) select data ->> 'print', d
   where kind = 'voice' and gone_at is null and hidden_at is null and json_valid(data) and data ->> 'print' is not null and data ->> 'size' is not null and data ->> 'type' is not null;
 insert or ignore into file_links(message_id, print, rn) select m.id, f.print, ifnull(m.data ->> 'rn', 0) from messages m join files f on f.print = m.data ->> 'print' where m.kind = 'voice' and json_valid(m.data);
 ''',
+    // 4: the club chat and one to one (stage 20).
+    "alter table chats add column sort text not null default 'group'; alter table chats add column with_id text",
   ];
 
   static const wipeAfter = Duration(days: 7);
@@ -206,8 +208,9 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
   /// At most once a day: a fresh copy, then the journal starts again. Without space the old copy and the journal stay.
   void copyIfDue() {
     final last = int.tryParse(_meta('copied') ?? '') ?? 0;
-    if (_ms - last < const Duration(days: 1).inMilliseconds) return;
+    if (_ms - last < const Duration(days: 1).inMilliseconds && note('copy now') == null) return;
     try {
+      _db.execute("delete from meta where k = 'note.copy now'");
       _db.execute("insert into meta values('copied', ?) on conflict(k) do update set v = excluded.v", ['$_ms']);
       _copy(emptyJournal: true);
     } on SqliteException {
@@ -339,7 +342,7 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
   void _info(String id, Map<String, dynamic> info, int now, int last) {
     // Each group has its own list, so each one gets the line, also when the first group has saved the new name already.
     final before = {for (final r in _db.select('select person_id, shown from chat_people where chat_id = ?', [id])) r['person_id']: r['shown']};
-    _db.execute('update chats set name = ?, colour = ?, who = ?, owner = ?, rev = ? where id = ?', [info['name'], info['colour'], info['who'], info['owner'], info['rev'], id]);
+    _db.execute('update chats set name = ?, colour = ?, who = ?, owner = ?, rev = ?, sort = ?, with_id = ? where id = ?', [info['name'], info['colour'], info['who'], info['owner'], info['rev'], info['sort'] ?? 'group', info['with'], id]);
     _db.execute('delete from chat_people where chat_id = ?', [id]);
     var place = 0;
     for (final p in (info['people'] as List).cast<Map<String, dynamic>>()) {
@@ -389,6 +392,32 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
     }
     _db.execute('update chats set picture = ? where id = ?', [picture, chat]);
     _db.execute("update messages set data = '{\"what\":\"picture\"}', hidden_at = case when body is null then ? else hidden_at end where id = ?", [now, id]);
+  }
+
+  /// Chats that go from this phone, words, files and safety copy: somebody isn't on the club's staff any more (step 030). A file that is in
+  /// another chat too stays. The server names them with every pull, so a phone that was away, or was put back from its copy, does it then.
+  void wipeChats(List<String> ids) {
+    final here = [for (final id in ids) if (_db.select('select 1 from chats where id = ?', [id]).isNotEmpty) id];
+    if (here.isEmpty) return;
+    final list = jsonEncode(here);
+    _act(() {
+      _db.execute("""update files set state = 'erasing' where state = 'here' and print in (select l.print from file_links l join messages m on m.id = l.message_id where m.chat_id in (select value from json_each(?1)))
+  and print not in (select l.print from file_links l join messages m on m.id = l.message_id where m.chat_id not in (select value from json_each(?1)))""", [list]);
+      for (final t in ['outbox', 'to_delete', 'file_tell']) {
+        _db.execute('delete from $t where id in (select id from messages where chat_id in (select value from json_each(?)))', [list]);
+      }
+      _db.execute('delete from messages where chat_id in (select value from json_each(?))', [list]);
+      _db.execute('delete from chat_people where chat_id in (select value from json_each(?))', [list]);
+      _db.execute('delete from chats where id in (select value from json_each(?))', [list]);
+      setNote('copy now', 'yes');
+    });
+    for (final r in _db.select("select print from files where state = 'erasing'")) {
+      _finishFile(r['print'] as String);
+    }
+    for (final d in [..._drafts.values.where((d) => here.contains(d.chat))]) {
+      dropDraft(d.id);
+    }
+    copyIfDue();
   }
 
   // ---------- files
@@ -919,6 +948,8 @@ class ChatGroup {
         readNo = r['read_no'],
         lastNo = r['last_no'],
         picture = r['picture'],
+        sort = r['sort'],
+        withId = r['with_id'],
         canUndo = r['undo_until'] != null && (r['undo_until'] as int) > now;
 
   final String id, name, who, state;
@@ -933,6 +964,11 @@ class ChatGroup {
   final Uint8List? picture;
 
   bool get isIn => state == 'open' || state == 'closed';
+
+  /// 'group', 'club': one member and the club's staff, or 'direct': two people. [withId]: the member, or who was written to.
+  final String sort;
+  final String? withId;
+  bool get isGroup => sort == 'group';
 }
 
 /// Kinds of messages that bring a file.

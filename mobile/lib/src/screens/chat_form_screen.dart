@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_info_screen.dart';
 import 'chat_parts.dart';
+import 'chat_screen.dart';
 
 const groupMax = 50;
 
@@ -152,11 +153,48 @@ class _ChatAddScreenState extends State<ChatAddScreen> {
       );
 }
 
+/// Staff choose one person to write to.
+class ChatOneScreen extends StatefulWidget {
+  const ChatOneScreen({super.key});
+
+  @override
+  State<ChatOneScreen> createState() => _ChatOneScreenState();
+}
+
+class _ChatOneScreenState extends State<ChatOneScreen> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) => ChatGuard(
+        builder: (context, hub) => Scaffold(
+          appBar: AppBar(title: const Text('Write to one person')),
+          body: PeoplePicker(
+            hub: hub,
+            chosen: const {},
+            onChanged: () {},
+            top: const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Only the two of you read what you write. They see your name.')),
+            onPick: (p) async {
+              if (_busy) return;
+              _busy = true;
+              final nav = Navigator.of(context), r = await hub.sync!.openChat('chat_direct', {'person': p.id});
+              _busy = false;
+              if (!context.mounted) return;
+              if (r.id == null) return showMessage(context, r.problem!);
+              await nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => ChatScreen(r.id!)));
+            },
+          ),
+        ),
+      );
+}
+
 String peopleOf(int n) => n == 1 ? '1 person' : '$n people';
 
 /// Finds members by name, Earth Card ID No. or element, 50 at a time, and ticks them.
 class PeoplePicker extends StatefulWidget {
-  const PeoplePicker({super.key, required this.hub, required this.chosen, required this.onChanged, this.inside = const {}, this.top, this.off = false});
+  const PeoplePicker({super.key, required this.hub, required this.chosen, required this.onChanged, this.inside = const {}, this.top, this.off = false, this.onPick});
+
+  /// Only one person: a tap picks them.
+  final void Function(ChatPerson person)? onPick;
 
   final ChatHub hub;
   final Map<String, ChatPerson> chosen;
@@ -276,8 +314,8 @@ class _PeoplePickerState extends State<PeoplePicker> {
                 child: PersonRow(p,
                     key: Key('pick-${p.id}'),
                     note: p.registered == null || p.registered == p.name ? null : 'Registered: ${p.registered}',
-                    onTap: () => _toggle(p),
-                    right: Checkbox(value: on, onChanged: (_) => _toggle(p))),
+                    onTap: () => widget.onPick == null ? _toggle(p) : widget.onPick!(p),
+                    right: widget.onPick != null ? const Icon(Icons.chevron_right, color: AppColors.mute) : Checkbox(value: on, onChanged: (_) => _toggle(p))),
               ),
             ),
           );
@@ -292,17 +330,19 @@ class _PeoplePickerState extends State<PeoplePicker> {
 
   Widget _head() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         ?widget.top,
-        const CardHeading('Choose everyone of an element (once)'),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final e in ClubElement.values)
-            ActionChip(
-                key: Key('element-${e.name}'),
-                materialTapTargetSize: MaterialTapTargetSize.padded,
-                avatar: ExcludeSemantics(child: ElementCoin(e, size: 22)),
-                label: Text(e.label),
-                onPressed: () => _addElement(e)),
-        ]),
-        CardHeading('People: ${widget.chosen.length} chosen, $groupMax at most'),
+        if (widget.onPick == null) ...[
+          const CardHeading('Choose everyone of an element (once)'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final e in ClubElement.values)
+              ActionChip(
+                  key: Key('element-${e.name}'),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  avatar: ExcludeSemantics(child: ElementCoin(e, size: 22)),
+                  label: Text(e.label),
+                  onPressed: () => _addElement(e)),
+          ]),
+          CardHeading('People: ${widget.chosen.length} chosen, $groupMax at most'),
+        ],
         TextField(
           key: const Key('people-words'),
           controller: _words,

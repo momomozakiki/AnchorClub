@@ -195,6 +195,7 @@ class ChatSync extends ChangeNotifier {
       state = page['open'] == true ? ChatState.open : ChatState.shut;
       phones = (page['phones'] as List).cast<Map<String, dynamic>>();
       if (page['care'] is Map) store.setCare((page['care'] as Map).cast<String, dynamic>());
+      _wipe(((page['care'] as Map?)?['talk'] as Map?)?['wipe']);
       more = page['more'] == true;
       if ((page['events'] as List).isNotEmpty) await _ack();
       await files.tellServer();
@@ -211,12 +212,17 @@ class ChatSync extends ChangeNotifier {
   void _look([Map<String, dynamic>? care]) =>
       unawaited(files.look(care).catchError((Object e, StackTrace s) => FlutterError.reportError(FlutterErrorDetails(exception: e, stack: s, library: 'chat'))));
 
+  void _wipe(Object? chats) {
+    if (chats is List && chats.isNotEmpty) store.wipeChats(chats.cast<String>());
+  }
+
   Future<void> _removals() async {
     while (true) {
       final r = await api.call('chat_removals', {'phone': store.phoneId, 'after': store.removedUpTo});
       if (r['ok'] != true || _gone) return; // before step 028 there are none
       final list = (r['removals'] as List).cast<Map<String, dynamic>>();
       store.applyRemovals(list);
+      _wipe(r['wipe']);
       if (list.length < 500) return;
     }
   }
@@ -307,6 +313,19 @@ class ChatSync extends ChangeNotifier {
       return null;
     } on ChatOffline {
       return 'Couldn\'t reach AnchorClub. Check your connection and try again.';
+    }
+  }
+
+  /// Opens a chat that the server may have already, like the one with the club. Its id, or what went wrong.
+  Future<({String? id, String? problem})> openChat(String function, Map<String, dynamic> args) async {
+    try {
+      final r = await api.call(function, {'chat': ChatStore.newId(), ...args});
+      if (r['ok'] != true) return (id: null, problem: '${r['message']}');
+      if (!_gone) await sync();
+      final id = r['id'] as String;
+      return _gone || store.group(id) == null ? (id: null, problem: 'Couldn\'t reach AnchorClub. Check your connection and try again.') : (id: id, problem: null);
+    } on ChatOffline {
+      return (id: null, problem: 'Couldn\'t reach AnchorClub. Check your connection and try again.');
     }
   }
 
