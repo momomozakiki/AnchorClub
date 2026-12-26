@@ -57,6 +57,8 @@ jobs:
           (cd "$ANDROID_HOME/licenses" && sha256sum -- *) | diff "$RUNNER_TEMP/licences" -
           echo "No licence was added"
           (cd android && ./gradlew --stop) || true
+          pkill -f KotlinCompileDaemon || true   # it keeps gigabytes that the made-up phone needs
+          free -m
       - name: Use it
         run: |
           command -v psql > /dev/null || { echo "psql is missing"; exit 1; }
@@ -64,6 +66,7 @@ jobs:
           sleep 5; kill -0 $! 2> /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
           timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
           adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
+          trap 'free -m; tail -30 "$RUNNER_TEMP/emulator.log"; sudo dmesg | grep -iE "killed|oom|segfault|trap" | tail -5' EXIT
           supabase/tests/run_phone_try.sh mobile/build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/seen"
       - uses: actions/upload-artifact@v4
         if: always()
