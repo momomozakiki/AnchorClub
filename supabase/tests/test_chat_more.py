@@ -47,7 +47,7 @@ assert gallen.rpc("chat_open", chat=g, name="Tea circle", colour=0, who="all", p
 old = A.say(g, "Before the step")
 defs = lambda: dict(x.split("\t") for x in sql("-F", "\t", "-c", "select p.oid::regprocedure, md5(pg_get_functiondef(p.oid)) from pg_proc p where pronamespace = 'public'::regnamespace and prokind = 'f'").splitlines())
 def shape():
-    return sql("-c", "select table_name, column_name, data_type from information_schema.columns where table_schema = 'public' order by 1, 2") + sql("-c", "select conname, pg_get_constraintdef(oid) from pg_constraint where connamespace = 'public'::regnamespace order by 1, 2") + sql("-c", "select indexname from pg_indexes where schemaname = 'public' order by 1") + sql("-c", "select key from public.features order by 1") + sql("-c", "select p.oid::regprocedure, p.proacl from pg_proc p where pronamespace = 'public'::regnamespace and proname ~ '^_?chat_' order by 1::text")
+    return sql("-c", "select table_name, column_name, data_type from information_schema.columns where table_schema = 'public' order by 1, 2") + sql("-c", "select conname, pg_get_constraintdef(oid) from pg_constraint where connamespace = 'public'::regnamespace order by 1, 2") + sql("-c", "select indexname from pg_indexes where schemaname = 'public' order by 1") + sql("-c", "select key from public.features order by 1") + sql("-c", "select p.oid::regprocedure, p.proacl from pg_proc p where pronamespace = 'public'::regnamespace and proname ~ '^_?chat_' order by p.oid::regprocedure::text")
 start, before = defs(), shape()
 box = lambda: sql("-c", "select coalesce(string_agg(concat_ws(' ', body, data::text), ' '), '') from public.chat_waiting")
 

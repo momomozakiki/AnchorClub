@@ -14,6 +14,7 @@ import { NewsPage } from './ui/news'
 import { ChatStaffPage } from './ui/chatStaff'
 import { FeaturesPage } from './ui/featuresPage'
 import { PhoneAppPage, PhoneAppSettings } from './ui/phoneApp'
+import { ClosingsPage, DeleteAccountPage } from './ui/closeAccount'
 import { CompaniesPage } from './ui/companies'
 import { DealsPage } from './ui/deals'
 import { IntroductionsPage } from './ui/introductions'
@@ -128,6 +129,7 @@ function Site() {
   else if (path === '/register') page = <Register go={go} onAuth={setMe} waNumber={waNumber} />
   else if (path === '/login') page = <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/privacy') page = <Privacy />
+  else if (path === '/delete-account') page = <DeleteAccountPage key={me?.id} me={me} waNumber={waNumber} />
   else if (path === '/app') page = <PhoneAppPage />
   else if (path === '/account') page = me ? (seesOffers(me) ? <Account key={me.id + me.membershipType} me={me} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/news') page = me ? (opensNews(me) ? <NewsPage me={me} onSeen={onNewsSeen} /> : switchedOff) : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
@@ -139,6 +141,7 @@ function Site() {
   else if (path === '/rewards' || path.startsWith('/rewards/')) page = me ? <RewardsPage key={me.id} me={me} path={path} onChanged={askMine} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/profile') page = me ? <ProfilePage me={me} onLogoutEverywhere={() => logout(true)} onTwoStepChanged={reloadMe} onTwoStepAsk={() => setCode('now')} /> : <Login go={go} onAuth={onLogin} waNumber={waNumber} />
   else if (path === '/admin' || path === '/admin/clients') page = allowed(['clients.view'], me && <AdminClients me={me} />)
+  else if (path === '/admin/deletions') page = allowed(['members.delete'], <ClosingsPage />)
   else if (path === '/admin/promos') page = allowed(['promos.manage'], me && <AdminPromos me={me} />)
   else if (path === '/admin/chat' || path.startsWith('/admin/chat/')) page = allowed(['chat.moderate', 'chat.settings', 'chat.open_groups'], me && <ChatStaffPage key={me.id} me={me} path={path} onChanged={askReports} />)
   else if (path === '/admin/settings') page = allowed(settingsKeys, me && <AdminSettings me={me} waNumber={waNumber} onWaNumberSaved={setWaNumber} />)

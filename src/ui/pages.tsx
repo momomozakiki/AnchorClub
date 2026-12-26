@@ -6,6 +6,7 @@ import { MSG, type MemberChange, type MemberStatus, type PointAccount, type Prof
 import { ALL_ELEMENTS, earthCardLabel, earthCardNo, elementName, formatPoints, MEMBERSHIP_TYPES, membershipLabel, STARTING_TYPE, type MembershipType } from '../domain/membership'
 import { memberStart, opensRewards, seesCompanies, seesOffers, seesRewards } from '../domain/features'
 import { can, isStaff } from '../domain/permissions'
+import { ClosingsNote } from './closeAccount'
 import { twoStepChange } from '../domain/twoStep'
 import { TwoStepCard } from './twoStep'
 import { DEFAULT_COLUMNS, isSortable, MEMBER_COLUMNS, nextSort, readColumns, readView, sortRows, toggleColumn, type MemberColumn, type Sort, type TableView } from '../domain/memberTable'
@@ -344,6 +345,7 @@ export function ProfilePage({ me, onLogoutEverywhere, onTwoStepChanged, onTwoSte
       <ChangePassword />
       <PointsPin />
       <LogoutEverywhere onLogout={onLogoutEverywhere} />
+      <p className="text-sm"><a href="#delete-account" className="text-slate-600 underline">Delete my account</a></p>
     </div>
   )
 }
@@ -662,6 +664,7 @@ export function AdminClients({ me }: { me: Profile }) {
           <MemberDetails key={detail.id} member={detail} me={me} account={accounts?.[detail.id]} myAccount={accounts?.[me.id]}
             onClose={() => setDetailId(null)} onChanged={reload} onPoints={loadAccounts} onReset={resetPassword} resetBusy={reset?.step === 'working'} />
         )}
+        {can(me, 'members.delete') && <ClosingsNote />}
         {pointsNote && <p className="mb-3 text-xs text-amber-800">{pointsNote}</p>}
         {accounts && (
           <p className="mb-3 text-xs text-slate-600" aria-label="Your top-ups">
@@ -1090,7 +1093,7 @@ export function Privacy() {
       <p><b>The phone app.</b> It uses the camera to read a QR code, and to take a photo when you send one in chat. It never looks through your photos: you choose one, and where it was taken is left out. It uses the microphone only while you record a voice message. Your fingerprint or face is checked by your phone; we never receive it. If you turn on chat alerts, Google delivers them, and they never hold what was written or by whom.</p>
       <p><b>Who works for us.</b> Our database and login are at Supabase, and our website is served by GitHub or Cloudflare. If our registration alert is on, Formspree forwards your registration details to our WhatsApp. When you register, WhatsApp (Meta) opens with your name, email, phone and nationality filled in; they are sent to us only if you tap Send. The home page shows videos from our YouTube channel in YouTube’s privacy-enhanced mode; loading or playing them connects your browser to YouTube (Google).</p>
       <p><b>How long.</b> While you are a member, and up to 12 months after you ask us to close your membership.</p>
-      <p><b>Your rights.</b> You can ask us at any time to show, correct, export or delete what we have about you, or take back your consent. Message us on WhatsApp with the link at the bottom of this page.</p>
+      <p><b>Your rights.</b> You can ask us at any time to show, correct, export or delete what we have about you, or take back your consent. Message us on WhatsApp with the link at the bottom of this page. To have your account deleted you can also <a href="#delete-account" className="underline">ask here</a> or in the phone app.</p>
     </Card>
   )
 }

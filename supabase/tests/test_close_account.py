@@ -12,7 +12,7 @@ with ThreadPoolExecutor(6) as pool:
         ("admin@demo.test", "Admin Three", "is_admin"), ("zed@demo.test", "Zed Zulkifli"), ("amy@demo.test", "Amy Four"), ("bob@demo.test", "Bob Five")])
 card = lambda p: int(sql("-c", f"select member_no from public.profiles where id = '{p.id}'"))
 def shape():
-    return sql("-c", "select table_name, column_name, data_type from information_schema.columns where table_schema = 'public' order by 1, 2") + sql("-c", "select p.oid::regprocedure, md5(pg_get_functiondef(p.oid)) from pg_proc p where pronamespace = 'public'::regnamespace and prokind = 'f' order by 1::text") + sql("-c", "select key, granted from public.permission_keys k join public.role_permissions r on r.perm = k.key order by 1, r.role") + sql("-c", "select key from public.features order by 1")
+    return sql("-c", "select table_name, column_name, data_type from information_schema.columns where table_schema = 'public' order by 1, 2") + sql("-c", "select p.oid::regprocedure, md5(pg_get_functiondef(p.oid)) from pg_proc p where pronamespace = 'public'::regnamespace and prokind = 'f' order by p.oid::regprocedure::text") + sql("-c", "select key, granted from public.permission_keys k join public.role_permissions r on r.perm = k.key order by 1, r.role") + sql("-c", "select key from public.features order by 1")
 before = shape()
 
 out = step(STEP, dev, "account_close_me")
