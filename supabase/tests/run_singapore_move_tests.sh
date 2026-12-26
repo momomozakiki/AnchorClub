@@ -13,8 +13,8 @@ clean() {
   for p in old new; do docker rm -f ac_${p}_db ac_${p}_auth ac_${p}_rest > /dev/null 2>&1 || true; done
   docker network rm ac_move > /dev/null 2>&1 || true
 }
-clean; trap 'clean; rm -f "$PRE016"' EXIT
-PRE016="$(mktemp)"
+clean; trap 'clean; rm -f "$PRE016" "$PRE017"' EXIT
+PRE016="$(mktemp)" PRE017="$(mktemp)"
 sql() { local port=$1; shift; psql -h 127.0.0.1 -p "$port" -d postgres -q -X -v ON_ERROR_STOP=1 "$@"; }
 wait_for() { for _ in $(seq 60); do if "$@" > /dev/null 2>&1; then return; fi; sleep 1; done; echo "Not ready: $*"; exit 1; }
 
@@ -43,9 +43,10 @@ sql 55431 -U postgres -c "alter default privileges in schema public grant all on
   -c "alter default privileges in schema public grant all on sequences to anon, authenticated, service_role" \
   -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role"
 sql 55431 -U postgres -1 -f "$PRE016"
-# The new project: made since 2026 (it doesn't), with the whole schema.sql, as the role the SQL Editor uses.
+# The new project: made since 2026 (it doesn't), at step 016 as on the day of the move, as the role the SQL Editor uses.
+sed '/^-- Feature switches (same as/,$d' supabase/schema.sql > "$PRE017"
 sql 55432 -U postgres -c "alter default privileges for role postgres in schema public revoke select, insert, update, delete on tables from anon, authenticated, service_role" \
   -c "alter default privileges for role postgres in schema public revoke usage, select on sequences from anon, authenticated, service_role"
-sql 55432 -U postgres -1 -f supabase/schema.sql
+sql 55432 -U postgres -1 -f "$PRE017"
 api old 53001 & api new 53002 & wait
 GATEWAY="$(docker network inspect ac_move -f '{{(index .IPAM.Config 0).Gateway}}')" python3 supabase/tests/test_singapore_move.py

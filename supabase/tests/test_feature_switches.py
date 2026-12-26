@@ -1,73 +1,9 @@
-"""Every switch in both positions, run by run_feature_tests.sh on a throwaway local project. Everything a person does goes
-over HTTP, to the same login and API programs Supabase uses. Standard library only."""
-import json, subprocess, sys, time, urllib.error, urllib.request, uuid
+"""Every switch in both positions, run by run_feature_tests.sh on a throwaway local project."""
+import time, uuid
 
-AUTH, REST = "http://127.0.0.1:59993", "http://127.0.0.1:53003"
-PW, PIN = "Test-pass-1234", "482916"
+from local_project import PIN, PW, REST, Person, check, finish, http, own, sql, step
+
 STEP = "supabase/migrations/017_feature_switches.sql"
-failed = passed = 0
-
-
-def check(name, ok, detail=""):
-    global failed, passed
-    failed += not ok
-    passed += bool(ok)
-    print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"  -> {detail}"))
-
-
-def http(method, url, body=None, token=None, prefer="return=representation"):
-    req = urllib.request.Request(url, method=method, data=None if body is None else json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json", "Prefer": prefer})
-    if token:
-        req.add_header("Authorization", "Bearer " + token)
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            text = r.read().decode()
-            return r.status, json.loads(text) if text else None
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode() or "null")
-
-
-def sql(*args):
-    r = subprocess.run(["psql", "-h", "127.0.0.1", "-p", "55433", "-U", "postgres", "-d", "postgres", "-qXAt", "-v", "ON_ERROR_STOP=1", *args],
-                       capture_output=True, text=True)
-    if r.returncode:
-        raise SystemExit("SQL failed: " + r.stderr)
-    return r.stdout.strip()
-
-
-def step(file):
-    """Runs a file as the SQL Editor does, then waits until the API program has read the database again."""
-    out = sql("-1", "-f", file)
-    for _ in range(50):
-        time.sleep(0.2)
-        if (dev.rpc("features_list") or {}).get("ok"):
-            break
-    return out
-
-
-class Person:
-    def __init__(self, email, name, flags=""):
-        s, r = http("POST", AUTH + "/signup", {"email": email, "password": PW,
-                                               "data": {"name": name, "phone": "+65 8111 1111", "nationality": "SG", "consent": True}})
-        self.id, self.token = r["user"]["id"], r["access_token"]
-        sql("-c", f"update public.profiles set status = 'approved' where id = '{self.id}'")
-        for f in flags.split():
-            sql("-c", f"update public.profiles set {f} = true where id = '{self.id}'")
-
-    def rpc(self, fn, **params):
-        return http("POST", f"{REST}/rpc/{fn}", params, self.token)[1]
-
-    def get(self, path):
-        return http("GET", f"{REST}/{path}", token=self.token)[1]
-
-    def post(self, path, body):
-        return http("POST", f"{REST}/{path}", body, self.token)
-
-    def set(self, key, on, reason="Testing the switch"):
-        return self.rpc("feature_set", feature_key=key, turn_on=on, reason=reason)
-
-
 key = lambda: str(uuid.uuid4())
 dev = Person("dev@demo.test", "Dev One", "is_admin is_super_admin is_developer")
 boss = Person("boss@demo.test", "Boss Two", "is_admin is_super_admin")
@@ -84,7 +20,7 @@ assert status == 201, made
 promo = made[0]["id"]
 
 # --- The step itself -----------------------------------------------------------------------------------------------
-out = step(STEP)
+out = step(STEP, dev, "features_list")
 check("the check at the end says OK for every line", out.count("OK") == 6 and "AGAIN" not in out, out)
 check("nobody loses anything when 017 is run",
       all(set(p.rpc("my_permissions")) >= set(before[p.id]) for p in everyone))
@@ -159,21 +95,19 @@ check("each change is in the log once", len(log) == 6, log)
 check("turning on what is on changes and logs nothing", dev.set("news", True)["changed"] is False
       and len(dev.get("permission_changes?role=eq.feature")) == 6)
 dev.set("offers", False)
-step(STEP)
+step(STEP, dev, "features_list")
 check("running 017 again keeps a switch that is off", bo.get("promo_codes") == [])
-step("supabase/migrations/015_elements_as_tier.sql")
+step("supabase/migrations/015_elements_as_tier.sql", dev, "features_list")
 leak = len(bo.get("promo_codes"))
 check("known trap: 015 run again puts its old rule back, and 017 run again mends it",
-      leak > 0 and "AGAIN" not in step(STEP) and bo.get("promo_codes") == [], leak)
+      leak > 0 and "AGAIN" not in step(STEP, dev, "features_list") and bo.get("promo_codes") == [], leak)
 sql("-1", "-f", "supabase/undo/017_feature_switches.sql")
 time.sleep(1)
 check("the way back: every feature is on, and everybody has what they had before",
       all(set(p.rpc("my_permissions")) == set(before[p.id]) for p in everyone) and len(bo.get("promo_codes")) == 2 and len(bo.get("news_posts")) == 2)
 check("the way back: the switches are gone", http("POST", REST + "/rpc/features_list", {}, dev.token)[0] == 404)
-check("017 can be run after it", "AGAIN" not in step(STEP) and len(dev.rpc("features_list")["features"]) == 3)
-own = lambda text: text.split("-- Make the Supabase API see")[0].strip()
+check("017 can be run after it", "AGAIN" not in step(STEP, dev, "features_list") and len(dev.rpc("features_list")["features"]) == 3)
 check("schema.sql, for a new project, holds the same step",
       own(open(STEP, encoding="utf-8").read()) in open("supabase/schema.sql", encoding="utf-8").read())
 
-print(f"{passed} passed, {failed} failed")
-sys.exit(1 if failed else 0)
+finish()
