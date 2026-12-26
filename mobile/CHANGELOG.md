@@ -2,6 +2,18 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.7.0+8] - 2026-12-26
+Not built yet: the APK is made when the owner asks for one.
+
+### Added
+- Introductions: introduce two members to each other, or ask the owner of a member company for one from the company's page. Both say yes first, and each chooses which contact details to share. Then call, WhatsApp or email with one tap, and say thank you.
+- Deals: record a deal with somebody you were introduced to. The other member confirms it or says what is wrong. Amounts are kept exactly as typed.
+- Companies, Introductions and Deals share one page with three tabs. A number shows what waits for you, and Home has a line about it.
+
+### Needs
+- Works after database step `020_introductions_deals.sql`. Until then the app doesn't show it.
+- Staff see all introductions, and note the club's commission, on the website.
+
 ## [0.6.0+7] - 2026-12-26
 Not built yet: the APK is made when the owner asks for one.
 

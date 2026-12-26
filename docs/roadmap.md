@@ -4,7 +4,7 @@
 an open legal question gets a switch and never blocks the rest, and Google Play and iPhone are last. Rules and details stay in their own files, and this
 page links to them. If another file gives a different order, this one wins.
 
-- **Being built now:** stage 6, on its own branch, on top of stage 5. Nothing goes live before the owner has seen it.
+- **Being built now:** nothing. The owner asked to stop after stage 6, so stage 7 starts when the owner says so.
 - **You** means the owner. Things only you can do are in [For the owner](#for-the-owner). They don't stop the building.
 - **Item numbers** (1 to 83) are listed under [Every item](#every-item).
 - **Google Play and every fee:** [google-play/](google-play/README.md).
@@ -18,7 +18,7 @@ page links to them. If another file gives a different order, this one wins.
 | [3. On/off switches](#stage-3-onoff-switches) | 2 | **Built and tested, not live** |
 | [4. Member companies and their services](#stage-4-member-companies-and-their-services) | 3 | **Built and tested, not live** |
 | [5. Club rewards and partner offers](#stage-5-club-rewards-and-partner-offers) | 4 | **Built and tested, not live** |
-| [6. Introductions and deal records](#stage-6-introductions-and-deal-records) | 3, 4 | Next |
+| [6. Introductions and deal records](#stage-6-introductions-and-deal-records) | 3, 4 | **Built and tested, not live** |
 | [7. Safety fixes](#stage-7-safety-fixes) | 2 | Not started |
 | [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | Not started |
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app and pausing the old project are left |
@@ -63,7 +63,6 @@ Found by reading the documents against the code on 26 December 2026. The feature
 | # | Missing | Seen in | Fixed in |
 |---|---|---|---|
 | 83 | **Pause all transfers** and the points limits can't be changed from the app: the database refuses it. Seen on a local copy, not checked live | `009`, `013`; [club-rewards.md](club-rewards.md#logic-and-flow-check) | 5, step 019 repairs it |
-| 77 | Introductions between members | No table, page or screen | 6 |
 | 20 | A member with a temporary password can still move points by calling the database directly. The website and the app both ask for a new password first | the points functions don't look at `must_change_password` | 7 |
 | 63 | The WhatsApp alert for a new sign-up is off | `.env.production`: `VITE_FORMSPREE_FORM_ID` is empty | 1, needs your Formspree account |
 | 16 | The website still has the old purple logo | `public/favicon.svg` | 2, your choice |
@@ -109,6 +108,7 @@ Found by reading the documents against the code on 26 December 2026. The feature
 
 #### Stage 6: Introductions and deal records
 - **Goal:** the club sees who brought whom together. **In it:** 77, 78. **First:** builds on 4.
+- **Built** on `claude/introductions-deals-45o82u`, on top of club rewards: [introductions-deals.md](introductions-deals.md). Database step 020, app 0.7.0.
 - **Starts from the owner's rule (26 December 2026):** "club will not join the contract or collect any money". So the app records; it doesn't sign or pay.
 - **Proof:** an introduction needs both members' yes; only the people in it and the staff allowed to see it can; both switches work in both positions.
 
@@ -270,7 +270,8 @@ with col(step, tbl, col, what) as (values
   ('016', 'profiles',         'display_name',         'Display name and card design'),
   ('017', 'features',         null,                   'Feature switches'),
   ('018', 'companies',        null,                   'Member companies'),
-  ('019', 'rewards',          null,                   'Club rewards and partner offers'))
+  ('019', 'rewards',          null,                   'Club rewards and partner offers'),
+  ('020', 'introductions',    null,                   'Introductions and deal records'))
 select step, what,
   case when exists (select 1 from information_schema.columns c
                     where c.table_schema = 'public' and c.table_name = col.tbl
@@ -297,7 +298,7 @@ order by member_no;
 - It can't see step 007, go-live 3 or the version of the `admin-reset-password` function. Test one password reset for those, and look for the
   codes WELCOME10, SILVER5 and GOLD25 on Admin > Promo codes.
 - Run what is missing in the order in [topups.md](topups.md#going-live-owners-decision).
-- **Next free database step: 020** (checked on every branch). Each stage takes the next free number when it is built.
+- **Next free database step: 021** (checked on every branch). Each stage takes the next free number when it is built.
 
 ## Chat flows and rules, by stage
 
@@ -339,7 +340,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 |---|---|---|
 | QR transfers, PIN, limits | `points-transfers.md:7-33` | `009`, `mobile/lib/src/screens/` |
 | Super Admin, top-up stock | `topups.md:7-34` | `013` |
-| Roles, 36 permissions, five elements as tier | `roles-permissions.md:18-58` | `014`, `015`, `017`, `018`, `019` |
+| Roles, 40 permissions, five elements as tier | `roles-permissions.md:18-58` | `014`, `015`, `017` to `020` |
 | Display name, card design | `roles-permissions.md:60-76` | `016`, app screens. Live since 26 Dec 2026 |
 | New app look, News, Offers, app logo | `mobile/CHANGELOG.md:5-35`, earlier mockup plan parts 1 and 2 | app 0.3.0+3 |
 | One-command APK build | earlier APK plan | `mobile/scripts/build_apk.ps1` |
@@ -347,6 +348,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | Feature switches (72) | [feature-switches.md](feature-switches.md) | `017`, Settings > Features, app 0.4.0. Not live yet |
 | Member companies (73), website Log out (18), new password after a reset in the app (half of 20) | [member-companies.md](member-companies.md) | `018`, Companies, app 0.5.0. Not live yet |
 | Club rewards (74), partner offers (75), reasons for giving points (76), Singapore's rules noted (79), home page (82), Pause repaired (83) | [club-rewards.md](club-rewards.md) | `019`, Rewards and offers, app 0.6.0. Not live yet |
+| Introductions (77), deal records (78) | [introductions-deals.md](introductions-deals.md) | `020`, Companies and introductions, app 0.7.0. Not live yet |
 | Chat design | `chat.md:38` | `docs/design/chat/mockup.html` |
 
 ### Not finished
@@ -428,8 +430,8 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 74 | Club rewards: swap points for something from the club. Used points are cancelled | club guide | **built**, not live | 72 | 5 |
 | 75 | Partner offers: an approved list of named partners, each with its offer and limit; "confirm sale" gives the buyer points | club guide | **built**, not live. "Confirm sale" is a reason staff choose | 73, 74 | 5 |
 | 76 | A fixed list of reasons for giving points, by QR too. Today any text is accepted | club guide | **built**, not live | - | 5 |
-| 77 | Introductions: who introduced whom, and a "thank you" without points | club guide | decided, the "thank you" suggested | 73 | 6 |
-| 78 | Deal records, so the club can invoice its commission outside the app | the owner, 26 Dec 2026 | decided | 77 | 6 |
+| 77 | Introductions: who introduced whom, and a "thank you" without points | club guide | **built**, not live | 73 | 6 |
+| 78 | Deal records, so the club can invoice its commission outside the app | the owner, 26 Dec 2026 | **built**, not live | 77 | 6 |
 | 79 | The legal note on points names only Malaysia. Add Singapore's Payment Services Act | club guide; `points-transfers.md` | **done** | - | 5 |
 | 80 | Pause the old Ireland project | `singapore-move.md` | open | you | 9 |
 | 81 | New app on the phones, using Singapore | `singapore-move.md` | open | you | 9 |

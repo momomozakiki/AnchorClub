@@ -15,6 +15,8 @@ Every switch starts **on** (the owner, 26 December 2026: "Default turn on all th
 | **Member companies** (step 018) | Members can't see or list companies | Staff still check companies. Everything typed is kept: [member-companies.md](member-companies.md) |
 | **Club rewards** (step 019) | Nobody can swap points for a club reward | A reward somebody already has can still be used. Staff still prepare rewards: [club-rewards.md](club-rewards.md) |
 | **Partner offers** (step 019) | Nobody can swap points for a partner's offer | Same |
+| **Introductions** (step 020) | No new introduction, and no yes to one that waits | Those who met still see each other. A no and a stop still work: [introductions-deals.md](introductions-deals.md) |
+| **Deal records** (step 020) | Members can't record a new deal | One already recorded can be confirmed or corrected. Staff go on |
 
 Points have a second, bigger switch: **Pause all transfers** in the phone app (Admin). It stops every QR code at once, top-ups and swaps too. It is for an emergency.
 The database refused this switch until step 019: [club-rewards.md](club-rewards.md#logic-and-flow-check).
@@ -23,9 +25,7 @@ The database refused this switch until step 019: [club-rewards.md](club-rewards.
 
 | Feature | Its switch comes with | Off means |
 |---|---|---|
-| Introductions | [stage 6](roadmap.md) | No new introduction. Old ones are kept |
-| Deal records | stage 6 | No new record. Old ones are kept for the club |
-| Chat | stage 17 | Nobody can write. Chats stay on the phones |
+| Chat | [stage 17](roadmap.md) | Nobody can write. Chats stay on the phones |
 
 ### Look at these before real members join
 

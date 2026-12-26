@@ -141,7 +141,8 @@ then `015_elements_as_tier.sql` (the element is the membership tier, promo codes
 `3_remove_sample_promos.sql`, then `016_member_card.sql` for the display name and card design members choose in the phone app
 (see `docs/roles-permissions.md`), then `017_feature_switches.sql` for the on/off switches (see `docs/feature-switches.md`), then `018_member_companies.sql`
 for member companies and their services (see `docs/member-companies.md`), then `019_club_rewards.sql` for rewards, partner offers and reasons for giving points
-(see `docs/club-rewards.md`).
+(see `docs/club-rewards.md`), then `020_introductions_deals.sql` for introductions and deal records (see `docs/introductions-deals.md`). The order, the checks
+and the way back of 017 to 020: `docs/go-live-features.md`.
 
 ## Earth Card ID No. and elements (membership tiers)
 - Every member has an **Earth Card ID No.**, shown on their own Profile page as `[ Earth Card ID No. 00000001 ]`
@@ -174,6 +175,11 @@ service or name and contact the company directly. It has its own switch. What me
 ## Club rewards and partner offers
 Members swap points for a reward or an offer, and staff or the partner confirm the code: [docs/club-rewards.md](docs/club-rewards.md). It needs
 `019_club_rewards.sql`; without it the menu doesn't show it.
+
+## Introductions and deal records
+Members and staff bring two members together, both say yes before they see how to reach each other, and a deal that follows can be recorded and confirmed.
+The club joins no contract and collects no money: [docs/introductions-deals.md](docs/introductions-deals.md). It needs `020_introductions_deals.sql`;
+without it the menu doesn't show it.
 
 ## Logging out
 **Log out** ends the login on this browser only, so the phone app stays logged in. **Profile → Log out everywhere** ends every
