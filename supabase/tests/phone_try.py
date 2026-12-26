@@ -23,9 +23,13 @@ def picture(name):
         f.write(adb("exec-out", "screencap", "-p"))
 
 
+trouble = None
+
+
 def seen():
     """What stands on the screen: words, whether it is a field, and its middle. As a screen reader gets it."""
-    shell("rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml")
+    global trouble
+    said = shell("rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml 2>&1")
     out = []
     try:
         for n in ET.fromstring(adb("exec-out", "cat", "/sdcard/w.xml")).iter("node"):
@@ -33,7 +37,9 @@ def seen():
             words = " | ".join(w for w in (n.get("text"), n.get("content-desc"), n.get("hint")) if w)
             out.append((words, n.get("class", "").endswith("EditText"), ((x1 + x2) // 2, (y1 + y2) // 2), n.get("enabled") == "true"))
     except ET.ParseError:
-        pass
+        if said != trouble:
+            print("    the screen can't be read:", said.strip()[:200], flush=True)
+        trouble = said
     return out
 
 
@@ -113,9 +119,11 @@ def login():
 
 
 def receive():
+    picture("home-page")
     press(r"^Receive", 20)
     time.sleep(5)
-    check("Receive opens", not find(r"^Offers$", 1), seen())
+    check("Receive opens", find(r"^Receive points", 5), seen())
+    picture("receive-page")
 
 
 def rules():

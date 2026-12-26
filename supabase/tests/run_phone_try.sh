@@ -19,4 +19,4 @@ start_storage ac_try
 for f in supabase/migrations/02[3-9]_*.sql supabase/migrations/03*.sql; do sql -U postgres -1 -f "$f" > /dev/null; done
 node supabase/tests/gateway.mjs $GATE_PORT > /dev/null & GATE=$!
 wait_for curl -fsS "http://127.0.0.1:$GATE_PORT/auth/v1/health"
-python3 supabase/tests/phone_try.py "$@"
+python3 -u supabase/tests/phone_try.py "$@"
