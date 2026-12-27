@@ -26,7 +26,7 @@ page links to them. If another file gives a different order, this one wins.
 | [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app on the phones, and pausing the old project (from 1 January 2027), are left |
 | [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | **The website is on Cloudflare since 27 December 2026,** on its free address. An own address and the email account are yours, if you want them |
-| [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | **The website's part is live since 26 December 2026,** and a test APK of 0.19.0 is built. The members' APK with the club's own key, and trying it on real phones, are left |
+| [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | **The website's part is live since 26 December 2026,** and a test APK of 0.19.0 is built. The members' APK (0.19.1 or newer) with the club's own key, and trying it on real phones, are left |
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Live since 26 December 2026** |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
 | [14. Chat screens](#stage-14-chat-screens) | 13 | **Built and tested,** not on a real phone |
