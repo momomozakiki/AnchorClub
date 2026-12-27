@@ -1,6 +1,7 @@
 # Chat's own bottom menu, and members who write to each other (stage 24)
 
-Built on 27 December 2026: app 0.20.0, and database step 033. **Not live.** It waits for the owner's word: [Putting it live](#putting-it-live).
+Built on 27 December 2026: app 0.20.0, and database step 033. **The database and the website are live since 28 December 2026.** Phones show it with the next app,
+which is built when the owner asks: [Putting it live](#putting-it-live).
 The owner asked for a bottom menu for chat like the ones of WhatsApp and Telegram, and said "Yes, all members" to members writing to each other. That replaces D1
 of [chat.md](chat.md).
 
@@ -46,7 +47,11 @@ A single chat opens without a bottom menu. Back on Members, Settings and Report 
 
 ## Putting it live
 
-Each step waits for the owner's yes.
+The owner said "Put it live" on 28 December 2026. Steps 1 to 3 were done that day, step 4 is left.
+
+**The backup** is inside the live project, in the closed schema `backup_2026_12_28_before_033`: every table as it was before 033, and the logins, without the words of
+unread messages (`chat_waiting`), which the club promises not to keep. It holds members' details, so remove it when nobody needs it any more:
+`drop schema backup_2026_12_28_before_033 cascade;`
 
 | # | Step | The check | The way back |
 |---|---|---|---|

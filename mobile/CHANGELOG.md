@@ -3,7 +3,7 @@
 Changes to the AnchorClub phone app. Newest first.
 
 ## [0.20.0+22] - 2026-12-27
-Not built yet: the APK is made when the owner asks for one. Members write to each other only after database step 033 (`docs/chat-menu.md`).
+Not built yet: the APK is made when the owner asks for one. Database step 033, which it needs for members who write to each other, is live since 28 December 2026 (`docs/chat-menu.md`).
 
 ### Added
 - Chat has its own bottom menu: Chat, Members, Settings, Report, and Home at the far right, which brings the normal menu back.
