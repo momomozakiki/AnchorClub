@@ -496,7 +496,7 @@ void main() {
       expect(find.byKey(const Key('record')), findsNothing);
       expect(find.byKey(const Key('send-message')), findsOneWidget);
       await back(tester);
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       await tapKey(tester, 'chat-files');
       expect(find.text('Voice message'), findsOneWidget);
     });
@@ -518,7 +518,7 @@ void main() {
       unawaited(amy.files.report('r1', again.id));
       await real(tester);
       await move(tester);
-      await tapKey(tester, 'reports');
+      await tapKey(tester, 'bar-report');
       await tapKey(tester, 'report-r1');
       expect(find.text('Voice message'), findsWidgets);
       await tester.tap(find.byKey(const Key('report-file')));

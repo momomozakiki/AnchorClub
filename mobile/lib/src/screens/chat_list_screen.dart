@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../app_scope.dart';
 import '../chat/chat_hub.dart';
 import '../chat/chat_store.dart';
 import '../chat/chat_sync.dart';
@@ -9,10 +8,9 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_form_screen.dart';
 import 'chat_parts.dart';
-import 'chat_report_screen.dart';
 import 'chat_rules_screen.dart';
 import 'chat_screen.dart';
-import 'chat_settings_screen.dart';
+import 'chat_settings_screen.dart' show PhoneRow, dropPhone;
 
 /// The Chat tab: the member's groups, newest first.
 class ChatListScreen extends StatelessWidget {
@@ -21,22 +19,7 @@ class ChatListScreen extends StatelessWidget {
   void _open(BuildContext context, Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
   @override
-  Widget build(BuildContext context) {
-    final hub = AppScope.chatOf(context);
-    return ListenableBuilder(
-      listenable: hub,
-      builder: (context, _) {
-        if (hub.problem != null) {
-          return TabList(children: [const TabTitle('Chat'), NoticeCard(hub.problem!, icon: Icons.warning_amber, action: 'Try again', onAction: hub.start)]);
-        }
-        final s = hub.sync;
-        if (s == null) return const Center(child: CircularProgressIndicator());
-        if (hub.locked) return ChatLocked(hub);
-        if (!hub.understood || hub.lost) return ChatNotice(hub);
-        return _list(context, hub, s);
-      },
-    );
-  }
+  Widget build(BuildContext context) => ChatTab(title: 'Chat', builder: (context, hub) => _list(context, hub, hub.sync!));
 
   Widget _list(BuildContext context, ChatHub hub, ChatSync s) {
     final groups = hub.groups;
@@ -68,18 +51,13 @@ class ChatListScreen extends StatelessWidget {
   Widget _top(BuildContext context, ChatHub hub, ChatSync s) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           const Expanded(child: TabTitle('Chat')),
-          IconButton(
-              key: const Key('chat-settings'),
-              tooltip: 'Chat settings',
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: () => _open(context, const ChatSettingsScreen())),
         ]),
         if (s.state == ChatState.shut) const NoticeCard('Chat isn\'t open to you right now. You can still read what is on this phone.', textKey: Key('chat-shut'), icon: Icons.pause_circle_outline),
         if (s.state == ChatState.loggedOut)
           const NoticeCard('This phone was logged out of chat. Log out of the app under Me, then log in again.', textKey: Key('chat-out'), icon: Icons.phonelink_erase_outlined),
         if (s.state == ChatState.twoPhones) _twoPhones(context, s),
         for (final p in hub.newPhones)
-          NoticeCard('A new phone was added to your chat: ${p['name']}. If it isn\'t yours, log it out in Chat settings and change your password.',
+          NoticeCard('A new phone was added to your chat: ${p['name']}. If it isn\'t yours, log it out under Settings and change your password.',
               textKey: const Key('new-phone'), icon: Icons.phonelink_ring_outlined, action: 'OK', onAction: hub.phonesSeen),
         if (s.problem != null) NoticeCard(s.problem!, textKey: const Key('chat-problem'), icon: Icons.sd_card_alert_outlined),
         if (s.offline && s.problem == null)
@@ -137,15 +115,6 @@ class ChatListScreen extends StatelessWidget {
                 icon: const Icon(Icons.group_add_outlined),
                 label: const Text('Open a group'),
                 onPressed: () => _open(context, const ChatFormScreen())),
-          ),
-        if (hub.rights.moderate)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: OutlinedButton.icon(
-                key: const Key('reports'),
-                icon: Badge(isLabelVisible: hub.reports > 0, label: Text('${hub.reports}'), backgroundColor: AppColors.red, child: const Icon(Icons.flag_outlined)),
-                label: const Text('Reports'),
-                onPressed: () => _open(context, const ChatReportsScreen())),
           ),
       ]);
 

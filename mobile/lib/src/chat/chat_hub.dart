@@ -89,6 +89,9 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   bool get mentionOn => _more('mention');
   bool get pinOn => _more('pin');
   int get reports => (care['reports'] as num?)?.toInt() ?? 0;
+
+  /// The server sends the number of open reports only to who may handle them.
+  bool get handlesReports => care['reports'] != null;
   List<Map<String, dynamic>> get blocked => ((care['blocked'] as List?) ?? const []).cast<Map<String, dynamic>>();
   bool isBlocked(String? id) => id != null && blocked.any((b) => b['id'] == id);
 

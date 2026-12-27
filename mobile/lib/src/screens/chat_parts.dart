@@ -124,6 +124,31 @@ class ChatGuard extends StatelessWidget {
   }
 }
 
+/// The same for a tab of chat, which has no page of its own: first what stands in the way of the chats, then the tab.
+class ChatTab extends StatelessWidget {
+  const ChatTab({super.key, required this.title, required this.builder});
+
+  final String title;
+  final Widget Function(BuildContext context, ChatHub hub) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = AppScope.chatOf(context);
+    return ListenableBuilder(
+      listenable: hub,
+      builder: (context, _) {
+        if (hub.problem != null) {
+          return TabList(children: [TabTitle(title), NoticeCard(hub.problem!, icon: Icons.warning_amber, action: 'Try again', onAction: hub.start)]);
+        }
+        if (hub.sync == null) return const Center(child: CircularProgressIndicator());
+        if (hub.locked) return ChatLocked(hub);
+        if (!hub.understood || hub.lost) return ChatNotice(hub);
+        return builder(context, hub);
+      },
+    );
+  }
+}
+
 class ChatLocked extends StatefulWidget {
   const ChatLocked(this.hub, {super.key});
 
@@ -242,7 +267,7 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
   }
   if (what == 'block' || what == 'unblock') {
     if (what == 'block' &&
-        !await askFirst(context, title: 'Block ${p.name}?', text: 'You no longer see their messages, on any of your phones. They aren\'t told. You can unblock them in Chat settings.', yes: 'Block')) {
+        !await askFirst(context, title: 'Block ${p.name}?', text: 'You no longer see their messages, on any of your phones. They aren\'t told. You can unblock them in chat, under Settings.', yes: 'Block')) {
       return;
     }
     if (context.mounted) await tell(context, hub.sync!.act('chat_block', {'person': id, 'hide': what == 'block'}), done: what == 'block' ? 'Blocked.' : 'Unblocked.');

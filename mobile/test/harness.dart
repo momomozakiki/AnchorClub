@@ -127,6 +127,8 @@ Future<void> start(WidgetTester tester, PointsApi api,
 
 /// Scrolls to it when needed, then taps it.
 Future<void> tapKey(WidgetTester tester, String key) async {
+  // The bar doesn't listen for a moment after it changed.
+  if (key.startsWith('bar-')) await tester.pump(const Duration(milliseconds: 300));
   final target = find.byKey(Key(key));
   if (target.evaluate().isEmpty) await tester.scrollUntilVisible(target, 200, scrollable: find.byType(Scrollable).first);
   if (target.hitTestable().evaluate().isEmpty) await tester.ensureVisible(target);

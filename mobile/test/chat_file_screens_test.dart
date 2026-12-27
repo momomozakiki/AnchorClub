@@ -215,7 +215,7 @@ void main() {
     await move(tester);
     expect(hub.store!.myFiles.single.uses, hasLength(2));
     await back(tester);
-    await tapKey(tester, 'chat-settings');
+    await tapKey(tester, 'bar-chatSettings');
     await tapKey(tester, 'chat-files');
     expect(find.textContaining('1 file, 1 KB.'), findsOneWidget);
     expect(find.textContaining(RegExp('In (Garden, Tea circle|Tea circle, Garden)')), findsOneWidget);
@@ -361,7 +361,7 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     await back(tester);
-    await tapKey(tester, 'chat-settings');
+    await tapKey(tester, 'bar-chatSettings');
     await tapKey(tester, 'chat-files');
     await fits('my files');
     handle.dispose();

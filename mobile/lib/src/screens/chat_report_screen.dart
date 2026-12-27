@@ -141,47 +141,50 @@ mixin _Ask<T extends StatefulWidget> on State<T> {
       : ListView(padding: const EdgeInsets.all(16), children: [NoticeCard(problem!, icon: Icons.cloud_off_outlined, action: 'Try again', onAction: ask)]);
 }
 
-/// Staff: the open reports they may handle, the oldest first.
-class ChatReportsScreen extends StatefulWidget {
-  const ChatReportsScreen({super.key});
+/// The Report tab of chat, for staff: the open reports they may handle, the oldest first.
+class ChatReportsTab extends StatefulWidget {
+  const ChatReportsTab({super.key});
 
   @override
-  State<ChatReportsScreen> createState() => _ChatReportsScreenState();
+  State<ChatReportsTab> createState() => _ChatReportsTabState();
 }
 
-class _ChatReportsScreenState extends State<ChatReportsScreen> with _Ask {
+class _ChatReportsTabState extends State<ChatReportsTab> with _Ask {
   @override
   (String, Map<String, dynamic>) get question => ('chat_reports_list', const {});
 
   @override
-  Widget build(BuildContext context) => ChatGuard(
-        builder: (context, hub) => Scaffold(
-          appBar: AppBar(title: const Text('Reports')),
-          body: answer == null
-              ? waiting()
-              : ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-                  if ((answer!['reports'] as List).isEmpty)
-                    const SoftCard(child: Text('No open reports.', textAlign: TextAlign.center))
-                  else
-                    SoftCard.list(
-                      child: Column(
-                        children: withLines([
-                          for (final r in (answer!['reports'] as List).cast<Map<String, dynamic>>())
-                            MenuRow(
-                                key: Key('report-${r['id']}'),
-                                icon: Icons.flag_outlined,
-                                title: reportReasons[r['reason']] ?? 'Report',
-                                subtitle: '${r['shown']} in ${r['chat']}, ${chatWhen(r['at'] as int)}${r['late'] == true ? '. Open for more than 14 days' : ''}',
-                                onTap: () async {
-                                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatReportScreen(r['id'] as String)));
-                                  if (mounted) await ask();
-                                }),
-                        ]),
-                      ),
-                    ),
-                  const Text('Closed reports, the log and all groups are on the website, under Chat.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppColors.mute)),
-                ]),
-        ),
+  Widget build(BuildContext context) => ChatTab(
+        title: 'Reports',
+        builder: (context, hub) => TabList(children: [
+          const TabTitle('Reports'),
+          if (answer == null)
+            problem == null
+                ? const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+                : NoticeCard(problem!, icon: Icons.cloud_off_outlined, action: 'Try again', onAction: ask)
+          else ...[
+            if ((answer!['reports'] as List).isEmpty)
+              const SoftCard(child: Text('No open reports.', textAlign: TextAlign.center))
+            else
+              SoftCard.list(
+                child: Column(
+                  children: withLines([
+                    for (final r in (answer!['reports'] as List).cast<Map<String, dynamic>>())
+                      MenuRow(
+                          key: Key('report-${r['id']}'),
+                          icon: Icons.flag_outlined,
+                          title: reportReasons[r['reason']] ?? 'Report',
+                          subtitle: '${r['shown']} in ${r['chat']}, ${chatWhen(r['at'] as int)}${r['late'] == true ? '. Open for more than 14 days' : ''}',
+                          onTap: () async {
+                            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatReportScreen(r['id'] as String)));
+                            if (mounted) await ask();
+                          }),
+                  ]),
+                ),
+              ),
+            const Text('Closed reports, the log and all groups are on the website, under Chat.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppColors.mute)),
+          ],
+        ]),
       );
 }
 

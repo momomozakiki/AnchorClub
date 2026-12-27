@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,7 +14,9 @@ import '../widgets.dart';
 import 'admin_screen.dart';
 import 'business_screen.dart';
 import 'chat_list_screen.dart';
+import 'chat_report_screen.dart';
 import 'chat_screen.dart';
+import 'chat_settings_screen.dart';
 import 'card_design_screen.dart';
 import 'companies_screen.dart';
 import 'confirm_screen.dart';
@@ -35,7 +39,7 @@ import 'top_up_screen.dart';
 import 'two_step_screen.dart';
 import 'update_screen.dart';
 
-/// The app after login: five tabs over the bottom bar. Only the chosen tab exists, so the camera
+/// The app after login: tabs over the bottom bar. In chat the bar is chat's own, until Home (docs/chat-menu.md). Only the chosen tab exists, so the camera
 /// is on only while Scan is chosen. Steps nobody should leave halfway by accident (codes, PIN,
 /// confirming) open above all this, without the bar.
 class ShellScreen extends StatefulWidget {
@@ -77,6 +81,9 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   ChatHub? _listened;
   BarItem _tab = BarItem.home;
 
+  /// Runs for a moment after the bar changed: the second tap of a double tap on Home would land on Me.
+  Timer? _newBar;
+
   /// Only kept while the member still has to replace it.
   String? _temporary;
 
@@ -113,6 +120,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   @override
   void dispose() {
     widget.routes.unsubscribe(this);
+    _newBar?.cancel();
     _data?.dispose();
     _listened?.removeListener(_openTapped);
     super.dispose();
@@ -135,7 +143,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
       _chat!.start();
     } else {
       _chat!.stop();
-      if (_tab == BarItem.chat) _show(BarItem.home);
+      if (_tab.ofChat) _show(BarItem.home);
     }
   }
 
@@ -149,7 +157,23 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   /// Without an answer from the server: when there are chats on this phone to read.
   bool get _showsChat => _chat != null && (_data!.access?.hasChat ?? _chat!.sync != null);
 
-  void _show(BarItem tab) => setState(() => _tab = tab);
+  void _show(BarItem tab) => setState(() {
+        if (tab.ofChat != _tab.ofChat) {
+          _newBar?.cancel();
+          _newBar = Timer(const Duration(milliseconds: 300), () {});
+        }
+        _tab = tab;
+      });
+
+  /// Chat's own bar. What the club or the role takes away goes from it, also without a connection: the phone remembers it.
+  List<BarItem> get _chatBar => BarItem.inChat(members: false, report: _chat?.handlesReports ?? false);
+
+  /// The tab that shows: somebody who stands on a tab of chat that has just gone sees their chats.
+  BarItem get _shown => !_tab.ofChat || _chatBar.contains(_tab) ? _tab : BarItem.chat;
+
+  void _tapped(BarItem item) {
+    if (_newBar?.isActive != true) _show(item);
+  }
 
   void _showOffers({required bool codes}) {
     _codes = codes;
@@ -260,7 +284,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     return PopScope(
       canPop: _tab == BarItem.home,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _show(BarItem.home);
+        // From another tab of chat to the chats, and from there Home.
+        if (!didPop) _show(_shown.ofChat && _shown != BarItem.chat ? BarItem.chat : BarItem.home);
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.dark,
@@ -270,7 +295,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             listenable: Listenable.merge([data, _chat]),
             builder: (context, _) => LoadView(
               // Chats are on the phone, so they open without a connection too.
-              ready: _tab == BarItem.chat && _showsChat || data.access != null && data.profileAsked,
+              ready: _tab.ofChat && _showsChat || data.access != null && data.profileAsked,
               problem: data.problem,
               onRetry: data.refresh,
               extra: TextButton(onPressed: widget.signOut, child: const Text('Log out')),
@@ -278,7 +303,13 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
               builder: (_) => SafeArea(
                 top: _tab != BarItem.scan,
                 bottom: false,
-                child: _tab == BarItem.chat ? const ChatListScreen() : _body(data, data.access!),
+                child: switch (_shown) {
+                  BarItem.chat => const ChatListScreen(),
+                  BarItem.chatSettings => const ChatSettingsTab(),
+                  // Asks again when the number of open reports changes.
+                  BarItem.report => ChatReportsTab(key: ValueKey(_chat?.reports)),
+                  _ => _body(data, data.access!),
+                },
               ),
             ),
           ),
@@ -287,11 +318,12 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             builder: (context, _) {
               final noOffers = data.access?.hasOffers == false && !data.showsRewards;
               return BottomBar(
-                current: _tab,
+                items: !_showsChat ? BarItem.plain : _tab.ofChat ? _chatBar : BarItem.withChat,
+                current: _shown,
                 historyForOffers: noOffers,
-                chat: _showsChat,
                 unread: _chat?.unread ?? 0,
-                onTap: (item) => noOffers && item == BarItem.offers ? _history() : _show(item),
+                reports: _chat?.reports ?? 0,
+                onTap: (item) => noOffers && item == BarItem.offers ? _history() : _tapped(item),
               );
             },
           ),
@@ -322,7 +354,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onTopUp: _showsChat ? () => _show(BarItem.topUp) : null,
           ),
         // Drawn above, because it needs no answer from the server.
-        BarItem.chat => const SizedBox(),
+        BarItem.chat || BarItem.members || BarItem.chatSettings || BarItem.report => const SizedBox(),
         BarItem.offers when data.showsRewards && !(_codes && a.hasOffers) => RewardsScreen(
             title: _offersTitle(a, 'Use points'), keys: _swapKeys, pinSet: a.pinSet, onSetPin: () => _pin(a)),
         BarItem.offers when a.offersBlocked != null => BlockedTab('My offers', a.offersBlocked!),
