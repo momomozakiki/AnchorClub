@@ -1,0 +1,71 @@
+# The owner's two scripts on a real Windows computer: make_key.ps1 makes a key, build_apk.ps1 builds the app and signs it with that key.
+# The key is a throwaway one and goes with the computer. Nothing is kept or published. Uses no secrets, accepts no Android licence.
+name: Windows scripts
+
+on:
+  push:
+    branches: [claude/project-thread-oi4hmw]
+    paths: ['.github/workflows/windows-scripts.yml', 'mobile/scripts/**', 'mobile/android/**', 'mobile/.fvmrc']
+
+permissions: {}
+
+concurrency:
+  group: windows-scripts
+  cancel-in-progress: true
+
+jobs:
+  run:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The tools where the scripts look for them
+        run: |
+          $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+          $version = (Get-Content mobile\.fvmrc -Raw | ConvertFrom-Json).flutter
+          $base = 'https://storage.googleapis.com/flutter_infra_release/releases'
+          $list = Invoke-RestMethod "$base/releases_windows.json"
+          $release = @($list.releases | Where-Object { $_.version -eq $version -and $_.channel -eq 'stable' -and $_.dart_sdk_arch -eq 'x64' })[0]
+          Invoke-WebRequest "$base/$($release.archive)" -OutFile "$env:RUNNER_TEMP\flutter.zip" -UseBasicParsing
+          if ((Get-FileHash "$env:RUNNER_TEMP\flutter.zip" -Algorithm SHA256).Hash -ne $release.sha256) { throw 'Not the file on Google''s list.' }
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\fvm\versions", "$env:USERPROFILE\develop\anchorclub-android" | Out-Null
+          tar -xf "$env:RUNNER_TEMP\flutter.zip" -C "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE -ne 0) { throw 'tar' }
+          Move-Item "$env:RUNNER_TEMP\flutter" "$env:USERPROFILE\fvm\versions\$version"
+          New-Item -ItemType Junction -Path "$env:USERPROFILE\develop\anchorclub-android\jdk-17" -Target $env:JAVA_HOME_17_X64 | Out-Null
+          New-Item -ItemType Junction -Path "$env:USERPROFILE\develop\anchorclub-android\sdk" -Target $env:ANDROID_HOME | Out-Null
+          Get-ChildItem "$env:ANDROID_HOME\licenses" | Get-FileHash | ForEach-Object { "$($_.Hash) $(Split-Path -Leaf $_.Path)" } | Set-Content "$env:RUNNER_TEMP\licences"
+          & "$env:USERPROFILE\fvm\versions\$version\bin\flutter.bat" --disable-analytics
+          & "$env:USERPROFILE\fvm\versions\$version\bin\flutter.bat" --version
+      - name: Make the key, exactly as in docs/first-member-app.md
+        working-directory: mobile
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make_key.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'make_key.ps1 failed' }
+          if ((Get-ChildItem "$env:USERPROFILE\develop\anchorclub-key").Name -join ',' -ne 'anchorclub.jks,key.properties') { throw 'Not the two files' }
+          icacls "$env:USERPROFILE\develop\anchorclub-key"
+      - name: A second time it must refuse
+        working-directory: mobile
+        run: |
+          $before = (Get-FileHash "$env:USERPROFILE\develop\anchorclub-key\anchorclub.jks").Hash
+          cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make_key.ps1 > nul 2>&1"
+          if ($LASTEXITCODE -eq 0) { throw 'It ran again' }
+          if ((Get-FileHash "$env:USERPROFILE\develop\anchorclub-key\anchorclub.jks").Hash -ne $before) { throw 'The key changed' }
+          Write-Host 'Refused, and the key is the same.'; exit 0
+      - name: Build the app
+        working-directory: mobile
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_apk.ps1 | Tee-Object "$env:RUNNER_TEMP\out"
+          if ($LASTEXITCODE -ne 0) { throw 'build_apk.ps1 failed' }
+          if (-not (Select-String -Path "$env:RUNNER_TEMP\out" -Pattern 'certificate DN: CN=AnchorClub' -Quiet)) { throw 'Not signed with the new key' }
+          Get-ChildItem dist
+          $now = Get-ChildItem "$env:ANDROID_HOME\licenses" | Get-FileHash | ForEach-Object { "$($_.Hash) $(Split-Path -Leaf $_.Path)" }
+          if (Compare-Object $now (Get-Content "$env:RUNNER_TEMP\licences")) { throw 'A licence was added' }
+          Write-Host 'No licence was added'; exit 0

@@ -1,0 +1,144 @@
+# The phone app on a made-up phone, used as a member would: log in, chat, voice, a call, a photo, the app closed right after Send.
+# The same code as the test APK, but built for a throwaway project inside this run. Never touches the live project, uses no secrets,
+# accepts no Android licence, and leaves nothing but its pictures (supabase/tests/run_phone_try.sh).
+name: Try the app
+
+on:
+  push:
+    branches: [claude/project-thread-oi4hmw]
+    paths: ['.github/workflows/try-app.yml', 'supabase/tests/phone_try.py', 'supabase/tests/run_phone_try.sh', 'mobile/lib/**', 'mobile/android/**', 'mobile/pubspec.lock']
+
+permissions: {}
+
+concurrency:
+  group: try-app
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: ${{ runner.temp }}/apk
+          key: try-apk-${{ hashFiles('mobile/lib/**', 'mobile/assets/**', 'mobile/android/**', 'mobile/pubspec.lock', 'mobile/.fvmrc') }}
+      - name: Flutter from Google, the version in .fvmrc, checked against Google's list
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          version=$(jq -re .flutter mobile/.fvmrc)
+          base=https://storage.googleapis.com/flutter_infra_release/releases
+          curl -fsS "$base/releases_linux.json" -o "$RUNNER_TEMP/list.json"
+          read -r archive sha < <(jq -re --arg v "$version" '[.releases[] | select(.version == $v and .channel == "stable" and .dart_sdk_arch == "x64")][0] | "\(.archive) \(.sha256)"' "$RUNNER_TEMP/list.json")
+          curl -fsS "$base/$archive" -o "$RUNNER_TEMP/flutter.tar.xz"
+          echo "$sha  $RUNNER_TEMP/flutter.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP" && rm "$RUNNER_TEMP/flutter.tar.xz"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+      - name: Build it for the throwaway project, and once more with Flutter's older way of drawing
+        if: steps.built.outputs.cache-hit != 'true'
+        working-directory: mobile
+        run: |
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) > "$RUNNER_TEMP/licences"
+          flutter --disable-analytics > /dev/null && flutter pub get --enforce-lockfile
+          mkdir "$RUNNER_TEMP/apk"
+          build() {
+            flutter build apk --release --target-platform android-x64 --dart-define=SUPABASE_URL=http://10.0.2.2:53019 "--dart-define=SUPABASE_KEY=$(../supabase/tests/run_phone_try.sh key)"
+            cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/apk/$1.apk"
+          }
+          build as-it-is
+          # The made-up phone's own graphics can crash on the newer way (Impeller). Only for this try; the real app keeps it.
+          sed -i '0,/<\/activity>/s|</activity>|</activity><meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />|' android/app/src/main/AndroidManifest.xml
+          grep -c EnableImpeller android/app/src/main/AndroidManifest.xml
+          build older-drawing
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) | diff "$RUNNER_TEMP/licences" -
+          echo "No licence was added"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: try-apk
+          path: ${{ runner.temp }}/apk/
+          retention-days: 1
+
+  try:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Flutter's newer way of drawing crashes the made-up phone itself (its own RenderThread), not the app. On Android 10 everything up to
+        # the photo passed with it too, on 26 December 2026.
+        include:
+          - { android: 35, apk: older-drawing }
+          - { android: 29, apk: older-drawing }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: try-apk
+          path: apk
+      - name: A made-up phone, with only the licences the runner has
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) > "$RUNNER_TEMP/licences"
+          image="system-images;android-${{ matrix.android }};google_apis;x86_64"
+          bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$bin/sdkmanager" --install platform-tools emulator "$image" < /dev/null | tail -3
+          (cd "$ANDROID_HOME/licenses" && sha256sum -- *) | diff "$RUNNER_TEMP/licences" -
+          echo "No licence was added"
+          mkdir -p "$HOME/avd" && export ANDROID_AVD_HOME="$HOME/avd" && echo "ANDROID_AVD_HOME=$HOME/avd" >> "$GITHUB_ENV"
+          echo no | "$bin/avdmanager" create avd -n phone -k "$image" --device pixel_5
+      - name: Use it
+        run: |
+          command -v psql > /dev/null || { echo "psql is missing"; exit 1; }
+          emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -memory 3072 -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'tail -8 "$RUNNER_TEMP/emulator.log"; sudo dmesg | grep -iE "killed|oom|segfault" | tail -3 || true' EXIT
+          timeout 300 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
+          supabase/tests/run_phone_try.sh "apk/${{ matrix.apk }}.apk" "seen/${{ matrix.android }}-${{ matrix.apk }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seen-${{ matrix.android }}-${{ matrix.apk }}
+          path: seen/
+          retention-days: 7
+
+  # Apart from the try, so nothing from the app's packages ever runs with the right to write.
+  hand-over:
+    needs: try
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: seen-*
+          path: seen
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf seen.tgz seen
+          base64 -w0 seen.tgz | jq -Rs '{content: ., encoding: "base64"}' > body.json
+          echo "PICTURES $(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input body.json -q .sha)"
