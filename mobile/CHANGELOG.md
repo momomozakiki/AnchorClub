@@ -2,7 +2,8 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
-## [Unreleased]
+## [0.19.1+21] - 2026-12-27
+The first version meant for members, once it is built with the club's own key (`docs/first-member-app.md`). Not built yet.
 
 ### Fixed
 - Chat: the damaged file is closed before the app puts the chats back from their copy. Nothing was lost by it, but it stayed open unseen until the app closed.
