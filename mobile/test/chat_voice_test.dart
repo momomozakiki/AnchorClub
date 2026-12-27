@@ -496,7 +496,7 @@ void main() {
       expect(find.byKey(const Key('record')), findsNothing);
       expect(find.byKey(const Key('send-message')), findsOneWidget);
       await back(tester);
-      await tapKey(tester, 'bar-chatSettings');
+      await tapKey(tester, 'chat-menu');
       await tapKey(tester, 'chat-files');
       expect(find.text('Voice message'), findsOneWidget);
     });

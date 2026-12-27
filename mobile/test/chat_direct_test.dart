@@ -57,6 +57,7 @@ void main() {
 
   testWidgets('a member writes to the club: told who reads it before it opens; one chat for good', (tester) async {
     await open(tester);
+    await tapKey(tester, 'chat-menu');
     await tapKey(tester, 'write-club');
     expect(find.textContaining(clubReads), findsOneWidget);
     await tapKey(tester, 'yes');
@@ -72,7 +73,12 @@ void main() {
     expect(find.text('Gallen'), findsOneWidget);
     await back(tester);
     await back(tester);
-    expect(find.byKey(const Key('write-club')), findsNothing);
+    // Once more from the three dots: the same chat, without a question.
+    await tapKey(tester, 'chat-menu');
+    await tapKey(tester, 'write-club');
+    expect(find.byKey(const Key('yes')), findsNothing);
+    expect(find.text('When do you open?'), findsOneWidget);
+    await back(tester);
     expect(find.text('The club'), findsOneWidget);
     expect(find.byKey(const Key('write-one')), findsNothing);
     // Turned off: it can be read, and says why nobody can write.
@@ -86,7 +92,6 @@ void main() {
 
   testWidgets('staff write to one person, from the list or from a name; nobody runs that chat', (tester) async {
     await open(tester, staff: true);
-    expect(find.byKey(const Key('write-club')), findsNothing);
     await tapKey(tester, 'write-one');
     expect(find.byType(Checkbox), findsNothing);
     await tapKey(tester, 'pick-amy');
@@ -137,6 +142,7 @@ void main() {
     }
 
     await fits('list');
+    await tapKey(tester, 'chat-menu');
     await tapKey(tester, 'write-club');
     await fits('before');
     await tapKey(tester, 'yes');

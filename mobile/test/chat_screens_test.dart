@@ -309,6 +309,39 @@ void main() {
     });
   });
 
+  group('the three dots', () {
+    Finder item(String key) => find.byKey(Key(key));
+    List<String> there() => [for (final k in ['open-group', 'write-club', 'read-all', 'chat-files']) if (item(k).evaluate().isNotEmpty) k];
+
+    testWidgets('each role finds its own things; Read all reads every chat, and tells the server', (tester) async {
+      server
+        ..talk = true
+        ..group('g', 'Tea circle', ['gallen', 'amy'])
+        ..group('h', 'Garden', ['gallen', 'amy']);
+      await open(tester);
+      say('gallen', 'One');
+      say('gallen', 'Two', g: 'h');
+      await news(tester);
+      expect(hub.unread, 2);
+      await tapKey(tester, 'chat-menu');
+      expect(there(), ['write-club', 'read-all', 'chat-files']);
+      await tapKey(tester, 'read-all');
+      await news(tester);
+      expect(hub.unread, 0);
+      expect([for (final g in server.chats.values) g.people['amy']!.read], [server.chats['g']!.last, server.chats['h']!.last]);
+      await tapKey(tester, 'chat-menu');
+      await tapKey(tester, 'read-all');
+      expect(item('read-all'), findsOneWidget, reason: 'nothing to read: it can\'t be tapped');
+    });
+
+    testWidgets('staff open groups there, and have no chat with the club', (tester) async {
+      server.talk = true;
+      await open(tester, staff: true);
+      await tapKey(tester, 'chat-menu');
+      expect(there(), ['open-group', 'read-all', 'chat-files']);
+    });
+  });
+
   group('first time', () {
     testWidgets('the notice comes once, and says more on a second phone', (tester) async {
       server.answer('amy', 'chat_phone_add', {'phone': 'old', 'phone_name': 'Android phone'});
@@ -317,7 +350,7 @@ void main() {
       expect(find.text(chatNever), findsOneWidget);
       expect(find.text(chatSecondPhone), findsOneWidget);
       await tapKey(tester, 'chat-understand');
-      expect(find.text('No groups yet'), findsOneWidget);
+      expect(find.text('No chats yet'), findsOneWidget);
       await tapKey(tester, 'bar-home');
       await tapKey(tester, 'bar-chat');
       expect(find.text(chatNotice), findsNothing);
@@ -349,7 +382,7 @@ void main() {
       await tapKey(tester, 'phone-out-a');
       await tapKey(tester, 'yes');
       expect(find.textContaining('two phones at most'), findsNothing);
-      expect(find.text('No groups yet'), findsOneWidget);
+      expect(find.text('No chats yet'), findsOneWidget);
     });
 
     testWidgets('trouble with the phone is said in plain words, with a way to try again', (tester) async {
@@ -630,6 +663,7 @@ void main() {
         server.person('w$i', 'Wood $i', element: 'wood');
       }
       await open(tester, staff: true);
+      await tapKey(tester, 'chat-menu');
       await tapKey(tester, 'open-group');
       await tapKey(tester, 'group-save');
       expect(find.textContaining('Give the group a name'), findsOneWidget);
@@ -700,6 +734,7 @@ void main() {
         server.person('f$i', 'Fire ${'$i'.padLeft(2, '0')}', element: 'fire');
       }
       await open(tester, staff: true);
+      await tapKey(tester, 'chat-menu');
       await tapKey(tester, 'open-group');
       await tapKey(tester, 'element-fire');
       expect(find.textContaining('49 chosen'), findsOneWidget);
@@ -1160,6 +1195,8 @@ void main() {
     }
 
     await fits('list');
+    await tapKey(tester, 'chat-menu');
+    await fits('three dots');
     await tapKey(tester, 'open-group');
     await fits('open a group');
     await back(tester);

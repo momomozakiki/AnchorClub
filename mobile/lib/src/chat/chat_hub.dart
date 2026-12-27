@@ -83,6 +83,9 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   /// The club chat and one to one are on (database step 030), and whether I may write to one person.
   bool get talkOn => (care['talk'] as Map?)?['on'] == true;
   bool get mayWriteToOne => (care['talk'] as Map?)?['may'] == true;
+  /// Members have a chat with the club; staff answer it.
+  bool get mayWriteToClub => talkOn && !rights.staff;
+
   /// Editing, names with @ and the pinned message (database step 031), each with its own switch.
   bool _more(String k) => (care['more'] as Map?)?[k] == true;
   bool get editOn => _more('edit');

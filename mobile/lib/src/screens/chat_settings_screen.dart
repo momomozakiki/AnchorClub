@@ -5,7 +5,6 @@ import '../chat/chat_words.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'chat_file_screens.dart';
 import 'chat_parts.dart';
 
 /// The Settings tab of chat: the notice, the lock, and the member's phones.
@@ -42,15 +41,6 @@ class ChatSettingsTab extends StatelessWidget {
                   subtitle: Text(hub.alerts.blocked ? alertsBlocked : alertsAbout, style: const TextStyle(fontSize: 12)),
                   onChanged: (on) => tell(context, hub.alerts.set(on)),
                 ),
-              ),
-            if (hub.filesOn || hub.store!.myFiles.isNotEmpty)
-              SoftCard.list(
-                child: MenuRow(
-                    key: const Key('chat-files'),
-                    icon: Icons.folder_outlined,
-                    title: 'My files',
-                    subtitle: 'Photos and documents on this phone',
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ChatMyFilesScreen()))),
               ),
             CardHeading('Phones', action: Text('${s.phones.isEmpty ? 1 : s.phones.length} of 2', style: const TextStyle(color: AppColors.mute))),
             SoftCard.list(

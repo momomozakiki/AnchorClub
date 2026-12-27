@@ -300,6 +300,15 @@ class ChatSync extends ChangeNotifier {
     _go();
   }
 
+  /// Marks every chat as read, as if each had been opened.
+  void readAll() {
+    for (final g in store.groups.where((g) => g.isIn && g.unread > 0)) {
+      store.read(g.id);
+    }
+    _tell();
+    _go();
+  }
+
   /// New words for a message of mine. [id] stays the same while the member tries again, so a lost answer doesn't make two edits.
   Future<String?> edit(String message, String body, {required String id, required String salt}) => act('chat_change', {'id': id, 'message': message, 'body': body, 'salt': salt});
 

@@ -57,6 +57,16 @@ Future<void> openTalk(BuildContext context, ChatHub hub, String function, Map<St
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(r.id!)));
 }
 
+/// The member's chat with the club. The first time it says who reads it, before it opens.
+Future<void> writeToClub(BuildContext context, ChatHub hub) async {
+  final mine = hub.groups.where((g) => g.sort == 'club' && g.withId == hub.me && g.isIn).firstOrNull;
+  if (mine != null) {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(mine.id)));
+  } else if (await askFirst(context, title: 'Write to the club?', text: '$clubReads The other members can\'t.', yes: 'Open the chat', red: false) && context.mounted) {
+    await openTalk(context, hub, 'chat_club', const {});
+  }
+}
+
 /// A person's coin, or a plain dot for staff without an element.
 class PersonCoin extends StatelessWidget {
   const PersonCoin(this.person, {super.key, this.size = 40});

@@ -6,13 +6,14 @@ import '../chat/chat_sync.dart';
 import '../chat/chat_words.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'chat_file_screens.dart';
 import 'chat_form_screen.dart';
 import 'chat_parts.dart';
 import 'chat_rules_screen.dart';
 import 'chat_screen.dart';
 import 'chat_settings_screen.dart' show PhoneRow, dropPhone;
 
-/// The Chat tab: the member's groups, newest first.
+/// The Chat tab: the member's chats, newest first.
 class ChatListScreen extends StatelessWidget {
   const ChatListScreen({super.key});
 
@@ -35,7 +36,7 @@ class ChatListScreen extends StatelessWidget {
           child: Column(children: [
             const IconDot(Icons.chat_bubble_outline, size: 56),
             const SizedBox(height: 10),
-            const Text('No groups yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const Text('No chats yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
             Text(
                 hub.rights.openGroups
@@ -51,6 +52,7 @@ class ChatListScreen extends StatelessWidget {
   Widget _top(BuildContext context, ChatHub hub, ChatSync s) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           const Expanded(child: TabTitle('Chat')),
+          _menu(context, hub),
         ]),
         if (s.state == ChatState.shut) const NoticeCard('Chat isn\'t open to you right now. You can still read what is on this phone.', textKey: Key('chat-shut'), icon: Icons.pause_circle_outline),
         if (s.state == ChatState.loggedOut)
@@ -88,35 +90,41 @@ class ChatListScreen extends StatelessWidget {
         if (hub.rules != null && s.state == ChatState.open)
           NoticeCard('Before you write, read the chat rules.',
               textKey: const Key('chat-rules'), icon: Icons.menu_book_outlined, action: 'Read them', onAction: () => _open(context, const ChatRulesScreen())),
-        if (hub.talkOn && !hub.rights.staff && !hub.groups.any((g) => g.sort == 'club' && g.isIn))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: OutlinedButton.icon(
-                key: const Key('write-club'),
-                icon: const Icon(Icons.support_agent),
-                label: const Text('Write to the club'),
-                onPressed: () async {
-                  if (await askFirst(context, title: 'Write to the club?', text: '$clubReads The other members can\'t.', yes: 'Open the chat', red: false) && context.mounted) {
-                    await openTalk(context, hub, 'chat_club', const {});
-                  }
-                }),
-          ),
         if (hub.mayWriteToOne)
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
             child: OutlinedButton.icon(
                 key: const Key('write-one'), icon: const Icon(Icons.chat_outlined), label: const Text('Write to one person'), onPressed: () => _open(context, const ChatOneScreen())),
           ),
-        if (hub.rights.openGroups)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: OutlinedButton.icon(
-                key: const Key('open-group'),
-                icon: const Icon(Icons.group_add_outlined),
-                label: const Text('Open a group'),
-                onPressed: () => _open(context, const ChatFormScreen())),
-          ),
       ]);
+
+  /// The three dots: what a member does now and then, so that the page itself holds only chats.
+  Widget _menu(BuildContext context, ChatHub hub) {
+    PopupMenuItem<VoidCallback> item(String key, IconData icon, String text, VoidCallback? run) => PopupMenuItem(
+          key: Key(key),
+          value: run,
+          enabled: run != null,
+          child: Row(children: [
+            Icon(icon, size: 22, color: run == null ? AppColors.mute : AppColors.blue),
+            const SizedBox(width: 14),
+            Flexible(child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+          ]),
+        );
+    return PopupMenuButton<VoidCallback>(
+      key: const Key('chat-menu'),
+      tooltip: 'More',
+      icon: const Icon(Icons.more_vert),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      onSelected: (run) => run(),
+      itemBuilder: (_) => [
+        if (hub.rights.openGroups) item('open-group', Icons.group_add_outlined, 'New group', () => _open(context, const ChatFormScreen())),
+        if (hub.mayWriteToClub) item('write-club', Icons.support_agent, 'Write to the club', () => writeToClub(context, hub)),
+        item('read-all', Icons.done_all, 'Read all', hub.unread == 0 ? null : hub.sync!.readAll),
+        if (hub.filesOn || hub.store!.myFiles.isNotEmpty) item('chat-files', Icons.folder_outlined, 'My files', () => _open(context, const ChatMyFilesScreen())),
+      ],
+    );
+  }
 
   Widget _twoPhones(BuildContext context, ChatSync s) => SoftCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
