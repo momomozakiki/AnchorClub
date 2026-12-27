@@ -272,7 +272,7 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
     context,
     p.name,
     [
-      if (other && hub.mayWriteToOne && group?.sort != 'direct') (key: 'direct', icon: Icons.chat_outlined, label: 'Write to them one to one'),
+      if (other && hub.mayWriteTo(p) && group?.sort != 'direct') (key: 'direct', icon: Icons.chat_outlined, label: 'Write to them one to one'),
       if (runs && inGroup && id != hub.me) ...[
         if (p.staff && group.owner != id) (key: 'owner', icon: Icons.manage_accounts_outlined, label: 'Let them run this group'),
         (key: 'remove', icon: Icons.person_remove_outlined, label: 'Remove from this group'),

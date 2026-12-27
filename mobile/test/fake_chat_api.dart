@@ -181,12 +181,13 @@ class FakeChatServer {
         }
         return no('not_found', 'This message can\'t be deleted for everyone any more.');
       case 'chat_people_find':
+        if (!_staff(me) && !members) return no('denied', 'You can\'t see the members right now.');
         final w = (a['words'] as String?)?.toLowerCase();
         return {
           'ok': true,
           'people': [
             for (final p in people.values)
-              if (p['id'] != me && (w == null || '${p['name']} ${p['registered']}'.toLowerCase().contains(w) || '${p['card']}' == w) && (a['element'] == null || p['element'] == a['element'])) {...p, 'chat': !away.contains(p['id'])}
+              if (p['id'] != me && (_staff(me) || talk || p['staff'] != true) && (w == null || '${p['name']} ${p['registered']}'.toLowerCase().contains(w) || '${p['card']}' == w) && (a['element'] == null || p['element'] == a['element'])) {...p, 'chat': !away.contains(p['id'])}
           ]
         };
       case 'chat_open':
@@ -265,13 +266,17 @@ class FakeChatServer {
       'blocked': [for (final b in blocks[me] ?? const <String>{}) {'id': b, 'name': people[b]!['name']}],
       'files': files.care(me),
       'more': {'edit': more, 'mention': more, 'pin': more},
-      'talk': {'on': talk, 'may': talk && people[me]!['staff'] == true, 'wipe': [...?wipes[me]]},
+      'talk': {'on': talk, 'members': members, 'may': talk && _staff(me) || members && (talk || !_staff(me)), 'wipe': [...?wipes[me]]},
       'reports': people[me]!['staff'] == true ? reports.where((r) => r['closed'] == null).length : null,
     };
   }
 
   /// The club chat and one to one (database step 030), and the chats that go from somebody's phones.
   bool talk = false;
+
+  /// Members write to each other (step 033).
+  bool members = false;
+  bool _staff(String who) => people[who]!['staff'] == true;
 
   /// People who never opened chat: nothing can reach them (step 033).
   final away = <String>{};
@@ -290,9 +295,9 @@ class FakeChatServer {
   }
 
   Map<String, dynamic> _talk(String me, String fn, Map<String, dynamic> a) {
-    if (!talk) return no('off', 'Writing to the club is turned off right now.');
-    if (halt(me) != null) return halt(me)!;
     final club = fn == 'chat_club', who = club ? me : a['person'] as String;
+    if (!(club || _staff(me) || _staff(who) ? talk : members)) return no('off', 'Writing to the club is turned off right now.');
+    if (halt(me) != null) return halt(me)!;
     if (away.contains(who)) return no('not_on_chat', '${people[who]!['name']} isn\'t on chat right now.');
     final old = chats.values.where((g) => club ? g.sort == 'club' && g.withId == me : g.sort == 'direct' && {g.withId, g.openedBy}.containsAll({me, who})).firstOrNull;
     if (old != null) return {'ok': true, 'id': old.id};
@@ -391,7 +396,7 @@ class FakeChatServer {
       list.add({
         'id': g.id, 'stay': p.stay, 'state': p.how ?? (g.closed ? 'closed' : 'open'), 'last': last, 'read': p.read, 'from': from,
         'missing': p.how == null && from < g.dropped, 'gone': h?['gone'] ?? g.goneNo, 'undo': p.how == 'left' ? now + 86400000 : null, //
-        if (p.how == null && open && h?['rev'] != g.rev) 'info': {if (talk || !g.isGroup) ...{'sort': g.sort, 'with': g.withId}, if (more) 'pin': g.pin, 'name': g.sort == 'group' ? g.name : g.sort == 'club' && g.withId == me ? 'The club' : people[g.withId == me ? g.openedBy : g.withId]!['name'], 'colour': g.colour, 'who': g.who, 'owner': g.owner, 'rev': g.rev, 'people': [for (final m in g.inside) people[m]]},
+        if (p.how == null && open && h?['rev'] != g.rev) 'info': {if (talk || members || !g.isGroup) ...{'sort': g.sort, 'with': g.withId}, if (more) 'pin': g.pin, 'name': g.sort == 'group' ? g.name : g.sort == 'club' && g.withId == me ? 'The club' : people[g.withId == me ? g.openedBy : g.withId]!['name'], 'colour': g.colour, 'who': g.who, 'owner': g.owner, 'rev': g.rev, 'people': [for (final m in g.inside) people[m]]},
       });
       if (open && p.how == null) events.addAll(g.waiting.entries.where((w) => w.key > from).map((w) => w.value));
       gone.addAll([for (final x in g.gone.entries) if (x.value.no > (h?['gone'] as int? ?? g.goneNo) && g.facts[x.key]!.no <= last) {'chat': g.id, 'id': x.key, 'gone': x.value.no, 'by': x.value.by}]);
@@ -455,6 +460,9 @@ class FakeChatApi implements ChatApi {
   /// Called before each call. It may throw: 'before' the server has it, or 'after' (the answer is lost).
   void Function(String when, String fn)? trouble;
 
+  /// Answers wait for it.
+  Completer<void>? slow;
+
   @override
   Future<Map<String, dynamic>> call(String function, [Map<String, dynamic> args = const {}]) async {
     _count(function);
@@ -463,6 +471,7 @@ class FakeChatApi implements ChatApi {
     trouble?.call('before', function);
     final r = server.answer(me, function, jsonDecode(jsonEncode(args)) as Map<String, dynamic>);
     trouble?.call('after', function);
+    await slow?.future;
     return jsonDecode(jsonEncode(r)) as Map<String, dynamic>;
   }
 

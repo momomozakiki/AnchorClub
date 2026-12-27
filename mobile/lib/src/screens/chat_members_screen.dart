@@ -53,7 +53,7 @@ class ChatMembersTab extends StatelessWidget {
       );
 }
 
-String _notOnChat(String name) => '$name hasn\'t opened chat yet, so a message can\'t reach them.';
+String _notOnChat(String name) => '$name isn\'t on chat yet, so a message can\'t reach them.';
 String _blocked(String name) => 'You blocked $name. Unblock them under Settings first.';
 
 /// Goes to the chat with one person. Without one, to an empty page: they are told only when the first message goes out.
@@ -105,7 +105,7 @@ class _ChatFirstScreenState extends State<ChatFirstScreen> {
         final p = widget.person, e = ClubElement.parse(p.element);
         final whyNot = hub.halt ??
             (hub.sync!.state == ChatState.shut ? 'Chat isn\'t open to you right now.' : null) ??
-            (hub.mayWriteToOne ? null : 'Writing to one person is turned off right now.') ??
+            (hub.mayWriteTo(p) ? null : 'Writing to one person is turned off right now.') ??
             (hub.isBlocked(p.id) ? _blocked(p.name) : null);
         return Scaffold(
           appBar: AppBar(title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis)),

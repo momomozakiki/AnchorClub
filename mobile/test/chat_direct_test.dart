@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -130,6 +131,68 @@ void main() {
     expect(server.chats.values.where((g) => g.sort == 'direct'), hasLength(1));
   });
 
+  testWidgets('a member sees the members, and writes to one of them; staff aren\'t in that chat', (tester) async {
+    server.members = true;
+    for (final who in ['bob', 'gallen']) {
+      server.answer(who, 'chat_phone_add', {'phone': '$who-phone', 'phone_name': 'P'});
+    }
+    await open(tester);
+    await tapKey(tester, 'bar-members');
+    for (final k in ['pick-club', 'pick-bob', 'pick-gallen']) {
+      expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+    }
+    expect(find.byKey(const Key('pick-amy')), findsNothing, reason: 'not herself');
+    await tapKey(tester, 'pick-bob');
+    expect(find.text('Registered name: Robert Lee'), findsOneWidget);
+    expect(find.text('Only the two of you read this chat.'), findsOneWidget);
+    await write(tester, 'Lunch?');
+    final g = server.chats.values.singleWhere((g) => g.sort == 'direct');
+    expect(g.inside, ['amy', 'bob']);
+    expect(g.waiting.values.where((w) => w['body'] == 'Lunch?'), hasLength(1));
+    await back(tester);
+    await tapKey(tester, 'pick-club');
+    await tapKey(tester, 'yes');
+    await write(tester, 'When do you open?');
+    await back(tester);
+    await tapKey(tester, 'pick-gallen');
+    await write(tester, 'A question for you');
+    await back(tester);
+    // From a name in a group: the chat they have.
+    await tapKey(tester, 'bar-chat');
+    await tapKey(tester, 'group-g');
+    await tapKey(tester, 'group-info');
+    await tapKey(tester, 'person-bob');
+    await tapKey(tester, 'do-direct');
+    expect(find.text('Lunch?'), findsOneWidget);
+    // Turned off: this chat stops, the one with staff goes on, and the menu has no Members.
+    server.members = false;
+    await hub.sync!.sync();
+    await tester.pumpAndSettle();
+    expect(find.text('Writing to another member is turned off right now.'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await back(tester);
+    }
+    expect(find.byKey(const Key('bar-members')), findsNothing);
+    final byStaff = server.chats.values.singleWhere((g) => g.sort == 'direct' && g.inside.contains('gallen'));
+    await tapKey(tester, 'group-${byStaff.id}');
+    expect(find.byKey(const Key('cant-write')), findsNothing);
+    await back(tester);
+    // The other way round: the switch for staff and the club off, members go on.
+    server
+      ..members = true
+      ..talk = false;
+    await hub.sync!.sync();
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'group-${byStaff.id}');
+    expect(find.byKey(const Key('cant-write')), findsOneWidget);
+    await back(tester);
+    await tapKey(tester, 'group-${g.id}');
+    expect(find.byKey(const Key('cant-write')), findsNothing);
+    await back(tester);
+    await tapKey(tester, 'bar-members');
+    expect([find.byKey(const Key('pick-club')).evaluate().length, find.byKey(const Key('pick-gallen')).evaluate().length, find.byKey(const Key('pick-bob')).evaluate().length], [0, 0, 1]);
+  });
+
   testWidgets('leaving one to one ends it, and says so', (tester) async {
     await open(tester, staff: true);
     await tapKey(tester, 'bar-members');
@@ -167,8 +230,13 @@ void main() {
     await tapKey(tester, 'pick-amy');
     await tester.enterText(find.byKey(const Key('message')), 'On my way out');
     await tester.pump();
+    api.slow = Completer();
     await tester.tap(find.byKey(const Key('send-message')));
-    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await back(tester);
+    expect(find.byType(ChatFirstScreen), findsNothing);
+    api.slow!.complete();
+    api.slow = null;
     await tester.pumpAndSettle();
     expect(find.byType(ChatScreen), findsNothing);
     expect(server.chats.values.where((g) => g.sort == 'direct' && g.waiting.values.any((w) => w['body'] == 'On my way out')), hasLength(1));
@@ -183,7 +251,7 @@ void main() {
     expect(find.text('Not on chat yet'), findsOneWidget);
     expect(find.text('Blocked'), findsOneWidget);
     await tapKey(tester, 'pick-bob');
-    expect(find.textContaining('Bobby hasn\'t opened chat yet'), findsOneWidget);
+    expect(find.textContaining('Bobby isn\'t on chat yet'), findsOneWidget);
     await tapKey(tester, 'pick-amy');
     expect(find.byType(ChatFirstScreen), findsNothing);
     await tester.enterText(find.byKey(const Key('people-words')), 'far');

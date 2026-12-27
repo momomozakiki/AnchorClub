@@ -53,8 +53,11 @@ extension ChatWords on ChatHub {
         'over' => 'This ${g.isGroup ? 'group' : 'chat'} is gone. What is on this phone stays.',
         'closed' => g.isGroup ? 'This group is closed.' : 'This chat is closed.',
         _ when halt != null => halt,
-        _ when !g.isGroup && !talkOn => 'Writing to one person or to the club is turned off right now.',
+        _ when !g.isGroup && !talkOn && (g.sort == 'club' || _withStaff(g)) => 'Writing to one person or to the club is turned off right now.',
+        _ when g.sort == 'direct' && !membersOn && !_withStaff(g) => 'Writing to another member is turned off right now.',
         _ when g.who == 'staff' && !rights.staff => 'Only staff can write here.',
         _ => null,
       };
+
+  bool _withStaff(ChatGroup g) => rights.staff || store!.people(g.id).any((p) => p.staff);
 }
