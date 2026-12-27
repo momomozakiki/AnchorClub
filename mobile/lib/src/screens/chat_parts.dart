@@ -10,6 +10,7 @@ import '../element.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'chat_members_screen.dart';
 import 'chat_screen.dart';
 
 /// Pieces that more than one chat screen uses.
@@ -81,9 +82,37 @@ class PersonCoin extends StatelessWidget {
   }
 }
 
+/// The box for a message.
+class MessageField extends StatelessWidget {
+  const MessageField({super.key, required this.controller, this.focusNode, this.onChanged, this.enabled = true});
+
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        key: const Key('message'),
+        controller: controller,
+        focusNode: focusNode,
+        enabled: enabled,
+        minLines: 1,
+        maxLines: 5,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(
+          hintText: 'Message',
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: AppColors.line)),
+        ),
+        onChanged: onChanged,
+      );
+}
+
 /// A person in a list: coin, the name they show, Staff mark, and what stands on the right.
 class PersonRow extends StatelessWidget {
-  const PersonRow(this.person, {super.key, this.you = false, this.note, this.right, this.onTap});
+  const PersonRow(this.person, {super.key, this.you = false, this.note, this.right, this.onTap, this.faded = false});
 
   final ChatPerson person;
   final bool you;
@@ -91,18 +120,21 @@ class PersonRow extends StatelessWidget {
   final Widget? right;
   final VoidCallback? onTap;
 
+  /// Somebody who can't be reached.
+  final bool faded;
+
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 60),
           child: Row(children: [
-            PersonCoin(person),
+            Opacity(opacity: faded ? .45 : 1, child: PersonCoin(person)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  Text('${person.name}${you ? ' (you)' : ''}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  Text('${person.name}${you ? ' (you)' : ''}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: faded ? AppColors.mute : null)),
                   if (person.staff) const Tag('Staff'),
                 ]),
                 Text(note ?? 'Earth Card ID No. ${formatMemberNo(person.card)}', style: const TextStyle(fontSize: 12, color: AppColors.mute)),
@@ -270,7 +302,7 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
     ),
   );
   if (what == null || !context.mounted) return;
-  if (what == 'direct') return openTalk(context, hub, 'chat_direct', {'person': id});
+  if (what == 'direct') return talkTo(context, hub, p);
   if (what == 'stop') {
     await stopPerson(context, hub, id, p.name);
     return;

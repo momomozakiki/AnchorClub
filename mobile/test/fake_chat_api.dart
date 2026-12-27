@@ -186,7 +186,7 @@ class FakeChatServer {
           'ok': true,
           'people': [
             for (final p in people.values)
-              if (p['id'] != me && (w == null || '${p['name']} ${p['registered']}'.toLowerCase().contains(w) || '${p['card']}' == w) && (a['element'] == null || p['element'] == a['element'])) p
+              if (p['id'] != me && (w == null || '${p['name']} ${p['registered']}'.toLowerCase().contains(w) || '${p['card']}' == w) && (a['element'] == null || p['element'] == a['element'])) {...p, 'chat': !away.contains(p['id'])}
           ]
         };
       case 'chat_open':
@@ -272,6 +272,9 @@ class FakeChatServer {
 
   /// The club chat and one to one (database step 030), and the chats that go from somebody's phones.
   bool talk = false;
+
+  /// People who never opened chat: nothing can reach them (step 033).
+  final away = <String>{};
   final wipes = <String, Set<String>>{};
 
   void notStaff(String who) {
@@ -290,6 +293,7 @@ class FakeChatServer {
     if (!talk) return no('off', 'Writing to the club is turned off right now.');
     if (halt(me) != null) return halt(me)!;
     final club = fn == 'chat_club', who = club ? me : a['person'] as String;
+    if (away.contains(who)) return no('not_on_chat', '${people[who]!['name']} isn\'t on chat right now.');
     final old = chats.values.where((g) => club ? g.sort == 'club' && g.withId == me : g.sort == 'direct' && {g.withId, g.openedBy}.containsAll({me, who})).firstOrNull;
     if (old != null) return {'ok': true, 'id': old.id};
     final staff = [for (final p in people.values) if (p['staff'] == true && p['id'] != me) p['id'] as String];

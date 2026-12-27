@@ -39,9 +39,10 @@ class ChatListScreen extends StatelessWidget {
             const Text('No chats yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
             Text(
-                hub.rights.openGroups
-                    ? 'Open a group, or wait for another admin to add you to one.'
-                    : 'An admin adds you to groups. When they do, the group shows up here.',
+                [
+                  if (hub.mayWriteToOne) 'Tap Members to write to somebody.' else if (hub.mayWriteToClub) 'Tap the three dots to write to the club.',
+                  hub.rights.openGroups ? 'Open a group with the three dots.' : 'An admin adds you to groups.',
+                ].join(' '),
                 textAlign: TextAlign.center),
           ]),
         );
@@ -90,12 +91,6 @@ class ChatListScreen extends StatelessWidget {
         if (hub.rules != null && s.state == ChatState.open)
           NoticeCard('Before you write, read the chat rules.',
               textKey: const Key('chat-rules'), icon: Icons.menu_book_outlined, action: 'Read them', onAction: () => _open(context, const ChatRulesScreen())),
-        if (hub.mayWriteToOne)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: OutlinedButton.icon(
-                key: const Key('write-one'), icon: const Icon(Icons.chat_outlined), label: const Text('Write to one person'), onPressed: () => _open(context, const ChatOneScreen())),
-          ),
       ]);
 
   /// The three dots: what a member does now and then, so that the page itself holds only chats.

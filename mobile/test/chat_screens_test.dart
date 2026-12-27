@@ -243,6 +243,12 @@ void main() {
       expect(bar(tester).items, BarItem.withChat);
     });
 
+    testWidgets('Members stands there for whoever may write to one person', (tester) async {
+      server.talk = true;
+      await open(tester, staff: true);
+      expect([for (final i in bar(tester).items) i.label], ['Chat', 'Members', 'Settings', 'Report', 'Home']);
+    });
+
     testWidgets('a member has no Report', (tester) async {
       await open(tester);
       expect(bar(tester).items, isNot(contains(BarItem.report)));

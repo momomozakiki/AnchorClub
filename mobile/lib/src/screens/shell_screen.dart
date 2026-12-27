@@ -14,6 +14,7 @@ import '../widgets.dart';
 import 'admin_screen.dart';
 import 'business_screen.dart';
 import 'chat_list_screen.dart';
+import 'chat_members_screen.dart';
 import 'chat_report_screen.dart';
 import 'chat_screen.dart';
 import 'chat_settings_screen.dart';
@@ -166,7 +167,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
       });
 
   /// Chat's own bar. What the club or the role takes away goes from it, also without a connection: the phone remembers it.
-  List<BarItem> get _chatBar => BarItem.inChat(members: false, report: _chat?.handlesReports ?? false);
+  List<BarItem> get _chatBar => BarItem.inChat(members: _chat?.mayWriteToOne ?? false, report: _chat?.handlesReports ?? false);
 
   /// The tab that shows: somebody who stands on a tab of chat that has just gone sees their chats.
   BarItem get _shown => !_tab.ofChat || _chatBar.contains(_tab) ? _tab : BarItem.chat;
@@ -305,6 +306,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
                 bottom: false,
                 child: switch (_shown) {
                   BarItem.chat => const ChatListScreen(),
+                  BarItem.members => const ChatMembersTab(),
                   BarItem.chatSettings => const ChatSettingsTab(),
                   // Asks again when the number of open reports changes.
                   BarItem.report => ChatReportsTab(key: ValueKey(_chat?.reports)),

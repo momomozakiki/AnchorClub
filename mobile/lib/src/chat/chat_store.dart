@@ -990,12 +990,12 @@ class ChatStoreLocked implements Exception {
 }
 
 class ChatPerson {
-  ChatPerson({required this.id, required this.name, this.registered, this.card, this.element, this.staff = false, this.former = false});
+  ChatPerson({required this.id, required this.name, this.registered, this.card, this.element, this.staff = false, this.former = false, this.onChat = true});
   ChatPerson._(Row r) : this(id: r['id'], name: r['name'], registered: r['registered'], card: r['card'], element: r['element'], staff: r['staff'] == 1, former: r['former'] == 1);
 
   /// From chat_people_find.
   ChatPerson.fromJson(Map<String, dynamic> j)
-      : this(id: j['id'], name: j['name'], registered: j['registered'], card: (j['card'] as num?)?.toInt(), element: j['element'], staff: j['staff'] == true);
+      : this(id: j['id'], name: j['name'], registered: j['registered'], card: (j['card'] as num?)?.toInt(), element: j['element'], staff: j['staff'] == true, onChat: j['chat'] != false);
 
   /// [name] is the one they chose to show. [registered] is the one the club knows (D15).
   final String id, name;
@@ -1003,6 +1003,9 @@ class ChatPerson {
   final int? card;
   final String? element;
   final bool staff, former;
+
+  /// Has a phone with chat, so that a message can reach them. Only the server knows it; one from before step 033 doesn't say.
+  final bool onChat;
 }
 
 class ChatGroup {
