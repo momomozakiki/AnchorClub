@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { emailLink } from '../src/domain/emailLink'
 import { movedLink } from '../src/domain/moved'
 
@@ -27,4 +28,17 @@ describe('the old address after a move', () => {
     expect(movedLink('anchorclub.example', old)).toBeNull()
   })
   test('a login in the address stays behind', () => expect(movedLink('https://anchorclub.example', { ...old, hash: '#access_token=secret&type=signup' })).toBe('https://anchorclub.example/'))
+})
+
+describe('the move to the Cloudflare address', () => {
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+  const to = /VITE_MOVED_TO: \$\{\{ vars\.MOVED_TO \|\| '([^']+)' \}\}/.exec(read('.github/workflows/deploy.yml'))?.[1]
+  test('the old address leads to it, and it never leads to itself', () => {
+    expect(movedLink(to, { origin: 'https://momomozakiki.github.io', hash: '#news' })).toBe('https://anchorclub.kbsim2004.workers.dev/#news')
+    expect(movedLink(to, { origin: 'https://anchorclub.kbsim2004.workers.dev', hash: '#news' })).toBeNull()
+  })
+  test('only the old address is built with it', () => {
+    for (const path of ['.env.production', '.env.example', 'wrangler.jsonc', 'package.json', 'vite.config.ts']) expect(read(path)).not.toContain('MOVED_TO')
+  })
+  test('the phone app opens the same address', () => expect(read('mobile/lib/src/app_version.dart')).toContain(`'SITE_URL', defaultValue: '${to}'`))
 })

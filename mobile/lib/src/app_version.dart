@@ -9,7 +9,7 @@ const appBuild = 20;
 /// The kind of phone, as the database names it (step 026).
 String get platformName => defaultTargetPlatform == TargetPlatform.iOS ? 'iphone' : 'android';
 
-const _builtWith = String.fromEnvironment('SITE_URL', defaultValue: 'https://momomozakiki.github.io/AnchorClub/');
+const _builtWith = String.fromEnvironment('SITE_URL', defaultValue: 'https://anchorclub.kbsim2004.workers.dev/');
 
 /// What the club says about the app: whether there is a newer one, and where the website is.
 class AppNews {

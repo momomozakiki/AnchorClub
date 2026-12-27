@@ -1,4 +1,5 @@
-# Free hosting on GitHub Pages. Repo -> Settings -> Pages -> Source: "GitHub Actions".
+# The website's old address on GitHub Pages. Since the move to Cloudflare it only sends visitors on to the new address.
+# Repo -> Settings -> Pages -> Source: "GitHub Actions".
 # Site settings live in .env.production (public values only, never secret keys).
 name: Deploy to GitHub Pages
 
@@ -27,11 +28,11 @@ jobs:
           cache: npm
       - run: npm ci
       # Settings come from .env.production (public values only).
-      # MOVED_TO: only after the move to an own address (docs/own-address.md). Then every page here points to the new one.
-      # Repo -> Settings -> Secrets and variables -> Actions -> Variables. Without it nothing changes.
+      # Every page here points to the address below (docs/cloudflare-hosting.md, part C). Only this workflow sets it, so Cloudflare's own build is never touched.
+      # MOVED_TO wins over it, for an own address later (docs/own-address.md): Repo -> Settings -> Secrets and variables -> Actions -> Variables.
       - run: npm run build
         env:
-          VITE_MOVED_TO: ${{ vars.MOVED_TO }}
+          VITE_MOVED_TO: ${{ vars.MOVED_TO || 'https://anchorclub.kbsim2004.workers.dev/' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

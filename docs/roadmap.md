@@ -25,7 +25,7 @@ page links to them. If another file gives a different order, this one wins.
 | [7. Safety fixes](#stage-7-safety-fixes) | 2 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [8. Two-step login for admins](#stage-8-two-step-login-for-admins) | 7 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [9. Database in Singapore](#stage-9-database-in-singapore) | - | Mostly done. The new app on the phones, and pausing the old project (from 1 January 2027), are left |
-| [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | **Everything that code can do is built.** Cloudflare follows `main`, as a test address. Buying the address and the email account are yours |
+| [10. Own web address, new website host, email](#stage-10-own-web-address-new-website-host-email) | 9 | **The website is on Cloudflare since 27 December 2026,** on its free address. An own address and the email account are yours, if you want them |
 | [11. First member version on Android](#stage-11-first-member-version-on-android) | 7 to 10, privacy notice | **Built.** The APK, and trying it on real phones, are left |
 | [12. Chat on the server](#stage-12-chat-on-the-server) | 9 | **Live since 26 December 2026** |
 | [13. Chat's store on the phone](#stage-13-chats-store-on-the-phone) | 12 | **Built and tested,** not on a real phone |
@@ -71,7 +71,8 @@ Nothing here stops the building. Newest first.
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
 | Try one password reset on the website | 1 |
 | From 1 January 2027: look whether the old Ireland project was quiet for a week, then pause it ([how](singapore-move.md#pausing-the-old-project)) | 9 |
-| Decide in whose name the web address is, buy it, and make an email sender account ([every step](own-address.md#what-you-do)) | 10 |
+| Log in once at https://anchorclub.kbsim2004.workers.dev and look at Clients and News, then set the Site URL in Supabase and share the new address ([how](cloudflare-hosting.md#c-switch-over-done-on-27-december-2026-with-the-free-address)) | 10 |
+| Only if the club wants an own address after all: decide in whose name, buy it, and make an email sender account ([every step](own-address.md#what-you-do)) | 10 |
 | The items in [Things with waiting time](#things-with-waiting-time) | 10, 11, 22, 23 |
 
 ## Asked for or promised, but missing today
@@ -153,16 +154,15 @@ Found by reading the documents against the code on 26 December 2026. The feature
 
 #### Stage 10: Own web address, new website host, email
 - **Goal:** weak point 5 is closed. **In it:** 24 to 26, 61. **First:** 9, and who owns the accounts (item 1).
-- **Done on 26 December 2026:** Cloudflare is connected and follows `main`, with the security headers and a check before each publish. Every merge
-  publishes to GitHub Pages (the live address) and to https://anchorclub.kbsim2004.workers.dev (a test address). Steps: [cloudflare-hosting.md](cloudflare-hosting.md).
-- **Can be done earlier:** part B of the guide, the tests on that address. **Careful:** it uses the real
-  database, so anything saved there is really saved. Part C, the switch-over, waits for this stage.
+- **Done on 26 December 2026:** Cloudflare is connected and follows `main`, with the security headers and a check before each publish. Steps: [cloudflare-hosting.md](cloudflare-hosting.md).
+- **Moved on 27 December 2026,** on the owner's yes: https://anchorclub.kbsim2004.workers.dev is the website's address. Every merge publishes there, and the
+  old GitHub address sends visitors on to it. [The way back](cloudflare-hosting.md#d-go-back).
 - **Built** on `claude/stage-10-address-email`: the page for the old address, confirming an email, and every step: [own-address.md](own-address.md).
   CAPTCHA (26) is left out: it would lock the phone app out.
-- **You:** buy or name the domain; do part B; say yes to the switch-over. All steps in order: [own-address.md](own-address.md#what-you-do).
+- **You:** part B, the Supabase Site URL, and sharing the new address. An own domain only if you want one: [own-address.md](own-address.md#what-you-do).
 - **Before you buy the domain:** check that its nameservers (the setting that says who runs the address) can be moved to
   Cloudflare. The prepared setup needs that. If they can't, the guide names another Cloudflare product that works.
-- **Proof:** the site and its headers show on the new address; a real confirmation email arrives.
+- **Proof:** the site and its headers show on the new address, and the old one leads there. With an own address: a real confirmation email arrives.
 - **Why here:** the app download and the privacy page need a lasting address.
 
 #### Stage 11: First member version on Android
@@ -459,7 +459,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 58 | Calls, stories, public join links, bots | `other-apps.md:24`, `chat.md:33` | decided | - | Not planned |
 | 59 | Points inside a chat | `other-apps.md:24` | open | 2 | Not planned until a lawyer says yes |
 | 60 | Words kept on the server | `checks.md:103` | dropped | - | Not planned |
-| 61 | Move the website off GitHub Pages. Its rules don't allow running an online business or handling passwords, and our site has a login | new; `README.md:13,64-69`; [cloudflare-hosting.md](cloudflare-hosting.md) | connected as a test address | 24 | 10 |
+| 61 | Move the website off GitHub Pages. Its rules don't allow running an online business or handling passwords, and our site has a login | new; `README.md:13,64-69`; [cloudflare-hosting.md](cloudflare-hosting.md) | moved on 27 December 2026 | 24 | 10 |
 | 62 | Paid database plan with automatic backups. The free plan has none and pauses after a quiet week | new; `README.md:182` | open; a backup of your own is built and [was put back in a test](first-member-app.md#a-backup-of-your-own) | 23, you (US$25 a month) | 11 |
 | 63 | The WhatsApp alert for a new sign-up is off: the Formspree id is empty | new; `.env.production`, `src/data/notify.ts:11`, `README.md:5,15` | open | you | 1 |
 | 64 | Each Super Admin sets a points PIN | `topups.md:79` | open | 8 | 1 |
