@@ -20,6 +20,8 @@ In Windows PowerShell. The tools are those of the earlier builds (`mobile/README
    Without it no phone can take an update any more, and whoever has it can make an app that passes for ours.
 4. `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_apk.ps1`. It must show `CN=AnchorClub`. A yellow line "signed with the Android debug key"
    means that it didn't find the key: don't give that file to members.
+   The fingerprint of our key (not secret; `apksigner verify --print-certs` shows it) must be the same for every version, or phones refuse the update:
+   `fe82f055dbd8b45fef24e05d5f051f87250f7070e24fb42c6f12f4bb4ad82b30`
 5. The app is `dist\anchorclub-android.apk`. The script prints its SHA-256 for the website.
 
 ## What staff do for each new version
@@ -66,7 +68,9 @@ password, all 52 tables have the same rows, every balance is the sum of its move
   Receive, the camera page. With Flutter's older way of drawing, because the newer one crashes the made-up phone's own graphics.
   The app as it is passed on Android 10 up to the photo.
 
-**Not tested:** a real phone, a real camera and microphone, points between two phones, and an install over an older version with chats in it.
+**On the owner's own phone, 27 December 2026:** 0.19.1 installed after the test app was removed, and login worked.
+
+**Not tested:** a real camera and microphone, points between two phones, and an install over an older version with chats in it.
 
 ## The way back
 `supabase/undo/026_phone_app.sql`. The app then says nothing about new versions, and the website page says that there is no app.
