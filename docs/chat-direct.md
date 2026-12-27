@@ -5,7 +5,7 @@ Built on 26 December 2026 on `claude/stage-20-club-chat`, on top of stage 19: da
 ## What members get
 - **Write to the club.** Chat shows this button. The app first says: "Everybody on the club's staff can read this chat and answer in it."
   Then it opens. A member has one such chat, for good. It works like a group: photos, documents, voice, reports, alerts.
-- Members can't write to each other one to one (the owner's choice D1). They can get a message from staff and answer it.
+- Members couldn't write to each other one to one at first (D1). Since step 033 they can: [chat-menu.md](chat-menu.md). The buttons named here moved there too.
 
 ## What staff get
 - **Every club chat** shows in their list with the member's name and the tag "Club chat". Each staff member answers under their own name.

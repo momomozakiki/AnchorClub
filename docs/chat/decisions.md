@@ -21,6 +21,8 @@ All on 25 December 2026, Malaysia time. A later line wins over an earlier one. D
 | after 21:38 | Chat shows the display name each member chose. A tap on the person also shows the registered name | D15. It replaces the suggestion to show only the registered name |
 | after 21:38 | Yes to: phone app first and no calls; 30 and 14 days waiting and 12 months of facts; a copy of a reported message | D9 to D13 |
 | after 21:38 | An APK file first, Google Play after. The database moves to a new project in Singapore before members get the app | [../roadmap.md](../roadmap.md) |
+| 27 December, 23:05 | Chat gets its own bottom menu: Chat, Members, Settings, Report, Home at the far right. Three dots like WhatsApp instead of the buttons on top | [../chat-menu.md](../chat-menu.md). D14's bar stays outside chat |
+| 27 December, 23:14 | "Yes, all members": members write to each other | It replaces the first part of 10:39 (D1). Database step 033 |
 
 ## Ideas that were tried and dropped
 

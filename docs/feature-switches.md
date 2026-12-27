@@ -21,6 +21,7 @@ Every switch starts **on** (the owner, 26 December 2026: "Default turn on all th
 | **Photos and documents** (step 028) | Nobody can send a photo or document, or change a group's picture | Files that are on their way still arrive. What is on a phone can be opened: [chat-files.md](chat-files.md) |
 | **Voice messages** (step 029) | Nobody can send a voice message | Those that are on their way still arrive, and all can be played: [chat-voice.md](chat-voice.md) |
 | **Club chat and one to one** (step 030) | Members can't write to the club, staff can't write to one person | What was written stays on the phones. Groups go on: [chat-direct.md](chat-direct.md) |
+| **Members write to each other** (step 033) | Members don't see each other in chat, and can't write to each other | What was written stays on the phones. Groups, the club chat and staff go on: [chat-menu.md](chat-menu.md) |
 | **Editing chat messages** (step 031) | Nobody can edit a message they sent | What was edited stays edited: [chat-more.md](chat-more.md) |
 | **Names in chat messages** (step 031) | Nobody can mention somebody with @ | The words go on as plain text |
 | **Pinned message in groups** (step 031) | Staff can't pin a message | A pinned one stays until staff take it away |

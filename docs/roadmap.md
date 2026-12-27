@@ -1,6 +1,6 @@
 # AnchorClub roadmap
 
-**The only place that holds the order of the work.** Last changed 26 December 2026, to the owner's order of that day: **the features come first**, a feature with
+**The only place that holds the order of the work.** Last changed 27 December 2026, to the owner's order of that day: **the features come first**, a feature with
 an open legal question gets a switch and never blocks the rest, and Google Play and iPhone are last. Rules and details stay in their own files, and this
 page links to them. If another file gives a different order, this one wins.
 
@@ -39,6 +39,7 @@ page links to them. If another file gives a different order, this one wins.
 | [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [22. Google Play](#stage-22-google-play) | 11 | **Prepared.** Account deletion is live since 26 December 2026. The Google account and sending the app are yours |
 | [23. iPhone app](#stage-23-iphone-app) | 16, 17, 19 | **Prepared in the code.** It can only be built on a Mac |
+| [24. Chat's own bottom menu](#stage-24-chats-own-bottom-menu) | 20, owner's yes | **Built and tested on 27 December 2026, not live.** Waits for the owner's yes |
 
 **Assumed, not confirmed by the owner:** chat comes **after** the first member version. If it should come before, stages 12 to 17 move up and 11 follows them.
 
@@ -51,6 +52,7 @@ Nothing here stops the building. Newest first.
 
 | What | For |
 |---|---|
+| Say yes to putting chat's own menu live, and to members writing to each other ([the steps](chat-menu.md#putting-it-live)). Then ask for the app 0.20.0 | 24 |
 | Log in on the live website once and open the new staff parts: Settings > Phone app, Chat > Settings, Settings > Features | 11, 17 to 22 |
 | Three choices made for you, which you can change: the [file limits](chat-files.md), the [voice limits](chat-voice.md), and that chats with members [go from the phone of somebody who leaves staff](chat-direct.md) | 18, 19, 20 |
 | Try on two real phones: photo from the picker and the camera, a document, a voice message, a call during a recording, erase and full removal | 18, 19 |
@@ -253,6 +255,11 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Proof:** an edit reaches a phone that was away; the same upgrade test as 18.
 - **Why here:** nice to have, so last of chat.
 - **Built** on `claude/stage-21-edit-mentions`, on top of stage 20: [chat-more.md](chat-more.md), database step 031, app 0.17.0. Real phones are left.
+
+#### Stage 24: Chat's own bottom menu
+- **Goal:** a clean chat page with its own menu, and members who write to each other. **In it:** what the owner asked on 27 December 2026. **First:** 20.
+- **Proof:** nobody's message is lost without a word; staff see nothing of two members' chat; Home always brings the normal menu back.
+- **Built:** [chat-menu.md](chat-menu.md), database step 033, app 0.20.0. Real phones are left.
 
 ### Part E: The stores
 #### Stage 22: Google Play

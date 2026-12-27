@@ -22,7 +22,7 @@ what was tested and how to run it again, weak points in today's code, the backup
 
 | # | Decision | State |
 |---|---|---|
-| D1 | Admins open groups; members don't. No member to member chat at first | [decided] |
+| D1 | Admins open groups; members don't. Members write to each other one to one since step 033 ([chat-menu.md](chat-menu.md)); it began without | [decided] |
 | D2 | Admins read only chats they are in, plus reported messages | [decided] |
 | D3 | No message, image or document is kept on the server. Each phone keeps them in the app's own folder ("Same for chat") | [decided] |
 | D4 | One copy of a file, however many chats use it; sending on refers to it | [decided] |
@@ -56,6 +56,7 @@ what was tested and how to run it again, weak points in today's code, the backup
 | `chat.use` | Use chat, files and voice included | on | on | on |
 | `chat.open_groups` | Open groups and choose who is in them | on | on | off |
 | `chat.direct` | Message a member one to one | on | on | off |
+| `chat.members` (step 033) | See the members in chat, and write to one of them | on | on | on |
 | `chat.moderate` | Reports, removing messages and files, stopping someone | on | on | off, locked |
 | `chat.settings` | Chat settings, and pause all chat | on | off | off, locked |
 
