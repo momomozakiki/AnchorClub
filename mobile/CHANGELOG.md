@@ -6,6 +6,8 @@ Changes to the AnchorClub phone app. Newest first.
 
 ### Fixed
 - Chat: the damaged file is closed before the app puts the chats back from their copy. Nothing was lost by it, but it stayed open unseen until the app closed.
+- Chat: a photo, document or voice message that waits because nobody can write right now (chat paused, member stopped, rules not agreed) asks the server once a
+  look. Until now the app asked again and again without a break, which costs battery and data.
 - Chat: when the club removes a photo while the same photo is on its way up, the app no longer says that the phone is full.
 - The tests also run on Windows, where a file that is open can't be deleted.
 

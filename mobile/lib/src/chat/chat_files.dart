@@ -95,32 +95,37 @@ class ChatFiles {
         _s.refused(m.id, 'The file isn\'t on this phone any more.');
         continue;
       }
-      await _move(m.id, () async {
+      // True when the message can go now, or its file should be tried again at once.
+      final go = await _move(m.id, () async {
         final Map<String, dynamic> r;
         try {
           r = await _api.call('chat_file_start', {'chat': m.chat, 'id': m.id, 'kind': m.kind, 'type': f.type, 'size': f.size, 'print': f.print});
-          if (_gone) return;
+          if (_gone) return false;
           if (r['ok'] != true) {
-            // Nobody can write right now: it waits, as words do.
+            // Nobody can write right now: it waits for the next round, as words do.
             if (!const {'paused', 'stopped', 'rules', 'too_fast'}.contains(r['error'])) _s.refused(m.id, '${r['message']}');
-            return;
+            return false;
           }
           if (r['sent'] != true) {
             final bytes = _bytesOf(f);
-            if (bytes == null) return; // removed meanwhile; the store knows
+            if (bytes == null) return false; // removed meanwhile; the store knows
             await _api.putFile(r['path'] as String, await sealFile(bytes, u.key));
           }
         } on ChatTrouble {
           if (!_tooOften(m.id)) rethrow;
-          return _s.refused(m.id, 'Something went wrong. Please try again.');
+          _s.refused(m.id, 'Something went wrong. Please try again.');
+          return false;
         } on ChatNoFile {
           // Its place on the server went meanwhile. The next look asks for a new one.
-          return _tooOften(m.id) ? _s.refused(m.id, 'The file couldn\'t be sent. Please try again.') : null;
+          if (!_tooOften(m.id)) return true;
+          _s.refused(m.id, 'The file couldn\'t be sent. Please try again.');
+          return false;
         }
-        if (_gone) return;
+        if (_gone) return false;
         _s.uploaded(m.id);
+        return true;
       });
-      if (!_gone) onUp();
+      if (go && !_gone) onUp();
     }
   }
 

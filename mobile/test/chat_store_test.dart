@@ -14,6 +14,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'fake_chat_api.dart';
 import 'login_store_test.dart' show FakeBox;
+import 'stories.dart';
 import 'temp_folder.dart';
 
 /// The phone's store for chat, with a real encrypted SQLite file. "Killed" means: the files as they lie on the disk at that moment
@@ -668,139 +669,135 @@ void main() {
     });
   });
 
-  test('random stories: three phones, kills, lost answers, deletes, leaving and joining', () async {
-    final wrong = <String>{};
-    var kills = 0, lost = 0;
-    for (var seed = 0; seed < 150; seed++) {
-      final r = Random(seed), srv = club(), g = srv.chats['g']!;
-      final who = ['gallen', 'amy', 'bob'], dirs = [for (final _ in who) dir()], out = <int>{}, everOut = <int>{};
-      final phones = <ChatSync>[];
-      late void Function(String) fault;
-      var quiet = true;
-      fault = (step) {
-        if (!quiet && r.nextInt(22) == 0) throw _Killed(step);
+  stories('random stories: three phones, kills, lost answers, deletes, leaving and joining', seeds: 150, each: 10, kills: 14, lost: 14, story: (seed, log) async {
+    final r = Random(seed), srv = club(), g = srv.chats['g']!;
+    final who = ['gallen', 'amy', 'bob'], dirs = [for (final _ in who) dir()], out = <int>{}, everOut = <int>{};
+    final phones = <ChatSync>[];
+    late void Function(String) fault;
+    var quiet = true;
+    fault = (step) {
+      if (!quiet && r.nextInt(22) == 0) throw _Killed(step);
+    };
+    ChatStore start(int i) => closeLater(ChatStore.open(dirs[i], key, who[i], now: () => clock, onStep: fault));
+    ChatSync connect(int i) {
+      final api = FakeChatApi(srv, who[i]);
+      api.trouble = (when, fn) {
+        if (!quiet && r.nextInt(12) == 0) {
+          log.lost++;
+          throw const ChatOffline();
+        }
       };
-      ChatStore start(int i) => closeLater(ChatStore.open(dirs[i], key, who[i], now: () => clock, onStep: fault));
-      ChatSync connect(int i) {
-        final api = FakeChatApi(srv, who[i]);
-        api.trouble = (when, fn) {
-          if (!quiet && r.nextInt(12) == 0) {
-            lost++;
-            throw const ChatOffline();
-          }
-        };
-        return ChatSync(start(i), api);
-      }
-
-      for (var i = 0; i < 3; i++) {
-        phones.add(connect(i));
-        await phones[i].sync();
-      }
-      final sent = <String, int>{}, newest = <String, String>{}, hidden = [<String>{}, <String>{}, <String>{}], deleted = <String>{};
-      quiet = false;
-      for (var step = 0; step < 50; step++) {
-        final i = r.nextInt(3), p = phones[i];
-        try {
-          switch (r.nextInt(23)) {
-            case < 7:
-              if (!out.contains(i)) {
-                final before = p.store.messages('g', limit: 999).map((m) => m.id).toSet();
-                try {
-                  sent[p.store.send('g', 'S$seed-$step')] = i;
-                } on _Killed {
-                  quiet = true;
-                  final s = start(i); // the button was pressed, so it counts
-                  final added = s.messages('g', limit: 999).map((m) => m.id).toSet().difference(before);
-                  if (added.length != 1) wrong.add('pressed Send, and there are ${added.length}');
-                  for (final id in added) {
-                    sent[id] = i;
-                  }
-                  s.close();
-                  quiet = false;
-                  rethrow;
-                }
-              }
-            case 7:
-              final m = p.store.messages('g').where((m) => m.kind == 'text').toList();
-              if (m.isNotEmpty) {
-                final id = m[r.nextInt(m.length)].id;
-                hidden[i].add(id);
-                p.store.hide(id);
-              }
-            case 8:
-              final m = p.store.messages('g').where((m) => m.sender == who[i] && m.state == 'sent' && m.goneBy == null).toList();
-              if (m.isNotEmpty) {
-                deleted.add(m.last.id);
-                srv.delete(g, m.last.id, 'sender');
-              }
-            case 9:
-              clock = clock.add(const Duration(days: 1));
-              srv.now = clock.millisecondsSinceEpoch;
-              p.store.copyIfDue();
-            case 20 || 21 || 22:
-              final m = p.store.messages('g').where((m) => m.kind == 'text' && m.sender == who[i] && m.state == 'sent' && m.goneBy == null && !deleted.contains(m.id)).toList();
-              if (m.isNotEmpty && !out.contains(i)) {
-                final id = m[r.nextInt(m.length)].id;
-                srv.edit(g, id, who[i], newest[id] = 'E$seed-$step');
-              }
-            case 10 when i > 0:
-              if (out.remove(i)) {
-                srv.join(g, who[i]);
-              } else {
-                srv.leave(g, who[i], 'removed');
-                out.add(i);
-                everOut.add(i);
-              }
-            default:
-              await p.sync();
-          }
-        } on _Killed {
-          kills++;
-          quiet = true;
-          try {
-            p.store.close();
-          } catch (_) {}
-          File('${dirs[i].path}/open').writeAsStringSync('');
-          phones[i] = connect(i);
-          quiet = false;
-        }
-      }
-      quiet = true;
-      for (var round = 0; round < 3; round++) {
-        for (final p in phones) {
-          for (final m in p.store.messages('g', limit: 999).where((m) => m.state == 'old')) {
-            p.store.again(m.id);
-          }
-          await p.sync();
-          await p.sync();
-        }
-      }
-      for (var i = 0; i < 3; i++) {
-        final s = phones[i].store, rows = {for (final m in s.messages('g', limit: 9999)) if (m.kind == 'text') m.id: m};
-        if (rows.values.any((m) => hidden[i].contains(m.id))) wrong.add('a message deleted for me came back');
-        if (rows.values.any((m) => deleted.contains(m.id) && m.body != null)) wrong.add('shows what was deleted for everyone');
-        if (everOut.isEmpty) {
-          for (final m in rows.values) {
-            if (m.body != null && newest[m.id] != null && m.body != newest[m.id]) wrong.add('old words after an edit, seed $seed');
-          }
-        }
-        final texts = rows.values.map((m) => m.body).whereType<String>().toList();
-        if (texts.length != texts.toSet().length) wrong.add('a message shows twice');
-        for (final e in sent.entries) {
-          if (hidden.any((h) => h.contains(e.key))) continue;
-          final here = rows[e.key];
-          if (e.value == i && here == null) wrong.add('my own message is gone');
-          if (e.value == i && here!.state == 'waiting') wrong.add('never sent, seed $seed');
-          if (everOut.isEmpty && here == null) wrong.add('a message is missing on a phone, seed $seed');
-          if (everOut.isEmpty && s.messages('g', limit: 9999).any((m) => m.kind == 'gap')) wrong.add('says that something is missing for nothing');
-        }
-        s.close();
-      }
-      if (g.waiting.isNotEmpty && out.isEmpty) wrong.add('the server still holds words everybody has');
-      if (g.facts.keys.where(sent.containsKey).length > sent.length) wrong.add('sent twice');
+      return ChatSync(start(i), api);
     }
-    expect(wrong, isEmpty);
-    expect([kills > 200, lost > 200], [true, true], reason: '$kills kills, $lost lost answers');
+
+    for (var i = 0; i < 3; i++) {
+      phones.add(connect(i));
+      await phones[i].sync();
+    }
+    final sent = <String, int>{}, newest = <String, String>{}, hidden = [<String>{}, <String>{}, <String>{}], deleted = <String>{};
+    quiet = false;
+    for (var step = 0; step < 50; step++) {
+      final i = r.nextInt(3), p = phones[i], what = r.nextInt(23);
+      if (!log.at('step $step, ${who[i]} does $what')) return;
+      try {
+        switch (what) {
+          case < 7:
+            if (!out.contains(i)) {
+              final before = p.store.messages('g', limit: 999).map((m) => m.id).toSet();
+              try {
+                sent[p.store.send('g', 'S$seed-$step')] = i;
+              } on _Killed {
+                quiet = true;
+                final s = start(i); // the button was pressed, so it counts
+                final added = s.messages('g', limit: 999).map((m) => m.id).toSet().difference(before);
+                if (added.length != 1) log.wrong('pressed Send, and there are ${added.length}');
+                for (final id in added) {
+                  sent[id] = i;
+                }
+                s.close();
+                quiet = false;
+                rethrow;
+              }
+            }
+          case 7:
+            final m = p.store.messages('g').where((m) => m.kind == 'text').toList();
+            if (m.isNotEmpty) {
+              final id = m[r.nextInt(m.length)].id;
+              hidden[i].add(id);
+              p.store.hide(id);
+            }
+          case 8:
+            final m = p.store.messages('g').where((m) => m.sender == who[i] && m.state == 'sent' && m.goneBy == null).toList();
+            if (m.isNotEmpty) {
+              deleted.add(m.last.id);
+              srv.delete(g, m.last.id, 'sender');
+            }
+          case 9:
+            clock = clock.add(const Duration(days: 1));
+            srv.now = clock.millisecondsSinceEpoch;
+            p.store.copyIfDue();
+          case 20 || 21 || 22:
+            final m = p.store.messages('g').where((m) => m.kind == 'text' && m.sender == who[i] && m.state == 'sent' && m.goneBy == null && !deleted.contains(m.id)).toList();
+            if (m.isNotEmpty && !out.contains(i)) {
+              final id = m[r.nextInt(m.length)].id;
+              srv.edit(g, id, who[i], newest[id] = 'E$seed-$step');
+            }
+          case 10 when i > 0:
+            if (out.remove(i)) {
+              srv.join(g, who[i]);
+            } else {
+              srv.leave(g, who[i], 'removed');
+              out.add(i);
+              everOut.add(i);
+            }
+          default:
+            await p.sync();
+        }
+      } on _Killed {
+        log.kills++;
+        quiet = true;
+        try {
+          p.store.close();
+        } catch (_) {}
+        File('${dirs[i].path}/open').writeAsStringSync('');
+        phones[i] = connect(i);
+        quiet = false;
+      }
+    }
+    quiet = true;
+    for (var round = 0; round < 3; round++) {
+      if (!log.at('the end')) return;
+      for (final p in phones) {
+        for (final m in p.store.messages('g', limit: 999).where((m) => m.state == 'old')) {
+          p.store.again(m.id);
+        }
+        await p.sync();
+        await p.sync();
+      }
+    }
+    for (var i = 0; i < 3; i++) {
+      final s = phones[i].store, rows = {for (final m in s.messages('g', limit: 9999)) if (m.kind == 'text') m.id: m};
+      if (rows.values.any((m) => hidden[i].contains(m.id))) log.wrong('a message deleted for me came back');
+      if (rows.values.any((m) => deleted.contains(m.id) && m.body != null)) log.wrong('shows what was deleted for everyone');
+      if (everOut.isEmpty) {
+        for (final m in rows.values) {
+          if (m.body != null && newest[m.id] != null && m.body != newest[m.id]) log.wrong('old words after an edit');
+        }
+      }
+      final texts = rows.values.map((m) => m.body).whereType<String>().toList();
+      if (texts.length != texts.toSet().length) log.wrong('a message shows twice');
+      for (final e in sent.entries) {
+        if (hidden.any((h) => h.contains(e.key))) continue;
+        final here = rows[e.key];
+        if (e.value == i && here == null) log.wrong('my own message is gone');
+        if (e.value == i && here!.state == 'waiting') log.wrong('never sent');
+        if (everOut.isEmpty && here == null) log.wrong('a message is missing on a phone');
+        if (everOut.isEmpty && s.messages('g', limit: 9999).any((m) => m.kind == 'gap')) log.wrong('says that something is missing for nothing');
+      }
+      s.close();
+    }
+    if (g.waiting.isNotEmpty && out.isEmpty) log.wrong('the server still holds words everybody has');
+    if (g.facts.keys.where(sent.containsKey).length > sent.length) log.wrong('sent twice');
   });
 }
 
