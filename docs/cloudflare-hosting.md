@@ -1,12 +1,12 @@
 # Website hosting on Cloudflare
 
 Cloudflare replaces **GitHub Pages** only. The code stays on GitHub, and members, logins and points stay in Supabase.
-Until the switch-over in part C, the live site stays on GitHub Pages and nothing changes for members.
 
-Status, 26 December 2026: **connected.** The setup is in `main` (pull request 36). Cloudflare follows `main`, so every merge publishes there and on
-GitHub Pages at once, with the same Singapore database (`andtpmncxiasfsxetgwi`). Preview builds for other branches are off. The Cloudflare address,
-https://anchorclub.kbsim2004.workers.dev, is for testing; members still use GitHub Pages.
-Part A is done, part B is the owner's, and part C waits for the owner's word.
+**The website's address since 27 December 2026: https://anchorclub.kbsim2004.workers.dev** (the owner chose the free address and said yes to the move).
+The old address, https://momomozakiki.github.io/AnchorClub/, shows "AnchorClub has moved" and goes to the same page at the new one after 6 seconds.
+
+Cloudflare follows `main`: every merge publishes there and on GitHub Pages at once, with the same Singapore database (`andtpmncxiasfsxetgwi`).
+Preview builds for other branches are off. Part A is done. Left for the owner: part B, and steps 3 and 4 of part C.
 
 ## A. Connect the repo (done on 26 December 2026)
 
@@ -36,7 +36,7 @@ pick the branch above and turn **Enable Preview Builds** off. The next push to t
 
 ## B. Test the new address
 
-**The test address uses the real database in Singapore.** Anything saved there is really saved. Do each check on a phone and a computer.
+**This address uses the real database in Singapore.** Anything saved there is really saved. Do each check on a phone and a computer.
 
 - [ ] Home page: pictures show and the YouTube video plays, also full screen.
 - [ ] Log in as a member: offers, News and Profile open.
@@ -48,31 +48,35 @@ pick the branch above and turn **Enable Preview Builds** off. The next push to t
 
 If something doesn't work, press F12 on a computer and look in **Console** for a line with "Content Security Policy". It names what was blocked.
 
-## C. Switch over (only after part B passes and the owner says yes)
+## C. Switch over (done on 27 December 2026, with the free address)
 
-**With an own domain, follow [own-address.md](own-address.md#what-you-do) instead:** it has the same steps, the emails, and the page for the old address.
-
-**First choose the address.** The free `workers.dev` address works, but Cloudflare advises an own domain for a business site. An own
-domain needs its nameservers moved to Cloudflare; then add it in the project under **Settings > Domains & Routes**.
+**The address:** the free `workers.dev` one, the owner's choice. Cloudflare advises an own domain for a business site. If the club buys one
+later, follow [own-address.md](own-address.md#what-you-do): members then change address once more.
 
 1. Done: the branch is merged into `main`. GitHub Pages also publishes that build, and works as before.
 2. Done: Cloudflare's production branch is `main`. Each update to `main` goes there by itself.
-3. In Supabase, **Authentication > URL Configuration**:
-   - **Site URL:** the new address.
-   - **Redirect URLs:** add the new address, and keep the old one until GitHub Pages is turned off.
+3. **The owner's:** in Supabase, project **anchorclub-sg**, **Authentication > URL Configuration**:
+   - **Site URL:** `https://anchorclub.kbsim2004.workers.dev/`
+   - **Redirect URLs:** add the same address, and keep the old one.
 
    The site itself sends no login emails today, so this matters only for links in emails that Supabase sends.
-4. Change the address wherever it is shared: WhatsApp messages, the YouTube page, printed QR codes.
-5. Keep GitHub Pages running for a while, since old links still go there. Both addresses use the same database, so members see the same
-   data on either one. Turning it off, or showing a "we have moved" page there, is a separate step.
+4. **The owner's:** change the address wherever it is shared: WhatsApp messages, the YouTube page, printed QR codes.
+5. Done: the old address sends visitors on. The new address is written in `.github/workflows/deploy.yml`, so nothing needs setting on GitHub.
+   **Keep GitHub Pages on:** it does the forwarding. Turned off, old links and printed QR codes would stop working.
+6. Done: a phone app built from now on opens the new address. Version 0.19.0 and older open the old one and are sent on. The website's address in
+   the database (staff can set it on the website, **Settings > Phone app**) is empty, so it needs no change.
+
+**Why the new site can't forward to itself:** only the GitHub Pages workflow sets the address, and the page never forwards to the address it is
+already on. `tests/address.test.ts` checks both.
 
 Members log in once more at the new address, because a browser keeps logins per address. Their accounts and points don't change.
 
 ## D. Go back
 
-- **Before the switch-over:** nothing to undo. Members don't use the Cloudflare address yet. Delete the Cloudflare project if it isn't wanted.
+- **The whole move:** on GitHub, open the pull request "The website moves to its Cloudflare address", press **Revert** and merge that into `main`.
+  The old address is the website again once the publish is done. The Cloudflare address keeps working beside it, with the same data. Set the Supabase Site URL back too.
 - **One bad update on Cloudflare:** **Deployments**, the three-dot menu on the last good version, **Rollback**. Then fix `main`, or the next update brings the problem back.
-- **Leave Cloudflare:** share the GitHub Pages address again and set the Supabase Site URL back to it. This works at once as long as GitHub Pages is still on.
+- **Leave Cloudflare:** do the first point, share the GitHub Pages address again, and only then delete the Cloudflare project.
 
 ---
 
@@ -87,7 +91,7 @@ Members log in once more at the new address, because a browser keeps logins per 
 | `.node-version` | Node 22, the same as the GitHub workflows (Cloudflare's default is 24) |
 | `package.json` | `npm run build:cloudflare`, and Cloudflare's tool `wrangler` at a fixed version |
 
-`.github/workflows/` is unchanged.
+`.github/workflows/deploy.yml` publishes the old address, with the "has moved" page in front.
 
 **Workers, not Pages.** Cloudflare has two products that can host this site. Both are free for it. Workers static assets is the one
 Cloudflare adds new features to. Pages has one advantage: it accepts a domain whose nameservers are elsewhere. If the
@@ -107,7 +111,7 @@ nameservers can't be moved, use Pages instead: the same `_headers` file works th
 
 ### Security headers
 
-This closes L3 in `docs/reviews/security-check-2026-12.md` once the site is live on Cloudflare.
+This closes L3 in `docs/reviews/security-check-2026-12.md`: the site is on Cloudflare since 27 December 2026.
 
 | Header | What it does here |
 |---|---|
