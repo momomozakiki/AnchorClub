@@ -3,6 +3,8 @@
 **What it is:** what a member sees and taps. It stands on [the phone's store](chat-phone.md) and follows the [mockup](design/chat/mockup.html).
 **Built and tested on 26 December 2026,** app 0.10.0, not on a real phone. Rule numbers (D15, F13) are those of [chat.md](chat.md).
 
+**Since app 0.20.0** chat has its own bottom menu, and the gear and the buttons on top are gone: [chat-menu.md](chat-menu.md).
+
 ## The screens
 
 ```

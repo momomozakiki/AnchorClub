@@ -189,6 +189,7 @@ void main() {
       await open(tester, points: points);
       expect(find.text('Tea circle'), findsOneWidget);
       points.permissions = [];
+      await tapKey(tester, 'bar-home');
       await tapKey(tester, 'bar-me');
       await tapKey(tester, 'pin');
       await back(tester);
@@ -220,6 +221,133 @@ void main() {
     });
   });
 
+  group('chat\'s own bar', () {
+    Finder slot(BarItem i) => find.byKey(Key('bar-${i.name}'));
+    BottomBar bar(WidgetTester tester) => tester.widget<BottomBar>(find.byType(BottomBar));
+
+    testWidgets('staff: four places and Home at the right end, raised; Home brings the usual bar back', (tester) async {
+      server.group('g', 'Tea circle', ['gallen', 'amy']);
+      await open(tester, staff: true);
+      expect([for (final i in bar(tester).items) i.label], containsAllInOrder(['Chat', 'Settings', 'Report', 'Home']));
+      expect(bar(tester).items.last, BarItem.home);
+      expect(slot(BarItem.scan), findsNothing);
+      final logo = tester.getCenter(find.byKey(const Key('bar-logo')));
+      expect(logo.dx, moreOrLessEquals(tester.getCenter(slot(BarItem.home)).dx, epsilon: 1));
+      expect(logo.dx, greaterThan(tester.getCenter(slot(BarItem.report)).dx));
+      await tapKey(tester, 'group-g');
+      expect(find.byType(BottomBar), findsNothing);
+      await back(tester);
+      await tester.tapAt(logo - const Offset(0, 24));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(bar(tester).items, BarItem.withChat);
+    });
+
+    testWidgets('Members stands there for whoever may write to one person', (tester) async {
+      server.talk = true;
+      await open(tester, staff: true);
+      expect([for (final i in bar(tester).items) i.label], ['Chat', 'Members', 'Settings', 'Report', 'Home']);
+    });
+
+    testWidgets('a member has no Report', (tester) async {
+      await open(tester);
+      expect(bar(tester).items, isNot(contains(BarItem.report)));
+    });
+
+    testWidgets('back goes from another tab to the chats, then Home', (tester) async {
+      await open(tester, staff: true);
+      for (final tab in ['chatSettings', 'report']) {
+        await tapKey(tester, 'bar-$tab');
+        await back(tester);
+        expect(bar(tester).current, BarItem.chat, reason: tab);
+      }
+      await back(tester);
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+
+    testWidgets('the second tap of a double tap on Home doesn\'t open Me', (tester) async {
+      await open(tester);
+      final at = tester.getCenter(find.byKey(const Key('bar-logo')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(at + const Offset(0, 24));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tapKey(tester, 'bar-me');
+      expect(bar(tester).current, BarItem.me);
+    });
+
+    testWidgets('chat is turned off, or reports are taken away, while that tab is open', (tester) async {
+      final points = FakePointsApi()
+        ..isAdmin = true
+        ..permissions = ['chat.use', 'chat.moderate'];
+      await open(tester, staff: true, points: points);
+      await tapKey(tester, 'bar-report');
+      server.people['gallen']!['staff'] = false;
+      await hub.sync!.sync();
+      await tester.pumpAndSettle();
+      expect([bar(tester).current, bar(tester).items.contains(BarItem.report)], [BarItem.chat, false]);
+      await tapKey(tester, 'bar-chatSettings');
+      points.permissions = [];
+      hub.showing.clear();
+      Navigator.of(tester.element(find.byType(BottomBar))).push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+      await tester.pumpAndSettle();
+      await back(tester);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(bar(tester).items, BarItem.plain);
+    });
+
+    testWidgets('locked, and before the notice was read: no tab shows anything', (tester) async {
+      await open(tester, staff: true, notice: false);
+      for (final tab in ['chatSettings', 'report']) {
+        await tapKey(tester, 'bar-$tab');
+        expect(find.byKey(const Key('chat-understand')), findsOneWidget, reason: tab);
+      }
+      await tapKey(tester, 'chat-understand');
+      hub.locked = true;
+      lock.right = false;
+      for (final tab in ['chat', 'chatSettings', 'report']) {
+        await tapKey(tester, 'bar-$tab');
+        expect(locked, findsOneWidget, reason: tab);
+      }
+    });
+  });
+
+  group('the three dots', () {
+    Finder item(String key) => find.byKey(Key(key));
+    List<String> there() => [for (final k in ['open-group', 'write-club', 'read-all', 'chat-files']) if (item(k).evaluate().isNotEmpty) k];
+
+    testWidgets('each role finds its own things; Read all reads every chat, and tells the server', (tester) async {
+      server
+        ..talk = true
+        ..group('g', 'Tea circle', ['gallen', 'amy'])
+        ..group('h', 'Garden', ['gallen', 'amy']);
+      await open(tester);
+      say('gallen', 'One');
+      say('gallen', 'Two', g: 'h');
+      await news(tester);
+      expect(hub.unread, 2);
+      await tapKey(tester, 'chat-menu');
+      expect(there(), ['write-club', 'read-all', 'chat-files']);
+      await tapKey(tester, 'read-all');
+      await news(tester);
+      expect(hub.unread, 0);
+      expect([for (final g in server.chats.values) g.people['amy']!.read], [server.chats['g']!.last, server.chats['h']!.last]);
+      await tapKey(tester, 'chat-menu');
+      await tapKey(tester, 'read-all');
+      expect(item('read-all'), findsOneWidget, reason: 'nothing to read: it can\'t be tapped');
+    });
+
+    testWidgets('staff open groups there, and have no chat with the club', (tester) async {
+      server.talk = true;
+      await open(tester, staff: true);
+      await tapKey(tester, 'chat-menu');
+      expect(there(), ['open-group', 'read-all', 'chat-files']);
+    });
+  });
+
   group('first time', () {
     testWidgets('the notice comes once, and says more on a second phone', (tester) async {
       server.answer('amy', 'chat_phone_add', {'phone': 'old', 'phone_name': 'Android phone'});
@@ -228,7 +356,7 @@ void main() {
       expect(find.text(chatNever), findsOneWidget);
       expect(find.text(chatSecondPhone), findsOneWidget);
       await tapKey(tester, 'chat-understand');
-      expect(find.text('No groups yet'), findsOneWidget);
+      expect(find.text('No chats yet'), findsOneWidget);
       await tapKey(tester, 'bar-home');
       await tapKey(tester, 'bar-chat');
       expect(find.text(chatNotice), findsNothing);
@@ -243,7 +371,7 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('new-phone')), findsNothing);
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       expect(find.text('2 of 2'), findsOneWidget);
       await tapKey(tester, 'phone-out-other');
       await tapKey(tester, 'yes');
@@ -260,7 +388,7 @@ void main() {
       await tapKey(tester, 'phone-out-a');
       await tapKey(tester, 'yes');
       expect(find.textContaining('two phones at most'), findsNothing);
-      expect(find.text('No groups yet'), findsOneWidget);
+      expect(find.text('No chats yet'), findsOneWidget);
     });
 
     testWidgets('trouble with the phone is said in plain words, with a way to try again', (tester) async {
@@ -541,6 +669,7 @@ void main() {
         server.person('w$i', 'Wood $i', element: 'wood');
       }
       await open(tester, staff: true);
+      await tapKey(tester, 'chat-menu');
       await tapKey(tester, 'open-group');
       await tapKey(tester, 'group-save');
       expect(find.textContaining('Give the group a name'), findsOneWidget);
@@ -611,6 +740,7 @@ void main() {
         server.person('f$i', 'Fire ${'$i'.padLeft(2, '0')}', element: 'fire');
       }
       await open(tester, staff: true);
+      await tapKey(tester, 'chat-menu');
       await tapKey(tester, 'open-group');
       await tapKey(tester, 'element-fire');
       expect(find.textContaining('49 chosen'), findsOneWidget);
@@ -721,7 +851,7 @@ void main() {
       await news(tester);
       expect(hub.unread, 0);
       expect(find.text('Bobby: $blockedWords'), findsOneWidget);
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       await tapKey(tester, 'unblock-bob');
       await back(tester);
       expect(find.text('Bobby: More'), findsOneWidget);
@@ -731,14 +861,14 @@ void main() {
       await open(tester);
       say('gallen', 'Hello', id: 's');
       await news(tester);
-      expect(find.byKey(const Key('reports')), findsNothing);
+      expect(find.byKey(const Key('bar-report')), findsNothing);
       await tapKey(tester, 'group-g');
       await tapKey(tester, 'from-s');
       expect(find.byKey(const Key('do-block')), findsNothing);
       expect(find.byKey(const Key('do-stop')), findsNothing);
       await back(tester);
       await back(tester);
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       expect(find.byKey(const Key('chat-pause')), findsNothing);
     });
 
@@ -753,8 +883,8 @@ void main() {
       ]});
       await hub.sync!.sync();
       await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byKey(const Key('reports')), matching: find.text('1')), findsOneWidget);
-      await tapKey(tester, 'reports');
+      expect(find.descendant(of: find.byKey(const Key('bar-report')), matching: find.text('1')), findsOneWidget);
+      await tapKey(tester, 'bar-report');
       await tapKey(tester, 'report-rep');
       expect(find.text('"Please look"'), findsOneWidget);
       expect(find.textContaining('registered as Robert Lee'), findsOneWidget);
@@ -778,7 +908,7 @@ void main() {
       await tapKey(tester, 'close-yes');
       expect(find.text('No open reports.'), findsOneWidget);
       await back(tester);
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       expect(find.text('Ask Gallen'), findsOneWidget);
       await tapKey(tester, 'chat-pause');
       await tapKey(tester, 'yes');
@@ -822,7 +952,7 @@ void main() {
       await away(tester, const Duration(hours: 1));
       expect([locked.evaluate().length, lock.asked], [0, 0]);
       lock.has = false;
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       await tapKey(tester, 'chat-lock');
       expect(find.textContaining('Set a screen lock'), findsOneWidget);
       expect(hub.lockOn, isFalse);
@@ -845,7 +975,7 @@ void main() {
       expect(find.text('Not for others'), findsOneWidget);
       await tester.pumpAndSettle();
       await back(tester);
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       lock.right = false;
       await tapKey(tester, 'chat-lock');
       expect(hub.lockOn, isTrue);
@@ -872,6 +1002,7 @@ void main() {
 
     testWidgets('F13 keep: the chats stay for this account only', (tester) async {
       await open(tester);
+      await tapKey(tester, 'bar-home');
       await tapKey(tester, 'bar-me');
       await tapKey(tester, 'log-out');
       expect(find.textContaining('only copy of your chats'), findsOneWidget);
@@ -881,6 +1012,7 @@ void main() {
 
     testWidgets('F13 remove: asks once more, then nothing is left, here or waiting on the server', (tester) async {
       await open(tester);
+      await tapKey(tester, 'bar-home');
       await tapKey(tester, 'bar-me');
       await tapKey(tester, 'log-out');
       await tapKey(tester, 'do-remove');
@@ -895,6 +1027,7 @@ void main() {
 
     testWidgets('everywhere: the others end first, so without a connection nothing changes', (tester) async {
       await open(tester);
+      await tapKey(tester, 'bar-home');
       await tapKey(tester, 'bar-me');
       auth.offline = true;
       await tapKey(tester, 'log-out-all');
@@ -923,7 +1056,7 @@ void main() {
       alerts.numbers.add('fid-2');
       await news(tester);
       expect(server.addresses.values, ['fid-2'], reason: 'Google gave the app another number');
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       await tapKey(tester, 'chat-alerts');
       expect([server.addresses, alerts.forgot, hub.alerts.on], [isEmpty, 1, false]);
     });
@@ -933,7 +1066,7 @@ void main() {
       await tapKey(tester, 'alerts-no');
       expect(find.byKey(const Key('alerts-offer')), findsNothing);
       expect([alerts.asked, server.addresses], [0, isEmpty]);
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       await tapKey(tester, 'chat-alerts');
       expect(server.addresses, hasLength(1));
     });
@@ -942,7 +1075,7 @@ void main() {
       server.alertsOn = false;
       await open(tester);
       expect(find.byKey(const Key('alerts-offer')), findsNothing);
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       expect(find.byKey(const Key('chat-alerts')), findsNothing);
     });
 
@@ -975,7 +1108,7 @@ void main() {
       await hub.start();
       await news(tester);
       expect(server.addresses, isEmpty);
-      await tapKey(tester, 'chat-settings');
+      await tapKey(tester, 'bar-chatSettings');
       expect(find.text(alertsBlocked), findsOneWidget);
       alerts.lets = true;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -1068,10 +1201,12 @@ void main() {
     }
 
     await fits('list');
+    await tapKey(tester, 'chat-menu');
+    await fits('three dots');
     await tapKey(tester, 'open-group');
     await fits('open a group');
     await back(tester);
-    await tapKey(tester, 'chat-settings');
+    await tapKey(tester, 'bar-chatSettings');
     await fits('settings');
     await back(tester);
     await tapKey(tester, 'group-g');
@@ -1102,7 +1237,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('report-note')), 'A long note. ' * 15);
     await tapKey(tester, 'report-send');
     await back(tester);
-    await tapKey(tester, 'reports');
+    await tapKey(tester, 'bar-report');
     await fits('reports');
     await tapKey(tester, 'report-${server.reports.single['id']}');
     await fits('one report');

@@ -141,6 +141,7 @@ void main() {
     await tapKey(tester, 'group-g');
     await save(tester, '2-chat', 2.625);
     await back(tester);
+    await tapKey(tester, 'bar-home'); // chat has its own menu; Home brings the normal one back
     await tapKey(tester, 'bar-me');
     await tapKey(tester, 'history');
     await save(tester, '4-points', 2.625);

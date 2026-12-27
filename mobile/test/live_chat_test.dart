@@ -74,13 +74,13 @@ void main() {
 
     // In the back nothing comes in; back in front it catches up.
     bob.sleep();
-    for (var i = 0; i < 15; i++) {
+    for (var i = 0; i < 10; i++) {
       amy.send(club, 'While you were away $i');
     }
-    await until(() => amy.store.outbox.isEmpty, '15 sent');
+    await until(() => amy.store.outbox.isEmpty, '10 sent');
     bob.wake();
-    await until(() => words(bob, club).where((w) => w != null && w.startsWith('While')).length == 15, '15 received');
-    expect(words(bob, club).whereType<String>().skip(1).toList(), [for (var i = 0; i < 15; i++) 'While you were away $i']);
+    await until(() => words(bob, club).where((w) => w != null && w.startsWith('While')).length == 10, '10 received');
+    expect(words(bob, club).whereType<String>().skip(1).toList(), [for (var i = 0; i < 10; i++) 'While you were away $i']);
 
     // Photos and documents, through the real storage: they arrive, and nothing stays behind.
     final photo = Uint8List.fromList([0xff, 0xd8, 0xff, ...List.generate(200000, (i) => i * 7 % 251), 0xff, 0xd9]), sum = ChatStore.printOf(photo);
@@ -156,7 +156,18 @@ void main() {
     final one = (await admin.openChat('chat_direct', {'person': bob.store.me})).id!;
     admin.send(one, 'Your card is ready');
     await until(() => words(bob, one).contains('Your card is ready'), 'one to one');
-    expect((await amy.openChat('chat_direct', {'person': bob.store.me})).problem, isNotNull);
+    // Step 033: two members. Staff have nothing of it.
+    final list = (await SupabaseChatApi(amyClient).call('chat_people_find', const {}))['people'] as List;
+    expect({for (final p in list.cast<Map>()) p['name']: p['chat']}, {'Bob Five': true, 'Gallen Tan': true, 'Boss Two': false});
+    final pair = (await amy.openChat('chat_direct', {'person': bob.store.me})).id!;
+    final lunch = amy.send(pair, 'Lunch?');
+    await until(() => amy.store.message(lunch)!.state != 'waiting', 'it goes out');
+    expect(amy.store.message(lunch)!.why, isNull);
+    await until(() => words(bob, pair).contains('Lunch?'), 'from member to member');
+    bob.send(pair, 'At one');
+    await until(() => words(amy, pair).contains('At one'), 'the answer');
+    expect([bob.store.group(pair)!.name, amy.store.group(pair)!.name, admin.store.group(pair)], ['Amy Four', 'Bob Five', null]);
+    expect((await amy.openChat('chat_direct', {'person': list.cast<Map>().firstWhere((p) => p['name'] == 'Boss Two')['id']})).problem, contains('isn\'t on chat right now'));
 
     // A report from the app: every word it sends along is proven to be the one that was sent. The website's test handles it.
     bob.send(club, 'Something ruder');

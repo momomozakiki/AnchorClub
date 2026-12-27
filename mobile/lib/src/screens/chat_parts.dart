@@ -10,6 +10,7 @@ import '../element.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'chat_members_screen.dart';
 import 'chat_screen.dart';
 
 /// Pieces that more than one chat screen uses.
@@ -57,6 +58,16 @@ Future<void> openTalk(BuildContext context, ChatHub hub, String function, Map<St
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(r.id!)));
 }
 
+/// The member's chat with the club. The first time it says who reads it, before it opens.
+Future<void> writeToClub(BuildContext context, ChatHub hub) async {
+  final mine = hub.groups.where((g) => g.sort == 'club' && g.withId == hub.me && g.isIn).firstOrNull;
+  if (mine != null) {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(mine.id)));
+  } else if (await askFirst(context, title: 'Write to the club?', text: '$clubReads The other members can\'t.', yes: 'Open the chat', red: false) && context.mounted) {
+    await openTalk(context, hub, 'chat_club', const {});
+  }
+}
+
 /// A person's coin, or a plain dot for staff without an element.
 class PersonCoin extends StatelessWidget {
   const PersonCoin(this.person, {super.key, this.size = 40});
@@ -71,9 +82,37 @@ class PersonCoin extends StatelessWidget {
   }
 }
 
+/// The box for a message.
+class MessageField extends StatelessWidget {
+  const MessageField({super.key, required this.controller, this.focusNode, this.onChanged, this.enabled = true});
+
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        key: const Key('message'),
+        controller: controller,
+        focusNode: focusNode,
+        enabled: enabled,
+        minLines: 1,
+        maxLines: 5,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(
+          hintText: 'Message',
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: AppColors.line)),
+        ),
+        onChanged: onChanged,
+      );
+}
+
 /// A person in a list: coin, the name they show, Staff mark, and what stands on the right.
 class PersonRow extends StatelessWidget {
-  const PersonRow(this.person, {super.key, this.you = false, this.note, this.right, this.onTap});
+  const PersonRow(this.person, {super.key, this.you = false, this.note, this.right, this.onTap, this.faded = false});
 
   final ChatPerson person;
   final bool you;
@@ -81,18 +120,21 @@ class PersonRow extends StatelessWidget {
   final Widget? right;
   final VoidCallback? onTap;
 
+  /// Somebody who can't be reached.
+  final bool faded;
+
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 60),
           child: Row(children: [
-            PersonCoin(person),
+            Opacity(opacity: faded ? .45 : 1, child: PersonCoin(person)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  Text('${person.name}${you ? ' (you)' : ''}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  Text('${person.name}${you ? ' (you)' : ''}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: faded ? AppColors.mute : null)),
                   if (person.staff) const Tag('Staff'),
                 ]),
                 Text(note ?? 'Earth Card ID No. ${formatMemberNo(person.card)}', style: const TextStyle(fontSize: 12, color: AppColors.mute)),
@@ -120,6 +162,31 @@ class ChatGuard extends StatelessWidget {
           : hub.sync == null
               ? Scaffold(appBar: AppBar(), body: Center(child: Text(hub.problem ?? 'Chat is closed.')))
               : builder(context, hub),
+    );
+  }
+}
+
+/// The same for a tab of chat, which has no page of its own: first what stands in the way of the chats, then the tab.
+class ChatTab extends StatelessWidget {
+  const ChatTab({super.key, required this.title, required this.builder});
+
+  final String title;
+  final Widget Function(BuildContext context, ChatHub hub) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = AppScope.chatOf(context);
+    return ListenableBuilder(
+      listenable: hub,
+      builder: (context, _) {
+        if (hub.problem != null) {
+          return TabList(children: [TabTitle(title), NoticeCard(hub.problem!, icon: Icons.warning_amber, action: 'Try again', onAction: hub.start)]);
+        }
+        if (hub.sync == null) return const Center(child: CircularProgressIndicator());
+        if (hub.locked) return ChatLocked(hub);
+        if (!hub.understood || hub.lost) return ChatNotice(hub);
+        return builder(context, hub);
+      },
     );
   }
 }
@@ -205,7 +272,7 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
     context,
     p.name,
     [
-      if (other && hub.mayWriteToOne && group?.sort != 'direct') (key: 'direct', icon: Icons.chat_outlined, label: 'Write to them one to one'),
+      if (other && hub.mayWriteTo(p) && group?.sort != 'direct') (key: 'direct', icon: Icons.chat_outlined, label: 'Write to them one to one'),
       if (runs && inGroup && id != hub.me) ...[
         if (p.staff && group.owner != id) (key: 'owner', icon: Icons.manage_accounts_outlined, label: 'Let them run this group'),
         (key: 'remove', icon: Icons.person_remove_outlined, label: 'Remove from this group'),
@@ -235,14 +302,14 @@ Future<void> showPerson(BuildContext context, ChatHub hub, String id, {ChatGroup
     ),
   );
   if (what == null || !context.mounted) return;
-  if (what == 'direct') return openTalk(context, hub, 'chat_direct', {'person': id});
+  if (what == 'direct') return talkTo(context, hub, p);
   if (what == 'stop') {
     await stopPerson(context, hub, id, p.name);
     return;
   }
   if (what == 'block' || what == 'unblock') {
     if (what == 'block' &&
-        !await askFirst(context, title: 'Block ${p.name}?', text: 'You no longer see their messages, on any of your phones. They aren\'t told. You can unblock them in Chat settings.', yes: 'Block')) {
+        !await askFirst(context, title: 'Block ${p.name}?', text: 'You no longer see their messages, on any of your phones. They aren\'t told. You can unblock them in chat, under Settings.', yes: 'Block')) {
       return;
     }
     if (context.mounted) await tell(context, hub.sync!.act('chat_block', {'person': id, 'hide': what == 'block'}), done: what == 'block' ? 'Blocked.' : 'Unblocked.');

@@ -2,6 +2,21 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [0.20.0+22] - 2026-12-27
+Not built yet: the APK is made when the owner asks for one. Database step 033, which it needs for members who write to each other, is live since 28 December 2026 (`docs/chat-menu.md`).
+
+### Added
+- Chat has its own bottom menu: Chat, Members, Settings, Report, and Home at the far right, which brings the normal menu back.
+- Members: everybody who has joined, with a search. A tap goes to the chat with them. They are told only when the first message goes out.
+- Members write to each other one to one. The club can turn it off.
+- Three dots on the Chat page: New group, Write to the club, Read all, My files.
+
+### Changed
+- The Chat page has no buttons on top and no gear any more.
+
+### Fixed
+- A message to somebody who isn't on chat was lost without a word. Now the app says so before, or the message comes back as "Not sent". It needs step 033.
+
 ## [0.19.1+21] - 2026-12-27
 The first version meant for members. Built on 27 December 2026, signed with the club's own key (`docs/first-member-app.md`). Without chat alerts.
 A phone with an older test app must remove that app once before it installs this one.

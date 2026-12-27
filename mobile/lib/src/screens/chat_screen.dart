@@ -541,21 +541,7 @@ class _ChatScreenState extends State<ChatScreen> {
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (hub.filesOn && _editing == null) IconButton(key: const Key('attach'), tooltip: 'Send a photo or a document', icon: const Icon(Icons.attach_file, color: AppColors.mute), onPressed: () => _attach(hub)),
               Expanded(
-                child: TextField(
-                  key: const Key('message'),
-                  controller: _text,
-                  focusNode: _focus,
-                  minLines: 1,
-                  maxLines: 5,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: 'Message',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: AppColors.line)),
-                  ),
-                  onChanged: (t) => _editing == null ? hub.drafts[widget.chat] = t : null,
-                ),
+                child: MessageField(controller: _text, focusNode: _focus, onChanged: (t) => _editing == null ? hub.drafts[widget.chat] = t : null),
               ),
               const SizedBox(width: 4),
               ListenableBuilder(

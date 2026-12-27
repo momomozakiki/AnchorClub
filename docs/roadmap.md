@@ -1,6 +1,6 @@
 # AnchorClub roadmap
 
-**The only place that holds the order of the work.** Last changed 26 December 2026, to the owner's order of that day: **the features come first**, a feature with
+**The only place that holds the order of the work.** Last changed 28 December 2026, to the owner's order of that day: **the features come first**, a feature with
 an open legal question gets a switch and never blocks the rest, and Google Play and iPhone are last. Rules and details stay in their own files, and this
 page links to them. If another file gives a different order, this one wins.
 
@@ -16,7 +16,7 @@ page links to them. If another file gives a different order, this one wins.
 
 | Stage | Goes live after | State |
 |---|---|---|
-| [1. Check what is live](#stage-1-check-what-is-live) | Nothing | Mostly done: Singapore is at step 032. A password reset is not tried |
+| [1. Check what is live](#stage-1-check-what-is-live) | Nothing | Mostly done: Singapore is at step 033. A password reset is not tried |
 | [2. New look merged](#stage-2-new-look-merged) | 1 | **Merged on 26 December 2026.** The phone test between two phones is left |
 | [3. On/off switches](#stage-3-onoff-switches) | 2 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [4. Member companies and their services](#stage-4-member-companies-and-their-services) | 3 | **Live since 26 December 2026.** The app's part comes with the next APK |
@@ -39,6 +39,7 @@ page links to them. If another file gives a different order, this one wins.
 | [21. Edit, mentions, pinned message](#stage-21-edit-mentions-pinned-message) | 17 | **Live since 26 December 2026.** The app's part comes with the next APK |
 | [22. Google Play](#stage-22-google-play) | 11 | **Prepared.** Account deletion is live since 26 December 2026. The Google account and sending the app are yours |
 | [23. iPhone app](#stage-23-iphone-app) | 16, 17, 19 | **Prepared in the code.** It can only be built on a Mac |
+| [24. Chat's own bottom menu](#stage-24-chats-own-bottom-menu) | 20, owner's yes | **Live since 28 December 2026** on the database and the website. The app's part comes with the next APK |
 
 **Assumed, not confirmed by the owner:** chat comes **after** the first member version. If it should come before, stages 12 to 17 move up and 11 follows them.
 
@@ -51,6 +52,7 @@ Nothing here stops the building. Newest first.
 
 | What | For |
 |---|---|
+| Ask for the app 0.20.0 when you want chat's own menu on phones, then try it on two of them ([what](chat-menu.md)) | 24 |
 | Log in on the live website once and open the new staff parts: Settings > Phone app, Chat > Settings, Settings > Features | 11, 17 to 22 |
 | Three choices made for you, which you can change: the [file limits](chat-files.md), the [voice limits](chat-voice.md), and that chats with members [go from the phone of somebody who leaves staff](chat-direct.md) | 18, 19, 20 |
 | Try on two real phones: photo from the picker and the camera, a document, a voice message, a call during a recording, erase and full removal | 18, 19 |
@@ -66,7 +68,7 @@ Nothing here stops the building. Newest first.
 | Make a Firebase project and give its two files ([how](chat-alerts.md#what-you-do)). Then try: app closed, a message comes, "New message" shows | 16 |
 | Open each part of the website's Chat page once on a computer and a phone. No real browser was at hand while building | 15 |
 | Choose which switches stay on before real members join | 3 to 6 |
-| Say when the three backups inside the live project can go ([how](go-live-chat-files.md)). They hold members' details | - |
+| Say when the four backups inside the live project can go ([how](go-live-chat-files.md), [the fourth](chat-menu.md#putting-it-live)). They hold members' details | - |
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
 | Try one password reset on the website | 1 |
 | From 1 January 2027: look whether the old Ireland project was quiet for a week, then pause it ([how](singapore-move.md#pausing-the-old-project)) | 9 |
@@ -254,6 +256,11 @@ Found by reading the documents against the code on 26 December 2026. The feature
 - **Why here:** nice to have, so last of chat.
 - **Built** on `claude/stage-21-edit-mentions`, on top of stage 20: [chat-more.md](chat-more.md), database step 031, app 0.17.0. Real phones are left.
 
+#### Stage 24: Chat's own bottom menu
+- **Goal:** a clean chat page with its own menu, and members who write to each other. **In it:** what the owner asked on 27 December 2026. **First:** 20.
+- **Proof:** nobody's message is lost without a word; staff see nothing of two members' chat; Home always brings the normal menu back.
+- **Built:** [chat-menu.md](chat-menu.md), database step 033, app 0.20.0. Real phones are left.
+
 ### Part E: The stores
 #### Stage 22: Google Play
 - **Goal:** updates arrive by themselves. **In it:** 30, 31. **First:** 11.
@@ -291,7 +298,7 @@ Start these any time: they run beside the building and stop none of it. Write th
 
 ## Check what is live
 
-For stage 1. The repository can't show which database steps were run on the live project. **Read on 26 December 2026 on anchorclub-sg: all up to 032.**
+For stage 1. The repository can't show which database steps were run on the live project. **Read on 28 December 2026 on anchorclub-sg: all up to 033.**
 
 Supabase > SQL Editor > paste > **Run**. It only reads. Send the result to whoever works on stage 1.
 

@@ -83,12 +83,26 @@ class ChatHub extends ChangeNotifier with WidgetsBindingObserver {
   /// The club chat and one to one are on (database step 030), and whether I may write to one person.
   bool get talkOn => (care['talk'] as Map?)?['on'] == true;
   bool get mayWriteToOne => (care['talk'] as Map?)?['may'] == true;
+
+  /// Members write to each other (database step 033). A chat with somebody of the staff in it goes by [talkOn].
+  bool get membersOn => (care['talk'] as Map?)?['members'] == true;
+  bool mayWriteTo(ChatPerson p) => mayWriteToOne && (p.staff || rights.staff ? talkOn : membersOn);
+
+  /// The chat with one person that both can write in, or null.
+  String? talkWith(String person) => groups.where((g) => g.sort == 'direct' && g.state == 'open' && store!.people(g.id).any((p) => p.id == person)).firstOrNull?.id;
+
+  /// Members have a chat with the club; staff answer it.
+  bool get mayWriteToClub => talkOn && !rights.staff;
+
   /// Editing, names with @ and the pinned message (database step 031), each with its own switch.
   bool _more(String k) => (care['more'] as Map?)?[k] == true;
   bool get editOn => _more('edit');
   bool get mentionOn => _more('mention');
   bool get pinOn => _more('pin');
   int get reports => (care['reports'] as num?)?.toInt() ?? 0;
+
+  /// The server sends the number of open reports only to who may handle them.
+  bool get handlesReports => care['reports'] != null;
   List<Map<String, dynamic>> get blocked => ((care['blocked'] as List?) ?? const []).cast<Map<String, dynamic>>();
   bool isBlocked(String? id) => id != null && blocked.any((b) => b['id'] == id);
 
