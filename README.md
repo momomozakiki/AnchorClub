@@ -12,7 +12,7 @@ membership tier. There's also an admin page for searching clients, changing elem
 
 | Piece | Service (free tier) | Job |
 |---|---|---|
-| Website | GitHub Pages, and Cloudflare as the test address | Serves the static React site |
+| Website | Cloudflare: https://anchorclub.kbsim2004.workers.dev | Serves the static React site. The old GitHub Pages address sends visitors there |
 | Database + login | Supabase (Postgres + Auth) | Stores clients/promos, hashes passwords, **enforces the promo-by-element rules** |
 | WhatsApp alert | Formspree + its WhatsApp plugin | Forwards each new registration to your phone. **Off until** `VITE_FORMSPREE_FORM_ID` is filled in; it is empty in `.env.production` today |
 | WhatsApp chat | WhatsApp click-to-chat link (`wa.me`) | The Join button also opens WhatsApp with the member's details pre-filled; they tap Send. Admins change the number on the Admin page (stored in `site_settings`) |
@@ -69,8 +69,10 @@ update auth.users set email_confirmed_at = now() where email = 'you@example.com'
 3. Fill in `.env.production` (Supabase URL, publishable/anon key, Formspree id). These are public values; never put the `secret`/`service_role` key there.
 4. Push to `main`; `.github/workflows/deploy.yml` builds and publishes it to `https://<you>.github.io/<repo>/`.
 5. In Supabase → Authentication → URL Configuration, set the Site URL to that address.
+6. In a copy of this project, take the `env:` part with `VITE_MOVED_TO` out of `deploy.yml`, or your pages will send visitors to the club's website.
 
-Moving the website to Cloudflare (connected and following `main`, but the live address is still GitHub Pages): [docs/cloudflare-hosting.md](docs/cloudflare-hosting.md).
+**The club's own website is on Cloudflare** since 27 December 2026, and follows `main`. GitHub Pages only sends visitors on:
+[docs/cloudflare-hosting.md](docs/cloudflare-hosting.md).
 
 ## Admin password reset
 **Reset password** on the admin Clients page gives a member a random temporary password (shown once to the admin,
@@ -213,7 +215,7 @@ It needs `009_points_transfers.sql`. How it works and how it is kept safe: [docs
 - **Formspree Free:** 50 submissions/month. After that, alerts stop but registration still works, because the
   notification is fire-and-forget.
 - **Supabase Free:** projects are paused after a period of inactivity (about a week). Unpause from the dashboard.
-- **Custom domain:** optional and costs only the domain itself (~$10/yr). GitHub Pages supports it for free.
+- **Custom domain:** optional and costs only the domain itself (~$10/yr). Every step: [docs/own-address.md](docs/own-address.md).
 
 ## How it's built (layers)
 ```

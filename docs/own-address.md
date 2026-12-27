@@ -3,11 +3,14 @@
 **What it is:** everything that is ready for the day the club has its own address (such as `anchorclub.club`), and the steps only the owner can do.
 **Built and tested on 26 December 2026.** Nothing of it shows until you do the steps. Hosting itself: [cloudflare-hosting.md](cloudflare-hosting.md).
 
+**Since 27 December 2026 the website is on Cloudflare's free address,** https://anchorclub.kbsim2004.workers.dev, and the old GitHub address leads there. This page is for the
+day the club buys its own. The free address keeps working beside the own one: `MOVED_TO` changes only where the GitHub address leads.
+
 ## What is ready
 
 | Part | What it does | Turned on by |
 |---|---|---|
-| "AnchorClub has moved" | The old GitHub address says where the club is now, and goes to the same page there after 6 seconds | the variable `MOVED_TO` on GitHub |
+| "AnchorClub has moved" | The old GitHub address says where the club is now, and goes to the same page there after 6 seconds | On since the move to the free address. The variable `MOVED_TO` on GitHub sends it to an own address instead |
 | Confirm your email | A new member gets an email with one button. The website says so, thanks them after the press, and can send it again | **Confirm email** in Supabase |
 | The email's text | In the club's words: [email/confirm-your-email.html](email/confirm-your-email.html) | pasted into Supabase |
 
@@ -22,9 +25,9 @@ An admin still approves every member, as today. Approving somebody who never pre
 3. **Cloudflare > Add a domain,** free plan. It shows two nameservers: type them in where you bought the address. It can take a day.
 4. **Cloudflare > Workers & Pages > anchorclub > Settings > Domains & Routes > Add > Custom domain:** the address. Open it: the club's website shows.
 5. **Part B** of [cloudflare-hosting.md](cloudflare-hosting.md#b-test-the-new-address) on the new address.
-6. **Supabase > Authentication > URL Configuration:** Site URL = the new address with `/` at the end. Redirect URLs: the same, and the old one.
+6. **Supabase > Authentication > URL Configuration:** Site URL = the new address with `/` at the end. Redirect URLs: the same, and keep the older ones.
 7. **GitHub > the repository > Settings > Secrets and variables > Actions > Variables > New:** `MOVED_TO` = `https://` and the new address. Then
-   **Actions > Deploy to GitHub Pages > Run workflow.** The old address now points to the new one.
+   **Actions > Deploy to GitHub Pages > Run workflow.** The GitHub address now points to the club's own.
 8. **Emails:** make an account at an email sender (Resend is the one in the cost list), add the address there, and copy the records it shows into Cloudflare > DNS.
 9. **Supabase > Authentication > Emails > SMTP Settings:** type in what the sender gives you: host, port, user, password, and `no-reply@` your address.
    **The password goes only there,** not in a chat and not in this repository.
@@ -62,4 +65,4 @@ Tell Claude the address after step 2, and it does the parts that are not yours: 
 
 ## The way back
 
-Delete the variable `MOVED_TO` and run the workflow again: the old address is the website again. Turn **Confirm email** off: joining is as today.
+Delete the variable `MOVED_TO` and run the workflow again: the GitHub address leads to the free Cloudflare address again. Turn **Confirm email** off: joining is as today.
