@@ -6,7 +6,7 @@ Cloudflare replaces **GitHub Pages** only. The code stays on GitHub, and members
 The old address, https://momomozakiki.github.io/AnchorClub/, shows "AnchorClub has moved" and goes to the same page at the new one after 6 seconds.
 
 Cloudflare follows `main`: every merge publishes there and on GitHub Pages at once, with the same Singapore database (`andtpmncxiasfsxetgwi`).
-Preview builds for other branches are off. Part A is done. Left for the owner: part B, and steps 3 and 4 of part C.
+Preview builds for other branches are off. Part A is done. Left for the owner: what remains of part B (logging in works), and step 4 of part C.
 
 ## A. Connect the repo (done on 26 December 2026)
 
@@ -55,9 +55,9 @@ later, follow [own-address.md](own-address.md#what-you-do): members then change 
 
 1. Done: the branch is merged into `main`. GitHub Pages also publishes that build, and works as before.
 2. Done: Cloudflare's production branch is `main`. Each update to `main` goes there by itself.
-3. **The owner's:** in Supabase, project **anchorclub-sg**, **Authentication > URL Configuration**:
+3. Done on 27 December 2026: in Supabase, project **anchorclub-sg**, **Authentication > URL Configuration**:
    - **Site URL:** `https://anchorclub.kbsim2004.workers.dev/`
-   - **Redirect URLs:** add the same address, and keep the old one.
+   - **Redirect URLs:** the same address beside the old one.
 
    The site itself sends no login emails today, so this matters only for links in emails that Supabase sends.
 4. **The owner's:** change the address wherever it is shared: WhatsApp messages, the YouTube page, printed QR codes.

@@ -99,27 +99,36 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
       {List<String> steps = versions, DateTime Function() now = DateTime.now, void Function(String step)? onStep}) {
     dir.createSync(recursive: true);
     final s = ChatStore._(dir, key, me, steps, now, onStep);
-    s._openJournal();
     try {
-      s._db = s._connect('chat.db');
-      if (File(s._path('open')).existsSync() && s._db.select('pragma quick_check').first.values.first != 'ok') throw const _Damaged();
-      s._upgrade();
-      s._replay();
+      s._start();
+      return s;
+    } catch (_) {
+      // Nobody gets this store, so nobody else can close it. The mark stays: the next start looks closely.
+      s._disconnectAll();
+      rethrow;
+    }
+  }
+
+  void _start() {
+    _openJournal();
+    try {
+      _db = _connect('chat.db');
+      if (File(_path('open')).existsSync() && _db.select('pragma quick_check').first.values.first != 'ok') throw const _Damaged();
+      _upgrade();
+      _replay();
     } on Object catch (e) {
       if (!_damage(e)) rethrow;
-      s._rebuild();
+      _rebuild();
     }
-    File(s._path('open')).writeAsStringSync('');
-    s._db.execute('insert or ignore into meta values(?, ?)', ['phone', newId()]);
-    s._tidy();
-    if (s.steps.length > 1) s._checkFiles();
-    s._checkDrafts();
-    return s;
+    File(_path('open')).writeAsStringSync('');
+    _db.execute('insert or ignore into meta values(?, ?)', ['phone', newId()]);
+    _tidy();
+    if (steps.length > 1) _checkFiles();
+    _checkDrafts();
   }
 
   void close() {
-    _db.close();
-    _journal.close();
+    _disconnectAll();
     final mark = File(_path('open'));
     if (mark.existsSync()) mark.deleteSync();
   }
@@ -128,8 +137,11 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
   void _step(String name) => _onStep?.call(name);
   int get _ms => _now().millisecondsSinceEpoch;
 
+  /// The files that are open now, by name.
+  final _connections = <String, Database>{};
+
   Database _connect(String name) {
-    final db = sqlite3.open(_path(name));
+    final db = _connections[name] = sqlite3.open(_path(name));
     try {
       db.execute("pragma key = 'raw:$_key'");
       // Full: with less, a message can vanish after a power cut, and the server has dropped it already.
@@ -137,10 +149,13 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
       db.select('select count(*) from sqlite_schema');
       return db;
     } catch (_) {
-      db.close();
+      _disconnect(name);
       rethrow;
     }
   }
+
+  void _disconnect(String name) => _connections.remove(name)?.close();
+  void _disconnectAll() => _connections.keys.toList().forEach(_disconnect);
 
   void _openJournal() {
     try {
@@ -158,14 +173,17 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
   bool _opens(String name) {
     if (!File(_path(name)).existsSync()) return false;
     try {
-      _connect(name).close();
+      _connect(name);
+      _disconnect(name);
       return true;
     } catch (_) {
       return false;
     }
   }
 
+  /// Closed first: the damaged file must not stay open behind the one that takes its place, and Windows doesn't delete an open file.
   void _remove(String name) {
+    _disconnect(name);
     for (final end in ['', '-wal', '-shm']) {
       final f = File(_path('$name$end'));
       if (f.existsSync()) f.deleteSync();
@@ -193,11 +211,7 @@ insert or ignore into file_links(message_id, print, rn) select m.id, f.print, if
 
   void _upgrade() {
     var have = _db.userVersion;
-    if (have > steps.length) {
-      _db.close();
-      _journal.close();
-      throw const ChatStoreTooNew();
-    }
+    if (have > steps.length) throw const ChatStoreTooNew();
     if (have > 0 && have < steps.length) _copy(emptyJournal: false);
     while (have < steps.length) {
       _act(() {

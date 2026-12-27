@@ -14,6 +14,8 @@ import 'package:image/image.dart' as img;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'fake_chat_api.dart';
+import 'stories.dart';
+import 'temp_folder.dart';
 
 /// Photos and documents on the phone (docs/chat.md sections 5, 7 and 9): real files in a real folder, the server is a stand-in.
 /// "Killed" means: what lies on the disk at that moment is opened again.
@@ -26,18 +28,10 @@ void main() {
     base = Directory.systemTemp.createTempSync('files');
     clock = DateTime(2026, 12, 26, 9);
   });
-  tearDown(() => base.deleteSync(recursive: true));
+  tearDown(() => deleteFolder(base));
   Directory dir() => Directory('${base.path}/d${n++}');
   ChatStore open(Directory d, {String me = 'amy', List<String>? steps, void Function(String)? onStep}) =>
-      ChatStore.open(d, key, me, steps: steps ?? ChatStore.versions, now: () => clock, onStep: onStep);
-  void copyDir(Directory from, Directory to) {
-    to.createSync(recursive: true);
-    for (final f in from.listSync(recursive: true).whereType<File>()) {
-      final t = File('${to.path}${f.path.substring(from.path.length)}');
-      t.parent.createSync(recursive: true);
-      f.copySync(t.path);
-    }
-  }
+      closeLater(ChatStore.open(d, key, me, steps: steps ?? ChatStore.versions, now: () => clock, onStep: onStep));
 
   FakeChatServer club() => FakeChatServer()
     ..person('gallen', 'Gallen', staff: true)
@@ -386,6 +380,61 @@ void main() {
       expect(folder(b.dir), isEmpty);
     });
 
+    test('removed by the club in the middle of an upload, an answer or a report: nothing goes up, and the phone doesn\'t say it is full', () async {
+      final print = ChatStore.printOf(photo);
+      for (final fn in ['chat_file_start', 'chat_file_give', 'chat_report_file_start']) {
+        final srv = club(), a = phone(srv, 'amy'), b = phone(srv, 'bob');
+        await settle(a.sync);
+        await settle(b.sync);
+        if (fn == 'chat_file_give') {
+          final id = share(a.sync, 'g', photo);
+          await settle(a.sync);
+          srv.files.expire();
+          await settle(b.sync);
+          await b.sync.files.fetch(id);
+        }
+        var removed = 0;
+        a.api.trouble = (when, f) {
+          if (when == 'after' && f == fn && removed++ == 0) a.sync.store.applyRemovals([{'no': 1, 'print': print}]);
+        };
+        a.api.calls.clear();
+        if (fn == 'chat_report_file_start') {
+          a.sync.store.keepFile(print, 'image/jpeg', photo);
+          final id = a.sync.store.sendFile('g', about(photo));
+          expect(await a.sync.files.report('r', id), isNull);
+        } else {
+          final id = fn == 'chat_file_start' ? share(a.sync, 'g', photo) : null;
+          await settle(a.sync);
+          if (id != null) expect([a.sync.store.message(id)!.state, a.sync.store.message(id)!.why], ['refused', 'Removed by the club.']);
+        }
+        expect([removed > 0, a.api.calls.contains('putFile'), a.sync.files.full, folder(a.dir)], [true, false, false, isEmpty], reason: fn);
+      }
+    });
+
+    test('a photo waits while nobody can write: the server is asked once a look, not without end; afterwards it goes', () async {
+      for (final (why, stop, go) in <(String, void Function(FakeChatServer), void Function(FakeChatServer))>[
+        ('paused', (s) => s.paused = true, (s) => s.paused = false),
+        ('stopped', (s) => s.stops['amy'] = 'Rude', (s) => s.stops.clear()),
+        ('rules', (s) => s.rules = {'rev': 1, 'text': 'Be kind'}, (s) => s.agreed.add('amy')),
+      ]) {
+        final srv = club(), a = phone(srv, 'amy');
+        await settle(a.sync);
+        stop(srv);
+        a.api.calls.clear();
+        final id = share(a.sync, 'g', photo);
+        await a.sync.files.idle;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect([a.api.calls, a.sync.store.message(id)!.state], [['chat_file_start'], 'waiting'], reason: why);
+        await a.sync.sync();
+        await a.sync.files.idle;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(a.api.calls.where((c) => c == 'chat_file_start').length, 2, reason: why);
+        go(srv);
+        await settle(a.sync);
+        expect(a.sync.store.message(id)!.state, 'sent', reason: why);
+      }
+    });
+
     test('F10: removals reach a phone that can\'t use chat', () async {
       final srv = club(), a = phone(srv, 'amy'), b = phone(srv, 'bob');
       await settle(a.sync);
@@ -439,7 +488,7 @@ void main() {
       final s = open(d, onStep: (name) {
         if (!on) return;
         final k = dir();
-        copyDir(d, k);
+        copyAsKilled(d, k);
         kills.add((name, k));
       });
       before(s);
@@ -558,7 +607,7 @@ void main() {
 
     s = open(d, onStep: (_) {
       final k = dir();
-      copyDir(d, k);
+      copyAsKilled(d, k);
       kills.add(k);
     });
     check(s);
@@ -571,16 +620,17 @@ void main() {
     }
   });
 
-  test('random stories with files: kills, lost answers, removals, erasing; in the end every phone has what it should', () async {
-    final wrong = <String>{};
-    var kills = 0, lost = 0;
+  stories('random stories with files: kills, lost answers, removals, erasing; in the end every phone has what it should',
+      seeds: 60, each: 5, kills: 10, lost: 20, story: (seed, log) async {
     final report = FlutterError.onError;
-    FlutterError.onError = (e) => e.exception is _Killed ? kills++ : report?.call(e); // a stop while a file moves
-    final pictures = [for (var i = 0; i < 4; i++) Uint8List.fromList([0xff, 0xd8, 0xff, ...List.generate(40 + i, (k) => (k * 3 + i) % 256), 0xff, 0xd9])];
-    for (var seed = 0; seed < 60; seed++) {
+    FlutterError.onError = (e) => e.exception is _Killed ? log.kills++ : report?.call(e); // a stop while a file moves
+    try {
+      final pictures = [for (var i = 0; i < 4; i++) Uint8List.fromList([0xff, 0xd8, 0xff, ...List.generate(40 + i, (k) => (k * 3 + i) % 256), 0xff, 0xd9])];
       final r = Random(seed), srv = club(), who = ['gallen', 'amy', 'bob'], dirs = [for (final _ in who) dir()];
       var quiet = true;
       void fault(String step) {
+        // The club may remove a photo while it is on its way up.
+        if (step == 'file deleted' && openIn(base).any((f) => f.endsWith('.jpg (deleted)'))) log.wrong('a file was deleted while it was open');
         if (!quiet && r.nextInt(30) == 0) throw _Killed(step);
       }
 
@@ -588,7 +638,7 @@ void main() {
         final p = phone(srv, who[i], at: dirs[i], onStep: fault);
         p.api.trouble = (when, fn) {
           if (!quiet && r.nextInt(12) == 0) {
-            lost++;
+            log.lost++;
             throw const ChatOffline();
           }
         };
@@ -601,9 +651,10 @@ void main() {
       }
       quiet = false;
       for (var step = 0; step < 40; step++) {
-        final i = r.nextInt(3), p = phones[i];
+        final i = r.nextInt(3), p = phones[i], what = r.nextInt(12);
+        if (!log.at('step $step, ${who[i]} does $what')) return;
         try {
-          switch (r.nextInt(12)) {
+          switch (what) {
             case < 4:
               share(p, r.nextBool() ? 'g' : 'h', pictures[r.nextInt(4)], body: 'S$seed-$step');
             case 4:
@@ -622,9 +673,11 @@ void main() {
               await p.files.idle;
           }
         } on _Killed {
-          kills++;
+          log.kills++;
           quiet = true;
+          log.at('step $step, ${who[i]} was killed doing $what');
           await p.files.idle;
+          if (!log.at('step $step, ${who[i]} starts again')) return;
           p.dispose();
           try {
             p.store.close();
@@ -637,6 +690,7 @@ void main() {
       }
       quiet = true;
       for (var i = 0; i < 3; i++) {
+        if (!log.at('the end, ${who[i]} starts again')) return;
         await phones[i].files.idle;
         phones[i].dispose();
         try {
@@ -648,43 +702,42 @@ void main() {
         }
       }
       for (var k = 0; k < 2; k++) {
-        for (final p in phones) {
-          await settle(p);
+        for (var i = 0; i < 3; i++) {
+          if (!log.at('the end, ${who[i]} settles')) return;
+          await settle(phones[i]);
         }
       }
       for (var i = 0; i < 3; i++) {
         final s = phones[i].store, d = dirs[i], names = folder(d).toSet();
         final here = {for (final f in s.myFiles) '${f.print}.jpg'};
-        if (!setEquals(names, here)) wrong.add('seed $seed: folder and notes differ on ${who[i]}: $names $here');
+        if (!setEquals(names, here)) log.wrong('folder and notes differ on ${who[i]}: $names $here');
         for (final f in names) {
-          if (ChatStore.printOf(File('${d.path}/files/$f').readAsBytesSync()) != f.split('.').first) wrong.add('seed $seed: a damaged file');
+          if (ChatStore.printOf(File('${d.path}/files/$f').readAsBytesSync()) != f.split('.').first) log.wrong('a damaged file');
         }
         for (final chat in ['g', 'h']) {
           final bodies = [for (final m in s.messages(chat, limit: 999)) if (m.kind == 'file' && m.goneBy == null) m.body];
-          if (bodies.toSet().length != bodies.length) wrong.add('seed $seed: doubled');
+          if (bodies.toSet().length != bodies.length) log.wrong('doubled');
           for (final m in s.messages(chat, limit: 999).where((m) => m.kind == 'file' && m.goneBy == null)) {
             final f = s.file(m.id);
             if (f == null) {
-              wrong.add('seed $seed: no pointer on ${who[i]} for ${m.body}, ${m.state}, ${m.data}');
+              log.wrong('no pointer on ${who[i]} for ${m.body}, ${m.state}, ${m.data}');
             } else if (f.state == 'waiting' || f.state == 'asked') {
-              wrong.add('seed $seed: ${who[i]} still waits (${f.state}) for ${m.body}');
+              log.wrong('${who[i]} still waits (${f.state}) for ${m.body}');
             }
           }
         }
-        if (s.uploads.isNotEmpty || s.filesToTell.isNotEmpty) wrong.add('seed $seed: something is left to do on ${who[i]}');
+        if (s.uploads.isNotEmpty || s.filesToTell.isNotEmpty) log.wrong('something is left to do on ${who[i]}');
       }
       srv.files.sweep(); // a day later: uploads that nobody finished
-      if (srv.files.waiting.isNotEmpty) wrong.add('seed $seed: the server still keeps ${srv.files.waiting.length}');
-      if (srv.files.storage.length > srv.files.trash.length) wrong.add('seed $seed: an object nobody knows');
+      if (srv.files.waiting.isNotEmpty) log.wrong('the server still keeps ${srv.files.waiting.length}');
+      if (srv.files.storage.length > srv.files.trash.length) log.wrong('an object nobody knows');
       for (final p in phones) {
         p.dispose();
         p.store.close();
       }
+    } finally {
+      FlutterError.onError = report;
     }
-    FlutterError.onError = report;
-    debugPrint('kills $kills, lost answers $lost');
-    expect(wrong, isEmpty);
-    expect([kills > 50, lost > 100], [true, true]);
   });
 
   test('the encrypted store still holds no words about a file in the open', () {
@@ -693,7 +746,7 @@ void main() {
     s.sendFile('g', about(photo, name: 'secret-plan.pdf'));
     final all = d.listSync().whereType<File>().map((f) => latin1.decode(f.readAsBytesSync())).join();
     expect(all.contains('secret-plan'), isFalse);
-    expect(sqlite3.openInMemory().select('select 1').length, 1);
+    expect(closeDbLater(sqlite3.openInMemory()).select('select 1').length, 1);
   });
 }
 

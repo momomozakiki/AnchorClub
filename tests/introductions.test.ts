@@ -152,7 +152,10 @@ describe('demo mode follows the database rules', () => {
     expect(csv[1]).toContain('"11500.00","SGD","Sam Wood","00000002","Gia Water","00000003","confirmed","575.00","Sam Wood","\'=5% by the agreement","AC-1"')
     expect(csv[0].split(',').length).toBe(csv[1].split('","').length)
     await as('water')
-    expect(JSON.stringify(await demo.myDeals())).not.toContain('575')
+    // The amount as a value, not the digits: an id or a time has "575" in it now and then.
+    const mineNow = JSON.stringify(await demo.myDeals())
+    expect(mineNow).toContain('"11500.00"')
+    expect(mineNow).not.toMatch(/"575(\.\d+)?"|\b575\.00\b|:575[,}]|by the agreement|commission|invoice/i)
     home = (await demo.myDeals())!
     expect(home.can_record).toBe(true)
   })

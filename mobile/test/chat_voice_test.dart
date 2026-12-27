@@ -21,6 +21,7 @@ import 'fake_api.dart';
 import 'fake_chat_api.dart';
 import 'harness.dart';
 import 'layout_test.dart' show smallPhone;
+import 'temp_folder.dart';
 
 /// One frame of sound at 24 kHz as a phone makes it: 1,024 samples, so 42.67 ms. What is inside is noise.
 Uint8List frame(Random r, {int rate = 6}) {
@@ -112,17 +113,10 @@ void main() {
     base = Directory.systemTemp.createTempSync('voice');
     clock = DateTime.now();
   });
-  tearDown(() => base.deleteSync(recursive: true));
+  tearDown(() => deleteFolder(base));
   Directory dir() => Directory('${base.path}/d${n++}');
-  ChatStore open(Directory d, {List<String>? steps, void Function(String)? onStep}) => ChatStore.open(d, key, 'amy', steps: steps ?? ChatStore.versions, now: () => clock, onStep: onStep);
-  void copyDir(Directory from, Directory to) {
-    to.createSync(recursive: true);
-    for (final f in from.listSync(recursive: true).whereType<File>()) {
-      final t = File('${to.path}${f.path.substring(from.path.length)}');
-      t.parent.createSync(recursive: true);
-      f.copySync(t.path);
-    }
-  }
+  ChatStore open(Directory d, {List<String>? steps, void Function(String)? onStep}) =>
+      closeLater(ChatStore.open(d, key, 'amy', steps: steps ?? ChatStore.versions, now: () => clock, onStep: onStep));
 
   FakeChatServer club() => FakeChatServer()
     ..now = DateTime.now().millisecondsSinceEpoch
@@ -283,7 +277,7 @@ void main() {
       final s = open(d, onStep: (name) {
         if (!on) return;
         final k = dir();
-        copyDir(d, k);
+        copyAsKilled(d, k);
         kills.add((name, k));
       });
       joined(s);
@@ -395,7 +389,7 @@ void main() {
       final auth = FakeAuth(signedIn: true)..member = staff ? 'gallen' : 'amy';
       hub = ChatHub(FakeChatApi(server, auth.member), member: () => auth.memberId, box: TestBox(base), lock: FakeLock(), phoneAlerts: FakeAlerts(), phoneFiles: FakePhoneFiles(), mic: mic, speaker: speaker);
       addTearDown(hub.dispose);
-      bob = ChatSync(ChatStore.open(Directory('${base.path}/bob'), 'cd' * 32, 'bob'), FakeChatApi(server, 'bob'));
+      bob = ChatSync(closeLater(ChatStore.open(Directory('${base.path}/bob'), 'cd' * 32, 'bob')), FakeChatApi(server, 'bob'));
       addTearDown(() {
         bob.dispose();
         bob.store.close();
@@ -509,7 +503,7 @@ void main() {
 
     testWidgets('staff listen to a reported one, and write what they heard', (tester) async {
       await start_(tester, staff: true);
-      final id = await bobSays(tester), amy = ChatSync(ChatStore.open(Directory('${base.path}/amy'), 'ef' * 32, 'amy'), FakeChatApi(server, 'amy'));
+      final id = await bobSays(tester), amy = ChatSync(closeLater(ChatStore.open(Directory('${base.path}/amy'), 'ef' * 32, 'amy')), FakeChatApi(server, 'amy'));
       server.chats['g']!.people['amy']!;
       await move(tester, amy);
       final again = bob.store.startDraft('g');

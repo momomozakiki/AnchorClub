@@ -14,6 +14,7 @@ import 'fake_api.dart';
 import 'fake_chat_api.dart';
 import 'harness.dart';
 import 'layout_test.dart' show smallPhone;
+import 'temp_folder.dart';
 
 /// Editing, names with @ and the pinned message (stage 21, docs/chat-more.md) in the app.
 void main() {
@@ -31,13 +32,14 @@ void main() {
       ..person('five', 'Bob Five');
     g = server.group('g', 'Tea circle', ['gallen', 'amy', 'bob', 'five']);
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteFolder(dir));
 
   group('on the phone', () {
     late ChatStore s;
     var clock = DateTime.now();
     Directory at(String n) => Directory('${dir.path}/$n');
-    ChatStore open(Directory d, {String me = 'amy', List<String> steps = ChatStore.versions, void Function(String)? onStep}) => ChatStore.open(d, 'ab' * 32, me, steps: steps, now: () => clock, onStep: onStep);
+    ChatStore open(Directory d, {String me = 'amy', List<String> steps = ChatStore.versions, void Function(String)? onStep}) =>
+        closeLater(ChatStore.open(d, 'ab' * 32, me, steps: steps, now: () => clock, onStep: onStep));
     Future<ChatSync> phone(String me, [ChatStore? store]) async {
       final p = ChatSync(store ?? open(at(me), me: me), FakeChatApi(server, me));
       addTearDown(() {
@@ -115,10 +117,8 @@ void main() {
       var on = false;
       s = open(d, onStep: (_) {
         if (!on) return;
-        final k = Directory('${dir.path}/kill${kills.length}')..createSync();
-        for (final f in d.listSync().whereType<File>()) {
-          f.copySync('${k.path}/${f.uri.pathSegments.last}');
-        }
+        final k = Directory('${dir.path}/kill${kills.length}');
+        copyAsKilled(d, k);
         kills.add(k);
       });
       final amy = await phone('amy', s);

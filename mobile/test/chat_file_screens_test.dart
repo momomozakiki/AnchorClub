@@ -17,6 +17,7 @@ import 'fake_api.dart';
 import 'fake_chat_api.dart';
 import 'harness.dart';
 import 'layout_test.dart' show smallPhone;
+import 'temp_folder.dart';
 
 /// The phone's own pickers and other apps, as a stand-in. Making a photo ready is tested in chat_files_test.dart.
 class FakePhoneFiles extends PhoneFiles {
@@ -70,7 +71,7 @@ void main() {
       ..group('h', 'Garden', ['gallen', 'amy', 'bob']);
     files = FakePhoneFiles();
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteFolder(dir));
 
   /// Files move on the real clock, and what waits for them goes on at the next pump.
   Future<void> real(WidgetTester tester) async {
@@ -92,7 +93,7 @@ void main() {
     final auth = FakeAuth(signedIn: true)..member = staff ? 'gallen' : 'amy';
     hub = ChatHub(FakeChatApi(server, auth.member), member: () => auth.memberId, box: TestBox(dir), lock: FakeLock(), phoneAlerts: FakeAlerts(), phoneFiles: files);
     addTearDown(hub.dispose);
-    bob = ChatSync(ChatStore.open(Directory('${dir.path}/bob'), 'cd' * 32, 'bob'), FakeChatApi(server, 'bob'));
+    bob = ChatSync(closeLater(ChatStore.open(Directory('${dir.path}/bob'), 'cd' * 32, 'bob')), FakeChatApi(server, 'bob'));
     addTearDown(() {
       bob.dispose();
       bob.store.close();
@@ -293,7 +294,7 @@ void main() {
     await tapKey(tester, 'pick-sue');
     await tapKey(tester, 'people-add');
     expect([for (final m in hub.store!.messages('g')) m.body].where((b) => '$b'.contains('picture')), hasLength(1));
-    final sue = ChatSync(ChatStore.open(Directory('${dir.path}/sue'), 'ef' * 32, 'sue'), FakeChatApi(server, 'sue'));
+    final sue = ChatSync(closeLater(ChatStore.open(Directory('${dir.path}/sue'), 'ef' * 32, 'sue')), FakeChatApi(server, 'sue'));
     await move(tester, sue);
     expect(sue.store.group('g'), isNotNull);
     sue

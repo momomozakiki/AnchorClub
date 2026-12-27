@@ -439,6 +439,12 @@ class FakeChatApi implements ChatApi {
   bool offline = false;
   final calls = <String>[];
 
+  void _count(String function) {
+    calls.add(function);
+    // Without a real wait such a loop would also keep the test's time limit from working.
+    if (calls.length > 5000) throw StateError('The app asks the server without end: ${calls.skip(4990).join(', ')}');
+  }
+
   /// What each message was sent with.
   final said = <Map<String, dynamic>>[];
 
@@ -447,7 +453,7 @@ class FakeChatApi implements ChatApi {
 
   @override
   Future<Map<String, dynamic>> call(String function, [Map<String, dynamic> args = const {}]) async {
-    calls.add(function);
+    _count(function);
     if (function == 'chat_push') said.add(args);
     if (offline) throw const ChatOffline();
     trouble?.call('before', function);
@@ -457,7 +463,7 @@ class FakeChatApi implements ChatApi {
   }
 
   Future<T> _file<T>(String fn, T Function() act) async {
-    calls.add(fn);
+    _count(fn);
     if (offline) throw const ChatOffline();
     trouble?.call('before', fn);
     final r = act();
