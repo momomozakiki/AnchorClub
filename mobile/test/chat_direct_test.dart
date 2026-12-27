@@ -14,6 +14,7 @@ import 'fake_api.dart';
 import 'fake_chat_api.dart';
 import 'harness.dart';
 import 'layout_test.dart' show smallPhone;
+import 'temp_folder.dart';
 
 /// The club chat and one to one (stage 20, docs/chat-direct.md) in the app.
 void main() {
@@ -31,7 +32,7 @@ void main() {
       ..person('bob', 'Bobby', registered: 'Robert Lee', element: 'wood')
       ..group('g', 'Tea circle', ['gallen', 'amy', 'bob']);
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteFolder(dir));
 
   Future<void> open(WidgetTester tester, {bool staff = false}) async {
     final auth = FakeAuth(signedIn: true)..member = staff ? 'gallen' : 'amy';
@@ -148,9 +149,9 @@ void main() {
   test('not on the staff any more: words, files, recordings and the safety copy go, other chats stay', () async {
     server.group('h', 'Garden', ['gallen', 'amy']);
     final folder = Directory('${dir.path}/farah'), key = 'cd' * 32;
-    ChatStore openStore() => ChatStore.open(folder, key, 'farah');
+    ChatStore openStore() => closeLater(ChatStore.open(folder, key, 'farah'));
     server.join(server.chats['h']!, 'farah');
-    final farah = ChatSync(openStore(), FakeChatApi(server, 'farah')), amy = ChatSync(ChatStore.open(Directory('${dir.path}/amy2'), key, 'amy'), FakeChatApi(server, 'amy'));
+    final farah = ChatSync(openStore(), FakeChatApi(server, 'farah')), amy = ChatSync(closeLater(ChatStore.open(Directory('${dir.path}/amy2'), key, 'amy')), FakeChatApi(server, 'amy'));
     await farah.sync();
     await amy.sync();
     final club = (await amy.openChat('chat_club', const {})).id!;

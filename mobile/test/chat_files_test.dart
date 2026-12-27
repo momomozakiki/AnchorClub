@@ -14,6 +14,7 @@ import 'package:image/image.dart' as img;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'fake_chat_api.dart';
+import 'temp_folder.dart';
 
 /// Photos and documents on the phone (docs/chat.md sections 5, 7 and 9): real files in a real folder, the server is a stand-in.
 /// "Killed" means: what lies on the disk at that moment is opened again.
@@ -26,18 +27,10 @@ void main() {
     base = Directory.systemTemp.createTempSync('files');
     clock = DateTime(2026, 12, 26, 9);
   });
-  tearDown(() => base.deleteSync(recursive: true));
+  tearDown(() => deleteFolder(base));
   Directory dir() => Directory('${base.path}/d${n++}');
   ChatStore open(Directory d, {String me = 'amy', List<String>? steps, void Function(String)? onStep}) =>
-      ChatStore.open(d, key, me, steps: steps ?? ChatStore.versions, now: () => clock, onStep: onStep);
-  void copyDir(Directory from, Directory to) {
-    to.createSync(recursive: true);
-    for (final f in from.listSync(recursive: true).whereType<File>()) {
-      final t = File('${to.path}${f.path.substring(from.path.length)}');
-      t.parent.createSync(recursive: true);
-      f.copySync(t.path);
-    }
-  }
+      closeLater(ChatStore.open(d, key, me, steps: steps ?? ChatStore.versions, now: () => clock, onStep: onStep));
 
   FakeChatServer club() => FakeChatServer()
     ..person('gallen', 'Gallen', staff: true)
@@ -386,6 +379,37 @@ void main() {
       expect(folder(b.dir), isEmpty);
     });
 
+    test('removed by the club in the middle of an upload, an answer or a report: nothing goes up, and the phone doesn\'t say it is full', () async {
+      final print = ChatStore.printOf(photo);
+      for (final fn in ['chat_file_start', 'chat_file_give', 'chat_report_file_start']) {
+        final srv = club(), a = phone(srv, 'amy'), b = phone(srv, 'bob');
+        await settle(a.sync);
+        await settle(b.sync);
+        if (fn == 'chat_file_give') {
+          final id = share(a.sync, 'g', photo);
+          await settle(a.sync);
+          srv.files.expire();
+          await settle(b.sync);
+          await b.sync.files.fetch(id);
+        }
+        var removed = 0;
+        a.api.trouble = (when, f) {
+          if (when == 'after' && f == fn && removed++ == 0) a.sync.store.applyRemovals([{'no': 1, 'print': print}]);
+        };
+        a.api.calls.clear();
+        if (fn == 'chat_report_file_start') {
+          a.sync.store.keepFile(print, 'image/jpeg', photo);
+          final id = a.sync.store.sendFile('g', about(photo));
+          expect(await a.sync.files.report('r', id), isNull);
+        } else {
+          final id = fn == 'chat_file_start' ? share(a.sync, 'g', photo) : null;
+          await settle(a.sync);
+          if (id != null) expect([a.sync.store.message(id)!.state, a.sync.store.message(id)!.why], ['refused', 'Removed by the club.']);
+        }
+        expect([removed > 0, a.api.calls.contains('putFile'), a.sync.files.full, folder(a.dir)], [true, false, false, isEmpty], reason: fn);
+      }
+    });
+
     test('F10: removals reach a phone that can\'t use chat', () async {
       final srv = club(), a = phone(srv, 'amy'), b = phone(srv, 'bob');
       await settle(a.sync);
@@ -439,7 +463,7 @@ void main() {
       final s = open(d, onStep: (name) {
         if (!on) return;
         final k = dir();
-        copyDir(d, k);
+        copyAsKilled(d, k);
         kills.add((name, k));
       });
       before(s);
@@ -558,7 +582,7 @@ void main() {
 
     s = open(d, onStep: (_) {
       final k = dir();
-      copyDir(d, k);
+      copyAsKilled(d, k);
       kills.add(k);
     });
     check(s);
@@ -581,6 +605,8 @@ void main() {
       final r = Random(seed), srv = club(), who = ['gallen', 'amy', 'bob'], dirs = [for (final _ in who) dir()];
       var quiet = true;
       void fault(String step) {
+        // The club may remove a photo while it is on its way up.
+        if (step == 'file deleted' && openIn(base).any((f) => f.endsWith('.jpg (deleted)'))) wrong.add('seed $seed: a file was deleted while it was open');
         if (!quiet && r.nextInt(30) == 0) throw _Killed(step);
       }
 
@@ -693,7 +719,7 @@ void main() {
     s.sendFile('g', about(photo, name: 'secret-plan.pdf'));
     final all = d.listSync().whereType<File>().map((f) => latin1.decode(f.readAsBytesSync())).join();
     expect(all.contains('secret-plan'), isFalse);
-    expect(sqlite3.openInMemory().select('select 1').length, 1);
+    expect(closeDbLater(sqlite3.openInMemory()).select('select 1').length, 1);
   });
 }
 

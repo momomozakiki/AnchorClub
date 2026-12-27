@@ -11,7 +11,8 @@ import 'harness.dart';
 
 void main() {
   test('the version in the code is the one of the build', () {
-    expect(File('pubspec.yaml').readAsStringSync(), contains('\nversion: $appVersion+$appBuild\n'));
+    // By lines: Git on Windows may write the file with \r\n.
+    expect(File('pubspec.yaml').readAsLinesSync(), contains('version: $appVersion+$appBuild'));
     expect(File('CHANGELOG.md').readAsStringSync(), contains('## [$appVersion+$appBuild]'));
   });
 

@@ -14,6 +14,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'fake_chat_api.dart';
 import 'login_store_test.dart' show FakeBox;
+import 'temp_folder.dart';
 
 /// The phone's store for chat, with a real encrypted SQLite file. "Killed" means: the files as they lie on the disk at that moment
 /// are opened again. The rules (P1, R12) are those of docs/chat.md.
@@ -21,20 +22,14 @@ void main() {
   late Directory base;
   final key = 'ab' * 32;
   setUp(() => base = Directory.systemTemp.createTempSync('chat'));
-  tearDown(() => base.deleteSync(recursive: true));
+  tearDown(() => deleteFolder(base));
 
   var clock = DateTime(2026, 12, 26, 9);
   setUp(() => clock = DateTime(2026, 12, 26, 9));
   var n = 0;
   Directory dir([String? name]) => Directory('${base.path}/${name ?? 'd${n++}'}');
   ChatStore open(Directory d, {String me = 'amy', List<String>? steps, void Function(String)? onStep, String? k}) =>
-      ChatStore.open(d, k ?? key, me, steps: steps ?? ChatStore.versions, now: () => clock, onStep: onStep);
-  void copyDir(Directory from, Directory to) {
-    to.createSync(recursive: true);
-    for (final f in from.listSync().whereType<File>()) {
-      f.copySync('${to.path}/${f.uri.pathSegments.last}');
-    }
-  }
+      closeLater(ChatStore.open(d, k ?? key, me, steps: steps ?? ChatStore.versions, now: () => clock, onStep: onStep));
 
   FakeChatServer club() => FakeChatServer()
     ..person('gallen', 'Gallen', staff: true)
@@ -69,10 +64,10 @@ void main() {
     });
 
     test('it is the encrypted build of SQLite, saving each act for good', () {
-      expect(sqlite3.openInMemory().select('select sqlite3mc_version() as v').first['v'], contains('Multiple Ciphers'));
+      expect(closeDbLater(sqlite3.openInMemory()).select('select sqlite3mc_version() as v').first['v'], contains('Multiple Ciphers'));
       final d = dir();
       open(d).close();
-      final db = sqlite3.open('${d.path}/chat.db')..execute("pragma key = 'raw:$key'");
+      final db = closeDbLater(sqlite3.open('${d.path}/chat.db'))..execute("pragma key = 'raw:$key'");
       expect(db.select('pragma journal_mode').first.values.first, 'wal');
     });
 
@@ -182,7 +177,7 @@ void main() {
       s = open(d, steps: [...ChatStore.versions, "create table odd(print text); insert into odd select data ->> 'print' from messages where kind = 'photo'"]);
       expect(s.message('p1')!.isUnknown, isTrue);
       s.close();
-      final db = sqlite3.open('${d.path}/chat.db')..execute("pragma key = 'raw:$key'");
+      final db = closeDbLater(sqlite3.open('${d.path}/chat.db'))..execute("pragma key = 'raw:$key'");
       expect(db.select('select print from odd').single['print'], 'abc');
     });
 
@@ -261,7 +256,39 @@ void main() {
     });
   });
 
+  test('a store that can\'t be opened leaves no file open', () {
+    final d = dir();
+    open(d, steps: [...ChatStore.versions, 'create table more(x)']).close();
+    expect(() => open(d), throwsA(isA<ChatStoreTooNew>()));
+    expect(() => open(d, k: 'cd' * 32), throwsA(isA<ChatStoreLocked>()));
+    expect(() => open(d, steps: [...ChatStore.versions, 'create table more(x)', 'create table odd(x)'], onStep: (s) => throw _Killed(s)), throwsA(isA<_Killed>()));
+    expect(openIn(d), isEmpty);
+    // Windows says no here when something is still open.
+    d.renameSync('${d.path}.moved');
+  });
+
   group('killed at every step', () {
+    test('a kill leaves an old -shm behind: it is thrown away, so the copies here go without it', () {
+      final srv = club(), d = dir(), s = open(d);
+      s.savePage(page(srv, s));
+      say(srv, 'bob', 'Only in the -wal so far');
+      s.savePage(page(srv, s));
+      s.send('g', 'Mine');
+      for (final old in [null, <int>[], List.filled(32768, 0), List.filled(32768, 7), [for (var i = 0; i < 65536; i++) i * 31 % 256]]) {
+        final k = dir();
+        copyAsKilled(d, k);
+        expect(File('${k.path}/chat.db-wal').lengthSync(), greaterThan(0));
+        if (old != null) {
+          for (final name in ['chat.db', 'journal.db']) {
+            File('${k.path}/$name-shm').writeAsBytesSync(old);
+          }
+        }
+        final again = open(k);
+        expect([words(again), again.outbox.length, again.rebuilt], [['Only in the -wal so far', 'Mine'], 1, 0], reason: '${old?.length}');
+        again.close();
+      }
+    });
+
     /// Runs [act], keeps the files as they are at each step, and opens each copy as after a kill.
     void each(void Function(ChatStore s) before, void Function(ChatStore s) act, void Function(ChatStore s, String step) check, {int atLeast = 3, List<String>? steps}) {
       final d = dir(), kills = <(String, Directory)>[];
@@ -269,7 +296,7 @@ void main() {
       var s = open(d, steps: steps, onStep: (name) {
         if (!on) return;
         final k = dir();
-        copyDir(d, k);
+        copyAsKilled(d, k);
         kills.add((name, k));
       });
       before(s);
@@ -370,7 +397,7 @@ void main() {
       s.send('g', 'Mine');
       s.close();
       void check(Directory at) {
-        final db = sqlite3.open('${at.path}/chat.db')..execute("pragma key = 'raw:$key'");
+        final db = closeDbLater(sqlite3.open('${at.path}/chat.db'))..execute("pragma key = 'raw:$key'");
         expect(db.select('select stars from messages').map((r) => r['stars']), [1, 1], reason: 'each step ran once');
         expect(db.userVersion, ChatStore.versions.length + 2);
         db.close();
@@ -378,7 +405,7 @@ void main() {
 
       open(d, steps: steps, onStep: (_) {
         final k = dir();
-        copyDir(d, k);
+        copyAsKilled(d, k);
         kills.add(k);
       }).close();
       check(d);
@@ -428,6 +455,7 @@ void main() {
         File('${d.path}/open').writeAsStringSync(''); // the app was killed, so it looks closely
         s = open(d);
         expect(s.rebuilt, 1, reason: 'seed $seed');
+        expect(openIn(d).where((f) => f.endsWith('(deleted)')), isEmpty, reason: 'the damaged file is let go');
         expect(words(s).length, 80, reason: 'seed $seed');
         expect(words(s).contains('Before 3'), isFalse);
         expect(s.message(mine)!.body, 'Mine');
@@ -472,7 +500,7 @@ void main() {
       expect(keys.all.keys, ['amy']);
       expect(words((o = await box.open('amy')).store), ['Hi']);
       o.store.close();
-      expect((await box.open('bob')).store.groups, isEmpty);
+      expect(closeLater((await box.open('bob')).store).groups, isEmpty);
     });
 
     test('the chat folder is left out of the phone\'s backups, before anything is written into it', () async {
@@ -506,7 +534,9 @@ void main() {
       expect([o.lost, Directory('${base.path}/chat').listSync().length], [true, 2]);
       o.store.close();
       keys.all['amy'] = 'cd' * 32;
-      expect((await box.open('amy')).lost, isTrue);
+      final again = await box.open('amy');
+      expect(again.lost, isTrue);
+      again.store.close();
     });
 
     test('a key store that doesn\'t answer: no chat now, and nothing is touched', () async {
@@ -515,7 +545,9 @@ void main() {
       keys.broken = true;
       await expectLater(box.open('amy'), throwsA(isA<ChatNoKeyStore>()));
       keys.broken = false;
-      expect((await box.open('amy')).lost, isFalse);
+      final again = await box.open('amy');
+      expect(again.lost, isFalse);
+      again.store.close();
     });
 
     test('"Remove them" leaves nothing', () async {
@@ -648,7 +680,7 @@ void main() {
       fault = (step) {
         if (!quiet && r.nextInt(22) == 0) throw _Killed(step);
       };
-      ChatStore start(int i) => ChatStore.open(dirs[i], key, who[i], now: () => clock, onStep: fault);
+      ChatStore start(int i) => closeLater(ChatStore.open(dirs[i], key, who[i], now: () => clock, onStep: fault));
       ChatSync connect(int i) {
         final api = FakeChatApi(srv, who[i]);
         api.trouble = (when, fn) {

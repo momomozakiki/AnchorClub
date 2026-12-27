@@ -82,6 +82,9 @@ class ChatFiles {
     }
   }
 
+  /// Read in one go, so that a removal by the club never finds the file open. Null when it went since the last look: the server was asked in between.
+  Uint8List? _bytesOf(ChatFile f) => f.file.existsSync() ? f.file.readAsBytesSync() : null;
+
   bool _tooOften(String id) => (_stumbles[id] = (_stumbles[id] ?? 0) + 1) >= 3;
 
   Future<void> _up() async {
@@ -102,7 +105,11 @@ class ChatFiles {
             if (!const {'paused', 'stopped', 'rules', 'too_fast'}.contains(r['error'])) _s.refused(m.id, '${r['message']}');
             return;
           }
-          if (r['sent'] != true) await _api.putFile(r['path'] as String, await sealFile(await f.file.readAsBytes(), u.key));
+          if (r['sent'] != true) {
+            final bytes = _bytesOf(f);
+            if (bytes == null) return; // removed meanwhile; the store knows
+            await _api.putFile(r['path'] as String, await sealFile(bytes, u.key));
+          }
         } on ChatTrouble {
           if (!_tooOften(m.id)) rethrow;
           return _s.refused(m.id, 'Something went wrong. Please try again.');
@@ -180,9 +187,11 @@ class ChatFiles {
     final f = _s.file(id), has = f != null && f.here && f.file.existsSync();
     final r = await _api.call('chat_file_give', {'phone': _s.phoneId, 'message': id, 'size': has ? f.size : null});
     if (!has || r['ok'] != true || _gone) return;
+    final bytes = _bytesOf(f);
+    if (bytes == null) return; // asked again with the next look, and then the answer is no
     final key = ChatStore.newKey();
     try {
-      await _api.putFile(r['path'] as String, await sealFile(await f.file.readAsBytes(), key), again: false);
+      await _api.putFile(r['path'] as String, await sealFile(bytes, key), again: false);
     } on ChatNoFile {
       return; // asked again with the next look
     }
@@ -221,9 +230,11 @@ class ChatFiles {
         final r = await _api.call('chat_report_file_start', {'report': report, 'size': f.size});
         if (r['ok'] != true) return '${r['message']}';
         if (r['done'] == true) return null;
+        final bytes = _bytesOf(f);
+        if (bytes == null) return null; // removed meanwhile: as above
         final key = ChatStore.newKey();
         try {
-          await _api.putFile(r['path'] as String, await sealFile(await f.file.readAsBytes(), key), again: false);
+          await _api.putFile(r['path'] as String, await sealFile(bytes, key), again: false);
         } on ChatNoFile {
           continue; // half done before, with a key that is lost: the server makes a new place
         }

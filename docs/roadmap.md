@@ -65,13 +65,12 @@ Nothing here stops the building. Newest first.
 | On the website, under **Chat > Settings**: read the chat rules, write whom members ask about chat. Under Permissions: who handles reports | 15 |
 | Make a Firebase project and give its two files ([how](chat-alerts.md#what-you-do)). Then try: app closed, a message comes, "New message" shows | 16 |
 | Open each part of the website's Chat page once on a computer and a phone. No real browser was at hand while building | 15 |
-| In Supabase: Authentication > Multi-Factor must show TOTP enabled; Realtime > Settings: turn **Allow public access** off ([how](go-live-stages.md)) | 8, 12 |
 | Choose which switches stay on before real members join | 3 to 6 |
 | Say when the three backups inside the live project can go ([how](go-live-chat-files.md)). They hold members' details | - |
 | Type the first rewards, partners and how many points each takes. The app starts with none | 5 |
 | Try one password reset on the website | 1 |
 | From 1 January 2027: look whether the old Ireland project was quiet for a week, then pause it ([how](singapore-move.md#pausing-the-old-project)) | 9 |
-| Log in once at https://anchorclub.kbsim2004.workers.dev and look at Clients and News, then set the Site URL in Supabase and share the new address ([how](cloudflare-hosting.md#c-switch-over-done-on-27-december-2026-with-the-free-address)) | 10 |
+| Share the new address, https://anchorclub.kbsim2004.workers.dev, with members ([more](cloudflare-hosting.md#c-switch-over-done-on-27-december-2026-with-the-free-address)) | 10 |
 | Only if the club wants an own address after all: decide in whose name, buy it, and make an email sender account ([every step](own-address.md#what-you-do)) | 10 |
 | The items in [Things with waiting time](#things-with-waiting-time) | 10, 11, 22, 23 |
 
@@ -159,7 +158,8 @@ Found by reading the documents against the code on 26 December 2026. The feature
   old GitHub address sends visitors on to it. [The way back](cloudflare-hosting.md#d-go-back).
 - **Built** on `claude/stage-10-address-email`: the page for the old address, confirming an email, and every step: [own-address.md](own-address.md).
   CAPTCHA (26) is left out: it would lock the phone app out.
-- **You:** part B, the Supabase Site URL, and sharing the new address. An own domain only if you want one: [own-address.md](own-address.md#what-you-do).
+- **Done on 27 December 2026:** the owner logged in at the new address, and the Site URL and Redirect URLs in Supabase have it.
+- **You:** what is left of part B's checks, and sharing the new address. An own domain only if you want one: [own-address.md](own-address.md#what-you-do).
 - **Before you buy the domain:** check that its nameservers (the setting that says who runs the address) can be moved to
   Cloudflare. The prepared setup needs that. If they can't, the guide names another Cloudflare product that works.
 - **Proof:** the site and its headers show on the new address, and the old one leads there. With an own address: a real confirmation email arrives.
@@ -464,7 +464,7 @@ The flows and rules are in [chat.md](chat.md). A number is the stage that builds
 | 63 | The WhatsApp alert for a new sign-up is off: the Formspree id is empty | new; `.env.production`, `src/data/notify.ts:11`, `README.md:5,15` | open | you | 1 |
 | 64 | Each Super Admin sets a points PIN | `topups.md:79` | open | 8 | 1 |
 | 65 | Old copy of removed logins (`backup_2026_12_19`), if it exists | go-live 1, lines 9-12 | open | you | 9 |
-| 66 | Section 11 guards on the server, with a test listing every chat function; live channels not public | `chat.md:294-307` | **built** in 023. "Allow public access" off: you or the go-live | 35 | 12 |
+| 66 | Section 11 guards on the server, with a test listing every chat function; live channels not public | `chat.md:294-307` | **built** in 023. "Allow public access" is off since 27 December 2026 | 35 | 12 |
 | 67 | App lock, "Log out everywhere" in the app, speed goals | `chat.md:301,315-318` | **built**. Speed measured on a computer, not on a phone | 36 | 14 |
 | 68 | Published contact, asked for by the stores | `chat.md:328-329` | **built**: you write it on the website, under Chat > Settings | you | 15 |
 | 69 | Put chat's database steps, functions and staff pages live | new: no stage had it | open | 32 to 35, 41 | 17 |

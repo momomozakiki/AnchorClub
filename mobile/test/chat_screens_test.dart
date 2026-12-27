@@ -23,6 +23,7 @@ import 'fake_chat_api.dart';
 import 'harness.dart';
 import 'layout_test.dart' show smallPhone;
 import 'login_store_test.dart' show FakeBox;
+import 'temp_folder.dart';
 
 /// Answers at once, on the test's own clock: real files can't be waited for inside a widget test.
 class TestBox extends ChatBox {
@@ -41,7 +42,7 @@ class TestBox extends ChatBox {
   @override
   Future<({ChatStore store, bool lost, ChatStore Function() reopen})> open(String member) async {
     if (trouble != null) throw trouble!;
-    ChatStore open() => ChatStore.open(_of(member), key, member, now: now);
+    ChatStore open() => closeLater(ChatStore.open(_of(member), key, member, now: now));
     return (store: open(), lost: lost, reopen: open);
   }
 
@@ -123,7 +124,7 @@ void main() {
     alerts = FakeAlerts();
     auth = FakeAuth(signedIn: true);
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteFolder(dir));
 
   void say(String by, String words, {String g = 'g', String? id, String? re, int? no}) => server.put(server.chats[g]!, id ?? ChatStore.newId(), by, 'text', words, salt: '00', re: re);
 

@@ -2,6 +2,13 @@
 
 Changes to the AnchorClub phone app. Newest first.
 
+## [Unreleased]
+
+### Fixed
+- Chat: the damaged file is closed before the app puts the chats back from their copy. Nothing was lost by it, but it stayed open unseen until the app closed.
+- Chat: when the club removes a photo while the same photo is on its way up, the app no longer says that the phone is full.
+- The tests also run on Windows, where a file that is open can't be deleted.
+
 ## [0.19.0+20] - 2026-12-26
 Test build, signed with a test key. Not for giving to members. The iPhone app needs a Mac.
 
